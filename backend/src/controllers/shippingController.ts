@@ -968,7 +968,7 @@ export async function renderDemoShippingLabel(req: Request, res: Response) {
     </div>
     <div class="section">
       <div class="title">Shipped From (Atelier Origin):</div>
-      <div>ZIMOR Luxury Creations Pvt. Ltd.</div>
+      <div>ZIMOR WORLD (V.S. Creation)</div>
       <div>Plot 14, Varanasi Industrial Corridor, Varanasi, UP - 221103</div>
     </div>
     <div class="section" style="border-top: 1px dashed #ccc; padding-top: 6px;">

@@ -3,16 +3,44 @@ import type { Metadata } from 'next';
 import { ArrowRight, ShieldCheck, Sparkles, Package, Mail } from 'lucide-react';
 import { FAQAccordion } from '@/components/faq/FAQAccordion';
 import { FAQ_TITLE, FAQS } from '@/data/faqs';
+import {
+  buildPageMetadata,
+  buildFaqPageJsonLd,
+  buildBreadcrumbJsonLd,
+  serializeJsonLd,
+} from '@/lib/seo';
 
-export const metadata: Metadata = {
-  title: 'Frequently Asked Questions (FAQ) — Zimor World',
+export const metadata: Metadata = buildPageMetadata({
+  title: 'Handbag Sizing, Laptop Fit, Shipping & Care FAQs — Zimor World',
   description:
-    'Find answers to frequently asked questions about ZIMOR orders, shipping, returns, refunds, warranty, and bag care.',
-};
+    'Answers to common questions about Zimor World handbags: choosing between tote and shoulder bags, 15.6-inch laptop compatibility, India shipping, returns, 6-month warranty, and bag care.',
+  path: '/faq',
+  keywords: [
+    'Zimor World FAQ',
+    'tote bag vs shoulder bag',
+    '15.6 inch laptop tote India',
+    'handbag care guide',
+    'Zimor World shipping returns',
+  ],
+});
 
 export default function FAQPage() {
+  const faqJsonLd = buildFaqPageJsonLd(FAQS);
+  const breadcrumbJsonLd = buildBreadcrumbJsonLd([
+    { name: 'Home', path: '/' },
+    { name: 'FAQs', path: '/faq' },
+  ]);
+
   return (
     <div className="bg-white min-h-screen py-8 sm:py-14 border-b border-line/60">
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{ __html: serializeJsonLd(faqJsonLd) }}
+      />
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{ __html: serializeJsonLd(breadcrumbJsonLd) }}
+      />
       <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 space-y-12 sm:space-y-16">
         {/* Breadcrumb Navigation */}
         <nav
@@ -32,6 +60,7 @@ export default function FAQPage() {
             items={FAQS}
             title={FAQ_TITLE}
             subtitle="Find answers to common questions regarding your order, shipping timelines, returns, warranty coverage, and product care."
+            headingAs="h1"
             defaultOpenId="shipping"
           />
         </section>

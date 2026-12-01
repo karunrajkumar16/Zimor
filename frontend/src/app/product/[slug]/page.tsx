@@ -6,7 +6,13 @@ import {
   getProductReviewsServer,
   getStorefrontCatalogServer,
 } from '@/lib/serverStorefrontData';
-import { toPublicAbsoluteMediaUrl, DEFAULT_PRODUCT_MEDIA_URL } from '@/lib/cloudinaryUrl';
+import { DEFAULT_PRODUCT_MEDIA_URL } from '@/lib/cloudinaryUrl';
+import {
+  buildPageMetadata,
+  buildProductJsonLd,
+  buildBreadcrumbJsonLd,
+  serializeJsonLd,
+} from '@/lib/seo';
 
 export const revalidate = 60;
 export const dynamicParams = true;
@@ -31,28 +37,28 @@ export async function generateMetadata({
   if (!product) {
     return {
       title: 'Product Not Found — Zimor World',
+      robots: { index: false, follow: false },
     };
   }
 
-  return {
-    title: `${product.name} — Zimor World`,
-    description: product.description,
-    openGraph: {
-      title: `${product.name} — Zimor World`,
-      description: product.description,
-      images: [
-        {
-          url: toPublicAbsoluteMediaUrl(
-            product.images?.[0]?.url,
-            DEFAULT_PRODUCT_MEDIA_URL
-          ),
-          width: 1200,
-          height: 800,
-          alt: product.name,
-        },
-      ],
-    },
-  };
+  const categoryText = product.categoryLabel || "Women's Handbag";
+  const fitHint = product.laptopCompatibility
+    ? ` (${product.laptopCompatibility})`
+    : '';
+
+  return buildPageMetadata({
+    title: `${product.name} — ${categoryText} | Zimor World`,
+    description: `${product.description}${fitHint}`.slice(0, 160),
+    path: `/product/${product.slug}`,
+    imageUrl: product.images?.[0]?.url || DEFAULT_PRODUCT_MEDIA_URL,
+    keywords: [
+      product.name,
+      categoryText,
+      `${categoryText} India`,
+      ...(product.laptopCompatibility ? ['laptop tote bag for women', 'office bag for women'] : ['everyday shoulder bag for women']),
+      'Zimor World',
+    ],
+  });
 }
 
 export default async function ProductPage({
@@ -71,11 +77,37 @@ export default async function ProductPage({
     notFound();
   }
 
+  const reviewCount = reviews.length;
+  const avgRating =
+    reviewCount > 0
+      ? reviews.reduce((sum, r) => sum + Number(r.rating || 0), 0) / reviewCount
+      : 0;
+
+  const productJsonLd = buildProductJsonLd(
+    product,
+    reviewCount > 0 ? { averageRating: avgRating, count: reviewCount } : undefined
+  );
+  const breadcrumbJsonLd = buildBreadcrumbJsonLd([
+    { name: 'Home', path: '/' },
+    { name: 'Shop', path: '/shop' },
+    { name: product.name, path: `/product/${product.slug}` },
+  ]);
+
   return (
-    <ProductDetailView
-      product={product}
-      initialProducts={catalog.products}
-      initialReviews={reviews}
-    />
+    <>
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{ __html: serializeJsonLd(productJsonLd) }}
+      />
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{ __html: serializeJsonLd(breadcrumbJsonLd) }}
+      />
+      <ProductDetailView
+        product={product}
+        initialProducts={catalog.products}
+        initialReviews={reviews}
+      />
+    </>
   );
 }

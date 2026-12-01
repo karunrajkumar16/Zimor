@@ -426,8 +426,8 @@ export async function runMigration(options: { dryRun?: boolean } = {}) {
           shippingPolicy: Array.isArray(prod.shippingPolicy) ? prod.shippingPolicy : [],
           returnPolicy: Array.isArray(prod.returnPolicy) ? prod.returnPolicy : [],
           moreInformation: prod.moreInformation || {
-            importedAndMarketedBy: 'ZIMOR Luxury Carry Private Limited',
-            customerCare: 'support@zimorworld.com',
+            importedAndMarketedBy: 'V.S. Creation',
+            customerCare: 'care@zimorworld.com',
             countryOfOrigin: 'India',
           },
         };

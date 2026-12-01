@@ -1,3 +1,4 @@
+import type { Metadata } from 'next';
 import { HeroBanner } from '@/components/home/HeroBanner';
 import { FeaturedProducts } from '@/components/home/FeaturedProducts';
 import { LifestyleDiscovery } from '@/components/home/LifestyleDiscovery';
@@ -7,8 +8,25 @@ import {
   getHomepageContentServer,
   getStorefrontCatalogServer,
 } from '@/lib/serverStorefrontData';
+import { buildPageMetadata } from '@/lib/seo';
 
 export const revalidate = 60;
+
+export const metadata: Metadata = buildPageMetadata({
+  title: "Zimor World — Structured Women's Handbags, Office Totes & Shoulder Bags in India",
+  description:
+    "Discover Zimor World's structured handbags for working women in India: 15–15.6 inch laptop tote bags, dual-carry workbags, and minimalist shoulder bags in Superior Faux Leather.",
+  path: '/',
+  keywords: [
+    'Zimor World',
+    'buy handbags online India',
+    'handbags for women',
+    'tote bags for women',
+    'office bags for women',
+    'laptop tote bags',
+    'shoulder bags for women',
+  ],
+});
 
 export default async function HomePage() {
   const [data, catalog] = await Promise.all([
@@ -18,6 +36,9 @@ export default async function HomePage() {
 
   return (
     <main>
+      <h1 className="sr-only">
+        Zimor World — Women&apos;s Handbags, Office Totes, Laptop Bags &amp; Shoulder Bags in India
+      </h1>
       <HeroBanner
         initialSlides={data?.heroSlides || data?.slides}
       />

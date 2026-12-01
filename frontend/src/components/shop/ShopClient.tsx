@@ -452,10 +452,10 @@ export function ShopClient({
           <div className="flex flex-col md:flex-row md:items-end justify-between gap-1 sm:gap-4 mb-3 sm:mb-5">
             <div>
               <h1 className="font-primary text-2xl sm:text-[40px] lg:text-[46px] font-normal text-ink tracking-tight leading-tight">
-                All Products Collection
+                Women&apos;s Handbags, Laptop Totes &amp; Shoulder Bags
               </h1>
               <p className="hidden sm:block text-xs sm:text-[13px] text-ink-muted mt-1 max-w-2xl font-normal leading-relaxed">
-                Explore our full line-up of six handcrafted silhouettes. Built with shock-absorbing laptop compartments, upright base studs, and certified cruelty-free materials.
+                Explore Zimor World structured office totes fitting 15 to 15.6-inch laptops and minimalist everyday shoulder bags in Superior Faux Leather.
               </p>
             </div>
             <p className="text-[11px] sm:text-xs text-ink-muted font-secondary shrink-0">

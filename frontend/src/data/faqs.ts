@@ -61,8 +61,24 @@ export const FAQS: FAQItem[] = [
     id: 'materials',
     question: 'What materials and craftsmanship go into ZIMOR pieces?',
     answer:
-      'Every piece is thoughtfully designed with premium, water-resistant faux leather, custom golden hardware, and architectural precision inspired by meticulous automotive craftsmanship.',
-    actionText: 'The Story Behind Zimor',
+      'Every ZIMOR World piece is constructed from Superior Faux Leather with gold-tone hardware, structured bases, and organized interior pockets tailored for daily durability.',
+    actionText: 'The Story Behind Zimor World',
     actionHref: '/about',
+  },
+  {
+    id: 'laptop-fit',
+    question: 'Which ZIMOR tote bag is best for carrying a laptop to the office?',
+    answer:
+      'Both of our structured work totes accommodate laptops: the ZIMOR Delo Tote fits laptops up to 15.6 inches with quick-access front and back zip pockets plus a detachable wristlet pouch, while the ZIMOR Rabota Tote fits up to 15-inch laptops with an adjustable detachable sling strap and matching cosmetic pouch.',
+    actionText: 'Compare Office & Laptop Totes',
+    actionHref: '/shop?category=tote-bags',
+  },
+  {
+    id: 'tote-vs-shoulder',
+    question: 'Should I choose a tote bag or a crescent shoulder bag for daily use?',
+    answer:
+      'Choose a structured tote bag (Delo or Rabota, 40 cm × 30 cm × 15 cm) when carrying a laptop, diary, and full workday essentials. Choose the ZIMOR Classic Shoulder Bag (26 cm × 19 cm × 9.5 cm) when you prefer a lightweight underarm silhouette for a smartphone, wallet, Kindle or iPad mini, and everyday outings.',
+    actionText: 'Explore Classic Shoulder Bag',
+    actionHref: '/product/zimor-classic-shoulder-bag',
   },
 ];

@@ -10,6 +10,7 @@ interface FAQAccordionProps {
   title?: string;
   subtitle?: string;
   showHeading?: boolean;
+  headingAs?: 'h1' | 'h2';
   className?: string;
   defaultOpenId?: string | null;
 }
@@ -19,6 +20,7 @@ export const FAQAccordion: React.FC<FAQAccordionProps> = ({
   title = FAQ_TITLE,
   subtitle,
   showHeading = true,
+  headingAs = 'h2',
   className = '',
   defaultOpenId = null,
 }) => {
@@ -43,9 +45,15 @@ export const FAQAccordion: React.FC<FAQAccordionProps> = ({
           <p className="text-[10px] sm:text-[11px] uppercase tracking-[0.25em] text-black font-medium font-primary mb-2">
             HELP &amp; ASSISTANCE
           </p>
-          <h2 className="font-primary text-2xl sm:text-3xl lg:text-4xl font-normal text-black tracking-tight leading-tight">
-            {title}
-          </h2>
+          {headingAs === 'h1' ? (
+            <h1 className="font-primary text-2xl sm:text-3xl lg:text-4xl font-normal text-black tracking-tight leading-tight">
+              {title}
+            </h1>
+          ) : (
+            <h2 className="font-primary text-2xl sm:text-3xl lg:text-4xl font-normal text-black tracking-tight leading-tight">
+              {title}
+            </h2>
+          )}
           {subtitle && (
             <p className="font-secondary text-xs sm:text-sm text-[#333333] mt-2 leading-relaxed">
               {subtitle}

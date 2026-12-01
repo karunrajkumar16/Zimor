@@ -1,0 +1,13 @@
+import type { Metadata } from 'next';
+import { buildPageMetadata } from '@/lib/seo';
+
+export const metadata: Metadata = buildPageMetadata({
+  title: 'Wishlist — Zimor World',
+  description: 'Your saved Zimor World handbags and work totes.',
+  path: '/wishlist',
+  noIndex: true,
+});
+
+export default function WishlistLayout({ children }: { children: React.ReactNode }) {
+  return children;
+}

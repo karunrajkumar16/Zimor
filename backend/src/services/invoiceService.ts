@@ -15,7 +15,7 @@ export async function generateInvoicePdf(order: Order): Promise<Buffer> {
           Title: `ZIMOR Tax Invoice - ${order.orderNumber}`,
           Author: 'ZIMOR WORLD (VS Creation)',
           Subject: `Tax Invoice for Order #${order.orderNumber}`,
-          Keywords: 'Zimor, Tax Invoice, Handbags, Luxury Carry',
+          Keywords: 'Zimor World, Tax Invoice, Handbags, Workbags',
         },
       });
 
@@ -45,7 +45,7 @@ export async function generateInvoicePdf(order: Order): Promise<Buffer> {
         .font('Helvetica')
         .fontSize(8.5)
         .fillColor(mutedColor)
-        .text('WORLD • ARCHITECTURAL LUXURY CARRY', pageMargin, pageMargin + 38, { characterSpacing: 1.5 });
+        .text('WORLD • STRUCTURED HANDBAGS & WORKBAGS', pageMargin, pageMargin + 38, { characterSpacing: 1.5 });
 
       // Invoice Badge on Top Right
       const badgeX = contentWidth + pageMargin - 180;

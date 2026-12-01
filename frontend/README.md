@@ -1,6 +1,6 @@
-# ZIMOR Luxury Carry — Frontend Architecture & Developer Guide
+# ZIMOR World — Frontend Architecture & Developer Guide
 
-Welcome to the frontend application for **ZIMOR Luxury Carry**, an ultra-premium direct-to-consumer (D2C) luxury handbag and carry atelier based in India. This repository contains the complete Next.js storefront, customer portal, and luxury dark administrative dashboard.
+Welcome to the frontend application for **ZIMOR World**, a direct-to-consumer (D2C) women's handbag, work tote, and carry brand based in India. This repository contains the complete Next.js storefront, customer portal, and luxury dark administrative dashboard.
 
 ---
 

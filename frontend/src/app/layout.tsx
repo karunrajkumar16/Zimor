@@ -2,6 +2,14 @@ import type { Metadata, Viewport } from 'next';
 import localFont from 'next/font/local';
 import './globals.css';
 import { StorefrontLayoutWrapper } from '@/components/layout/StorefrontLayoutWrapper';
+import {
+  SITE_URL,
+  BRAND_NAME,
+  DEFAULT_OG_IMAGE,
+  buildOrganizationJsonLd,
+  buildWebSiteJsonLd,
+  serializeJsonLd,
+} from '@/lib/seo';
 
 const inter = localFont({
   src: './fonts/inter.woff2',
@@ -15,39 +23,56 @@ export const viewport: Viewport = {
 };
 
 export const metadata: Metadata = {
-  metadataBase: new URL('https://www.zimorworld.com'),
-  title: 'Zimor World — Premium Handbags & Workbags for Modern Professionals',
+  metadataBase: new URL(SITE_URL),
+  title: {
+    default: "Zimor World — Women's Handbags, Office Totes & Shoulder Bags in India",
+    template: '%s',
+  },
   description:
-    'Zimor World — premium women\'s workbags, laptop totes, and crescent shoulder bags. Structured, elegant leather bags crafted for the modern working professional.',
+    "Shop structured women's handbags, 15–15.6 inch laptop tote bags, and minimalist shoulder bags in India from Zimor World. Crafted from Superior Faux Leather with complimentary express shipping.",
   keywords: [
     'Zimor World',
-    'women work bags',
-    'laptop tote bag',
-    'leather handbags India',
-    'luxury handbags',
-    'professional work bags',
-    'delo tote',
-    'rabota tote',
-    'shoulder bag',
+    'buy handbags online India',
+    'handbags for women',
+    'tote bags for women',
+    'office bags for women',
+    'laptop tote bag for women',
+    'shoulder bags for women',
+    'work bags for women',
+    'everyday handbags India',
+    'Delo Tote',
+    'Rabota Tote',
+    'Classic Shoulder Bag',
   ],
-  authors: [{ name: 'Zimor World' }],
-  creator: 'Zimor World',
+  authors: [{ name: BRAND_NAME }],
+  creator: BRAND_NAME,
+  publisher: BRAND_NAME,
+  ...(process.env.NEXT_PUBLIC_GOOGLE_SITE_VERIFICATION
+    ? { verification: { google: process.env.NEXT_PUBLIC_GOOGLE_SITE_VERIFICATION } }
+    : {}),
   openGraph: {
     type: 'website',
     locale: 'en_IN',
-    url: 'https://www.zimorworld.com/',
-    siteName: 'Zimor World',
-    title: 'Zimor World — Structured Luxury Handbags',
+    url: `${SITE_URL}/`,
+    siteName: BRAND_NAME,
+    title: "Zimor World — Women's Handbags, Office Totes & Shoulder Bags",
     description:
-      'Structured, elegant leather workbags crafted for the modern professional with 15.6" laptop compartments.',
+      "Structured 15–15.6 inch laptop totes, office bags, and minimalist everyday shoulder bags crafted from Superior Faux Leather in India.",
     images: [
       {
-        url: 'https://www.zimorworld.com/media/image/v1794917827/zimor/products/delo-1.webp',
+        url: DEFAULT_OG_IMAGE,
         width: 1200,
         height: 800,
-        alt: 'Zimor World Premium Workbags',
+        alt: 'Zimor World Structured Handbags & Laptop Totes',
       },
     ],
+  },
+  twitter: {
+    card: 'summary_large_image',
+    title: "Zimor World — Women's Handbags & Office Totes in India",
+    description:
+      "Explore structured laptop tote bags, office workbags, and minimalist shoulder bags from Zimor World.",
+    images: [DEFAULT_OG_IMAGE],
   },
   icons: {
     icon: [
@@ -66,12 +91,23 @@ export default function RootLayout({
 }: {
   children: React.ReactNode;
 }) {
+  const organizationJsonLd = buildOrganizationJsonLd();
+  const webSiteJsonLd = buildWebSiteJsonLd();
+
   return (
     <html lang="en" className={inter.variable}>
       <head>
         <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
         <link rel="icon" href="/favicon.ico" sizes="any" />
         <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+        <script
+          type="application/ld+json"
+          dangerouslySetInnerHTML={{ __html: serializeJsonLd(organizationJsonLd) }}
+        />
+        <script
+          type="application/ld+json"
+          dangerouslySetInnerHTML={{ __html: serializeJsonLd(webSiteJsonLd) }}
+        />
       </head>
       <body className="font-sans antialiased bg-canvas text-ink flex flex-col min-h-screen font-normal tracking-[-0.011em]">
         <StorefrontLayoutWrapper>{children}</StorefrontLayoutWrapper>

@@ -271,21 +271,22 @@ export const HeroBanner: React.FC<HeroBannerProps> = ({ initialSlides }) => {
 
               {/* Bottom-Left Editorial Headline, Description & Pill CTA */}
               <div
-                className={`absolute bottom-10 left-5 right-5 sm:right-auto sm:bottom-10 sm:left-8 md:bottom-14 md:left-12 lg:left-16 z-20 max-w-xl sm:max-w-2xl text-white transition-all ${
-                  isCurrent
-                    ? 'opacity-100 translate-y-0 duration-[1200ms] delay-[250ms] ease-out'
-                    : 'opacity-0 -translate-y-2 duration-[500ms] ease-in pointer-events-none'
-                }`}
+                className={`absolute bottom-10 left-5 right-5 sm:right-auto sm:bottom-10 sm:left-8 md:bottom-14 md:left-12 lg:left-16 z-20 max-w-xl sm:max-w-2xl text-white transition-all ${isCurrent
+                  ? 'opacity-100 translate-y-0 duration-[1200ms] delay-[250ms] ease-out'
+                  : 'opacity-0 -translate-y-2 duration-[500ms] ease-in pointer-events-none'
+                  }`}
                 style={{
                   transitionTimingFunction: isCurrent
                     ? 'cubic-bezier(0.25, 1, 0.5, 1)'
                     : 'cubic-bezier(0.4, 0, 1, 1)',
                 }}
               >
-                {/* Large Headline with preserved line breaks */}
-                <h1 className="font-primary text-[26px] sm:text-3xl md:text-5xl lg:text-6xl font-medium sm:font-semibold tracking-tight uppercase leading-[1.12] sm:leading-[1.05] mb-3 sm:mb-4 text-white drop-shadow-md whitespace-pre-line">
-                  {titleText}
-                </h1>
+                {/* Editorial Headline (rendered only when slide provides visible title text) */}
+                {titleText && (
+                  <h2 className="font-primary text-[26px] sm:text-3xl md:text-5xl lg:text-6xl font-medium sm:font-semibold tracking-tight uppercase leading-[1.12] sm:leading-[1.05] mb-3 sm:mb-4 text-white drop-shadow-md whitespace-pre-line">
+                    {titleText}
+                  </h2>
+                )}
 
                 {/* Description Paragraph (Visible on tablet & desktop) */}
                 {subtitleText && (

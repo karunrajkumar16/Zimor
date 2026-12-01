@@ -1,7 +1,7 @@
 {
   "name": "zimor-backend",
   "version": "1.0.0",
-  "description": "Zimor Luxury Carry - Enterprise Backend API Service",
+  "description": "Zimor World - Enterprise Backend API Service",
   "type": "module",
   "main": "dist/server.js",
   "scripts": {

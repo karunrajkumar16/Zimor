@@ -1,6 +1,6 @@
-# ZIMOR Luxury Carry — Backend Architecture & API Reference
+# ZIMOR World — Backend Architecture & API Reference
 
-Welcome to the backend service for **ZIMOR Luxury Carry**, an enterprise-grade RESTful API server engineered with **Node.js, Express, and TypeScript**. The backend powers product cataloging, order fulfilment, payment settlements, media asset storage, customer management, and the administrative content management system (CMS).
+Welcome to the backend service for **ZIMOR World**, an enterprise-grade RESTful API server engineered with **Node.js, Express, and TypeScript**. The backend powers product cataloging, order fulfilment, payment settlements, media asset storage, customer management, and the administrative content management system (CMS).
 
 ---
 
