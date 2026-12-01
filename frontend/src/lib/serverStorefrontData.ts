@@ -1,4 +1,5 @@
 import { apiUrl } from './api';
+import { toPublicMediaUrl } from './cloudinaryUrl';
 import type { Product, Category, CustomerReview, AboutMediaMapping } from '@/types';
 
 const DEFAULT_REVALIDATE_SECONDS = 60;
@@ -14,7 +15,12 @@ export function normalizeProduct(p: any): Product {
         : p.category === 'laptop-bags'
           ? 'Laptop Bags'
           : 'Shoulder Bags'),
-    images: Array.isArray(p.images) ? p.images : [],
+    images: Array.isArray(p.images)
+      ? p.images.map((img: any) => ({
+          ...img,
+          url: toPublicMediaUrl(img?.url, { fallback: img?.url || '' }),
+        }))
+      : [],
     suitableProfessions: Array.isArray(p.suitableProfessions) ? p.suitableProfessions : [],
     isPublished: p.isPublished !== false,
     isFeatured: Boolean(p.isFeatured),

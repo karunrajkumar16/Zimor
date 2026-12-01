@@ -1,4 +1,10 @@
 /** @type {import('next').NextConfig} */
+const CLOUDINARY_CLOUD_NAME = (
+  process.env.CLOUDINARY_CLOUD_NAME ||
+  process.env.NEXT_PUBLIC_CLOUDINARY_CLOUD_NAME ||
+  'kbeyfu3d'
+).trim();
+
 const nextConfig = {
   compress: true,
   poweredByHeader: false,
@@ -7,6 +13,34 @@ const nextConfig = {
   allowedDevOrigins: ['192.168.0.103', '192.168.0.104', 'localhost:3000'],
   experimental: {
     optimizePackageImports: ['lucide-react'],
+  },
+  async rewrites() {
+    return [
+      {
+        source: '/media/image/:w(w_\\d+)/:ver(v\\d+)/zimor/:assetPath*',
+        destination: `https://res.cloudinary.com/${CLOUDINARY_CLOUD_NAME}/image/upload/f_auto,q_auto,:w,c_limit/:ver/zimor/:assetPath*`,
+      },
+      {
+        source: '/media/image/:w(w_\\d+)/zimor/:assetPath*',
+        destination: `https://res.cloudinary.com/${CLOUDINARY_CLOUD_NAME}/image/upload/f_auto,q_auto,:w,c_limit/zimor/:assetPath*`,
+      },
+      {
+        source: '/media/image/:ver(v\\d+)/zimor/:assetPath*',
+        destination: `https://res.cloudinary.com/${CLOUDINARY_CLOUD_NAME}/image/upload/f_auto,q_auto/:ver/zimor/:assetPath*`,
+      },
+      {
+        source: '/media/image/zimor/:assetPath*',
+        destination: `https://res.cloudinary.com/${CLOUDINARY_CLOUD_NAME}/image/upload/f_auto,q_auto/zimor/:assetPath*`,
+      },
+      {
+        source: '/media/video/:ver(v\\d+)/zimor/:assetPath*',
+        destination: `https://res.cloudinary.com/${CLOUDINARY_CLOUD_NAME}/video/upload/f_auto,q_auto,vc_auto/:ver/zimor/:assetPath*`,
+      },
+      {
+        source: '/media/video/zimor/:assetPath*',
+        destination: `https://res.cloudinary.com/${CLOUDINARY_CLOUD_NAME}/video/upload/f_auto,q_auto,vc_auto/zimor/:assetPath*`,
+      },
+    ];
   },
   async redirects() {
     return [
@@ -46,6 +80,28 @@ const nextConfig = {
   },
   async headers() {
     return [
+      {
+        source: '/media/image/:path*',
+        headers: [
+          {
+            key: 'Vary',
+            value: 'Accept',
+          },
+          {
+            key: 'Cache-Control',
+            value: 'public, max-age=31536000, immutable',
+          },
+        ],
+      },
+      {
+        source: '/media/video/:path*',
+        headers: [
+          {
+            key: 'Cache-Control',
+            value: 'public, max-age=31536000, immutable',
+          },
+        ],
+      },
       {
         source: '/:all*(svg|jpg|png|webp|avif|mp4|ico)',
         headers: [

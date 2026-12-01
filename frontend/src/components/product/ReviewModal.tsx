@@ -18,6 +18,11 @@ import {
 import { CustomerReview, ReviewMediaItem } from '@/types';
 import { useAuth } from '@/context/AuthContext';
 import { apiFetch, apiUrl } from '@/lib/api';
+import {
+  toPublicMediaUrl,
+  optimizeCloudinaryImageUrl,
+  optimizeCloudinaryVideoUrl,
+} from '@/lib/cloudinaryUrl';
 
 const MAX_PHOTOS = 5;
 const MAX_FILE_BYTES = 5 * 1024 * 1024; // 5MB
@@ -233,15 +238,15 @@ export const ReviewModal: React.FC<ReviewModalProps> = ({
             <div className="relative flex-1 flex items-center justify-center min-h-[260px] sm:min-h-[340px]">
               {mediaItem?.type === 'video' ? (
                 <video
-                  src={mediaItem.url}
-                  poster={mediaItem.thumbnailUrl}
+                  src={optimizeCloudinaryVideoUrl(mediaItem.url)}
+                  poster={mediaItem.thumbnailUrl ? optimizeCloudinaryImageUrl(mediaItem.thumbnailUrl, 960) : undefined}
                   controls
                   autoPlay
                   className="w-full max-h-[65vh] object-contain"
                 />
               ) : mediaItem?.url ? (
                 <img
-                  src={mediaItem.url}
+                  src={optimizeCloudinaryImageUrl(mediaItem.url, 1280)}
                   alt={mediaItem.caption || selectedReview.title}
                   className="w-full max-h-[65vh] object-contain"
                 />
@@ -293,7 +298,7 @@ export const ReviewModal: React.FC<ReviewModalProps> = ({
                       </div>
                     ) : (
                       <Image
-                        src={item.url}
+                        src={toPublicMediaUrl(item.url)}
                         alt={`Thumbnail ${idx + 1}`}
                         fill
                         sizes="48px"

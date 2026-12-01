@@ -11,6 +11,7 @@ import { config } from '../config/index.js';
 import { processOrderFulfillment, addOrderAuditLog } from '../shipping/fulfillmentEngine.js';
 import { createNotification } from '../services/notificationService.js';
 import { calculateServerPromoDiscount } from './promotionController.js';
+import { DEFAULT_PUBLIC_PRODUCT_IMAGE, toPublicMediaUrl } from '../utils/mediaUrl.js';
 
 /**
  * Runs Shiprocket New Orders synchronization inside try/catch so serverless
@@ -93,7 +94,7 @@ export async function createPaymentOrder(req: Request, res: Response) {
 
         const itemSubtotal = prod.price * item.quantity;
         calculatedSubtotal += itemSubtotal;
-        const imgUrl = prod.images?.[0]?.url || item.image || 'https://res.cloudinary.com/kbeyfu3d/image/upload/v1794917827/zimor/products/delo-1.webp';
+        const imgUrl = toPublicMediaUrl(prod.images?.[0]?.url || item.image, DEFAULT_PUBLIC_PRODUCT_IMAGE);
 
         validatedItems.push({
           productId: prod._id.toString(),
@@ -262,7 +263,7 @@ export async function verifyPayment(req: Request, res: Response) {
         if (prod) {
           const itemSubtotal = prod.price * item.quantity;
           calculatedSubtotal += itemSubtotal;
-          const imgUrl = prod.images?.[0]?.url || item.image || 'https://res.cloudinary.com/kbeyfu3d/image/upload/v1794917827/zimor/products/delo-1.webp';
+          const imgUrl = toPublicMediaUrl(prod.images?.[0]?.url || item.image, DEFAULT_PUBLIC_PRODUCT_IMAGE);
 
           validatedItems.push({
             productId: prod._id.toString(),

@@ -23,6 +23,10 @@ import { ProductGallery } from '@/components/product/ProductGallery';
 import { ProductCard } from '@/components/product/ProductCard';
 import { ProductMoreInformation } from '@/components/product/ProductMoreInformation';
 import { FAQAccordion } from '@/components/faq/FAQAccordion';
+import {
+  DEFAULT_PRODUCT_MEDIA_URL,
+  DEFAULT_REVIEW_VIDEO_THUMB_URL,
+} from '@/lib/cloudinaryUrl';
 import { getWhatsAppUrl, WhatsAppIcon } from '@/lib/whatsapp';
 
 const ReviewModal = dynamic(() => import('@/components/product/ReviewModal'), {
@@ -825,7 +829,7 @@ export function ProductDetailView({
                             <Image
                               src={
                                 m.thumbnailUrl ||
-                                'https://res.cloudinary.com/kbeyfu3d/image/upload/v1794917833/zimor/products/rabota-3.webp'
+                                DEFAULT_REVIEW_VIDEO_THUMB_URL
                               }
                               alt={m.caption || rev.title}
                               fill
@@ -948,7 +952,7 @@ export function ProductDetailView({
           <div className="flex items-center gap-2.5 min-w-0">
             <div className="relative w-10 h-10 overflow-hidden bg-white shrink-0 border border-line">
               <Image
-                src={product.images[0]?.url || 'https://res.cloudinary.com/kbeyfu3d/image/upload/v1794917827/zimor/products/delo-1.webp'}
+                src={product.images[0]?.url || DEFAULT_PRODUCT_MEDIA_URL}
                 alt={product.name}
                 fill
                 loading="lazy"

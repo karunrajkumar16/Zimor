@@ -14,7 +14,7 @@ interface ProductReorderListProps {
 }
 
 const FALLBACK_PRODUCT_IMAGE =
-  'https://res.cloudinary.com/kbeyfu3d/image/upload/v1794917827/zimor/products/delo-1.webp';
+  '/media/image/v1794917827/zimor/products/delo-1.webp';
 
 function moveArrayItem<T>(arr: T[], fromIndex: number, toIndex: number): T[] {
   const next = [...arr];

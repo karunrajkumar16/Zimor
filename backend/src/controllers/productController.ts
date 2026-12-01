@@ -4,6 +4,26 @@ import { ProductModel } from '../db/models/Product.js';
 import { createNotification } from '../services/notificationService.js';
 import { setPublicCacheHeaders } from '../utils/cacheHeaders.js';
 import { computeCatalogOrderVersion } from '../utils/productOrder.js';
+import { isAllowedStorefrontMediaUrl, toPublicMediaUrl } from '../utils/mediaUrl.js';
+
+function sanitizeIncomingProductImages(body: any): string | null {
+  if (!Array.isArray(body?.images)) return null;
+  const cleanedImages: any[] = [];
+  for (const img of body.images) {
+    if (!img || typeof img.url !== 'string') continue;
+    const rawUrl = img.url.trim();
+    if (!rawUrl) continue;
+    if (!isAllowedStorefrontMediaUrl(rawUrl)) {
+      return `Untrusted product image URL: "${rawUrl}". Only verified ZIMOR media assets are permitted.`;
+    }
+    cleanedImages.push({
+      ...img,
+      url: toPublicMediaUrl(rawUrl, rawUrl),
+    });
+  }
+  body.images = cleanedImages;
+  return null;
+}
 
 function isSkuDuplicateError(err: any): boolean {
   return (
@@ -84,6 +104,10 @@ export async function createProduct(req: Request, res: Response) {
         });
       }
     }
+    const imageValidationError = sanitizeIncomingProductImages(req.body);
+    if (imageValidationError) {
+      return res.status(400).json({ error: imageValidationError });
+    }
     const newProduct = await db.createProduct(req.body);
     return res.status(201).json({ product: newProduct });
   } catch (err: any) {
@@ -126,6 +150,10 @@ export async function updateProduct(req: Request, res: Response) {
     const previous = (await ProductModel.findById(id).lean()) || (await ProductModel.findOne({ slug: id }).lean());
     const prevStock = typeof previous?.stock === 'number' ? previous.stock : undefined;
 
+    const imageValidationError = sanitizeIncomingProductImages(req.body);
+    if (imageValidationError) {
+      return res.status(400).json({ error: imageValidationError });
+    }
     const updated = await db.updateProduct(id, req.body);
     if (!updated) {
       return res.status(404).json({ error: 'Product not found' });

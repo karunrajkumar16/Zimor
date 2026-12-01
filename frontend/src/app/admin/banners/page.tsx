@@ -35,37 +35,37 @@ const CURATED_BANNER_PRESETS = [
   {
     title: 'The First Edit — Structured Luxury Handbag',
     category: 'Permanent Collection',
-    url: 'https://res.cloudinary.com/kbeyfu3d/image/upload/v1794917825/zimor/banners/hero-first-edit.webp',
+    url: '/media/image/v1794917825/zimor/banners/hero-first-edit.webp',
   },
   {
     title: 'Our Most-Loved Tote — Delo 15.6" Laptop Tote',
     category: 'Executive Edit',
-    url: 'https://res.cloudinary.com/kbeyfu3d/image/upload/v1794917826/zimor/banners/hero-most-loved-tote.webp',
+    url: '/media/image/v1794917826/zimor/banners/hero-most-loved-tote.webp',
   },
   {
     title: 'Sculptural Crescent — Model Editorial Campaign',
     category: 'Editorial Campaign',
-    url: 'https://res.cloudinary.com/kbeyfu3d/image/upload/v1794917826/zimor/banners/hero-model-crescent.webp',
+    url: '/media/image/v1794917826/zimor/banners/hero-model-crescent.webp',
   },
   {
     title: 'Artisan Heritage & Leathercraft Atelier Workshop',
     category: 'Brand Heritage',
-    url: 'https://res.cloudinary.com/kbeyfu3d/image/upload/v1794917847/zimor/about/artisan-heritage-landscape.webp',
+    url: '/media/image/v1794917847/zimor/about/artisan-heritage-landscape.webp',
   },
   {
     title: 'Corporate Executive Boardroom Landscape',
     category: 'Work & Boardroom',
-    url: 'https://res.cloudinary.com/kbeyfu3d/image/upload/v1794917850/zimor/about/image.webp',
+    url: '/media/image/v1794917850/zimor/about/image.webp',
   },
   {
     title: 'Modern Travel & Weekend Escape Edit',
     category: 'Travel & Escapes',
-    url: 'https://res.cloudinary.com/kbeyfu3d/image/upload/v1794917845/zimor/lifestyle/brandgirl2.webp',
+    url: '/media/image/v1794917845/zimor/lifestyle/brandgirl2.webp',
   },
   {
     title: 'Everyday Atelier Stance Campaign',
     category: 'Everyday Luxury',
-    url: 'https://res.cloudinary.com/kbeyfu3d/image/upload/v1794917846/zimor/lifestyle/brandgirl3.webp',
+    url: '/media/image/v1794917846/zimor/lifestyle/brandgirl3.webp',
   },
   {
     title: 'Tech & Modern Professional Commute',
@@ -93,7 +93,7 @@ export default function AdminHeroBannersPage() {
       subtitle:
         'Discover our permanent collection of six sculptural products engineered with 15.6" laptop compartments.',
       image:
-        'https://res.cloudinary.com/kbeyfu3d/image/upload/v1794917825/zimor/banners/hero-first-edit.webp',
+        '/media/image/v1794917825/zimor/banners/hero-first-edit.webp',
       ctaText: 'Shop Collection',
       ctaLink: '/shop',
       isActive: true,
@@ -105,7 +105,7 @@ export default function AdminHeroBannersPage() {
       subtitle:
         'Engineered with 15.6" padded protection and solid brass accents for seamless boardroom transitions.',
       image:
-        'https://res.cloudinary.com/kbeyfu3d/image/upload/v1794917826/zimor/banners/hero-most-loved-tote.webp',
+        '/media/image/v1794917826/zimor/banners/hero-most-loved-tote.webp',
       ctaText: 'Shop Totes',
       ctaLink: '/shop?category=tote-bags',
       isActive: true,
@@ -116,7 +116,7 @@ export default function AdminHeroBannersPage() {
       title: 'EFFORTLESS TRAVEL.\nCURATED DESIGN.',
       subtitle: 'French canvas with sculpted crescent contours and luminous gold hardware.',
       image:
-        'https://res.cloudinary.com/kbeyfu3d/image/upload/v1794917826/zimor/banners/hero-model-crescent.webp',
+        '/media/image/v1794917826/zimor/banners/hero-model-crescent.webp',
       ctaText: 'Explore Shoulder Bags',
       ctaLink: '/shop?category=shoulder-bags',
       isActive: true,

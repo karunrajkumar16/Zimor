@@ -247,7 +247,7 @@ export default function AdminInventoryPage() {
                       <div className="flex items-center gap-3">
                         <div className="w-10 h-10 rounded bg-neutral-100 dark:bg-neutral-800 relative overflow-hidden border border-slate-200 dark:border-neutral-700 shrink-0">
                           <Image
-                            src={prod.images?.[0]?.url || 'https://res.cloudinary.com/kbeyfu3d/image/upload/v1794917827/zimor/products/delo-1.webp'}
+                            src={prod.images?.[0]?.url || '/media/image/v1794917827/zimor/products/delo-1.webp'}
                             alt={prod.name}
                             fill
                             className="object-cover"

@@ -6,6 +6,7 @@ import {
   getProductReviewsServer,
   getStorefrontCatalogServer,
 } from '@/lib/serverStorefrontData';
+import { toPublicAbsoluteMediaUrl, DEFAULT_PRODUCT_MEDIA_URL } from '@/lib/cloudinaryUrl';
 
 export const revalidate = 60;
 export const dynamicParams = true;
@@ -41,9 +42,10 @@ export async function generateMetadata({
       description: product.description,
       images: [
         {
-          url:
-            product.images?.[0]?.url ||
-            'https://res.cloudinary.com/kbeyfu3d/image/upload/v1794917827/zimor/products/delo-1.webp',
+          url: toPublicAbsoluteMediaUrl(
+            product.images?.[0]?.url,
+            DEFAULT_PRODUCT_MEDIA_URL
+          ),
           width: 1200,
           height: 800,
           alt: product.name,

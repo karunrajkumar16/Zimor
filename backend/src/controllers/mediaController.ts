@@ -3,6 +3,7 @@ import { v2 as cloudinary } from 'cloudinary';
 import { getMediaProvider } from '../media/index.js';
 import { getDatabaseProvider } from '../db/index.js';
 import { config } from '../config/index.js';
+import { isAllowedStorefrontMediaUrl, toPublicMediaUrl } from '../utils/mediaUrl.js';
 
 const ALLOWED_FOLDER_PREFIXES = [
   'zimor/products',
@@ -116,9 +117,11 @@ export async function registerUploadedMedia(req: Request, res: Response) {
       return res.status(400).json({ error: 'Missing required media fields: "url" and "publicId" are required.' });
     }
 
-    if (!url.startsWith('https://res.cloudinary.com/') && !url.startsWith('http://res.cloudinary.com/')) {
-      return res.status(400).json({ error: 'Invalid media URL origin. Must be a secure Cloudinary asset.' });
+    if (!isAllowedStorefrontMediaUrl(url)) {
+      return res.status(400).json({ error: 'Invalid media URL origin. Must be a trusted ZIMOR asset.' });
     }
+
+    const cleanPublicUrl = toPublicMediaUrl(url, url);
 
     let safeFolder = (folder || 'zimor/media').trim();
     if (!safeFolder.startsWith('zimor/')) {
@@ -134,7 +137,7 @@ export async function registerUploadedMedia(req: Request, res: Response) {
     const mediaItem = await db.createMediaItem({
       filename: safeFilename,
       originalName: originalName || safeFilename,
-      url,
+      url: cleanPublicUrl,
       publicId,
       mimeType: mimeType || (url.includes('/video/') ? 'video/mp4' : 'image/webp'),
       size: typeof size === 'number' ? size : 0,

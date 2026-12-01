@@ -22,6 +22,7 @@ import {
 } from 'lucide-react';
 import { apiFetch } from '@/lib/api';
 import { useAdminTheme } from '@/context/AdminThemeContext';
+import { optimizeCloudinaryImageUrl, optimizeCloudinaryVideoUrl } from '@/lib/cloudinaryUrl';
 import type { AdminReviewStats, CustomerReview, ReviewMediaItem } from '@/types';
 
 interface AdminReviewRow extends CustomerReview {
@@ -850,14 +851,14 @@ export default function AdminReviewsPage() {
           >
             {zoomMedia.type === 'video' ? (
               <video
-                src={zoomMedia.url}
+                src={optimizeCloudinaryVideoUrl(zoomMedia.url)}
                 controls
                 autoPlay
                 className="max-h-[82vh] max-w-full rounded-lg"
               />
             ) : (
               <img
-                src={zoomMedia.url}
+                src={optimizeCloudinaryImageUrl(zoomMedia.url, 1280)}
                 alt={zoomMedia.caption || 'Customer review photo'}
                 className="max-h-[82vh] max-w-full object-contain rounded-lg"
               />

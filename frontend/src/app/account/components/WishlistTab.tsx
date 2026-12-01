@@ -8,6 +8,7 @@ import { useWishlist } from '@/context/WishlistContext';
 import { useCart } from '@/context/CartContext';
 import { useProducts } from '@/context/ProductContext';
 import { Product } from '@/types';
+import { DEFAULT_PRODUCT_MEDIA_URL } from '@/lib/cloudinaryUrl';
 
 export const WishlistTab: React.FC = () => {
   const { wishlistIds, removeFromWishlist, clearWishlist } = useWishlist();
@@ -98,7 +99,7 @@ export const WishlistTab: React.FC = () => {
       ) : (
         <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-5">
           {savedProducts.map((product) => {
-            const primaryImage = product.images?.[0]?.url || 'https://res.cloudinary.com/kbeyfu3d/image/upload/v1794917827/zimor/products/delo-1.webp';
+            const primaryImage = product.images?.[0]?.url || DEFAULT_PRODUCT_MEDIA_URL;
 
             return (
               <div

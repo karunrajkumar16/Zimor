@@ -16,6 +16,7 @@ import {
 import { UserProfile } from '@/context/AuthContext';
 import { Order } from '@/types';
 import { AccountTab } from './AccountNav';
+import { DEFAULT_PRODUCT_MEDIA_URL } from '@/lib/cloudinaryUrl';
 
 interface OverviewTabProps {
   user: UserProfile;
@@ -160,7 +161,7 @@ export const OverviewTab: React.FC<OverviewTabProps> = ({
                   <div className="flex items-center gap-3">
                     <div className="relative w-14 h-14 sm:w-16 sm:h-16 bg-[#FAF8F5] border border-[#B4B4B4]/30 overflow-hidden shrink-0">
                       <Image
-                        src={item.image || 'https://res.cloudinary.com/kbeyfu3d/image/upload/v1794917827/zimor/products/delo-1.webp'}
+                        src={item.image || DEFAULT_PRODUCT_MEDIA_URL}
                         alt={item.name}
                         fill
                         sizes="64px"

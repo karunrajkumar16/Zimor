@@ -5,7 +5,7 @@ import Link from 'next/link';
 import Image from 'next/image';
 import { ArrowRight, Sparkles, Video, Image as ImageIcon } from 'lucide-react';
 import { apiFetch } from '@/lib/api';
-import { optimizeCloudinaryVideoUrl } from '@/lib/cloudinaryUrl';
+import { optimizeCloudinaryImageUrl, optimizeCloudinaryVideoUrl } from '@/lib/cloudinaryUrl';
 
 export interface LifestyleCardItem {
   id: string;
@@ -485,7 +485,11 @@ export const LifestyleDiscovery: React.FC<LifestyleDiscoveryProps> = ({
                   muted
                   playsInline
                   preload="metadata"
-                  poster={craftedPosterUrl && craftedPosterUrl.trim() ? craftedPosterUrl : undefined}
+                  poster={
+                    craftedPosterUrl && craftedPosterUrl.trim()
+                      ? optimizeCloudinaryImageUrl(craftedPosterUrl, 1080)
+                      : undefined
+                  }
                   className="relative z-10 w-full h-full object-cover object-center"
                   aria-label={craftedHeading || 'Crafted in India video'}
                 >

@@ -54,62 +54,62 @@ const CATALOG_IMAGE_PRESETS = [
   {
     title: 'Delo 15.6" Tote — Front Stance',
     category: 'Totes',
-    url: 'https://res.cloudinary.com/kbeyfu3d/image/upload/v1794917827/zimor/products/delo-1.webp',
+    url: '/media/image/v1794917827/zimor/products/delo-1.webp',
   },
   {
     title: 'Delo 15.6" Tote — Padded Tech Interior',
     category: 'Totes',
-    url: 'https://res.cloudinary.com/kbeyfu3d/image/upload/v1794917828/zimor/products/delo-2.webp',
+    url: '/media/image/v1794917828/zimor/products/delo-2.webp',
   },
   {
     title: 'Delo 15.6" Tote — Sculptural Silhouette',
     category: 'Totes',
-    url: 'https://res.cloudinary.com/kbeyfu3d/image/upload/v1794917828/zimor/products/delo-3.webp',
+    url: '/media/image/v1794917828/zimor/products/delo-3.webp',
   },
   {
     title: 'Delo 15.6" Tote — Matching Wristlet Set',
     category: 'Totes',
-    url: 'https://res.cloudinary.com/kbeyfu3d/image/upload/v1794917829/zimor/products/delo-4.webp',
+    url: '/media/image/v1794917829/zimor/products/delo-4.webp',
   },
   {
     title: 'Rabota Laptop Tote — Executive Front',
     category: 'Laptop Bags',
-    url: 'https://res.cloudinary.com/kbeyfu3d/image/upload/v1794917830/zimor/products/rabota-1.webp',
+    url: '/media/image/v1794917830/zimor/products/rabota-1.webp',
   },
   {
     title: 'Rabota Laptop Tote — Crossbody Carry',
     category: 'Laptop Bags',
-    url: 'https://res.cloudinary.com/kbeyfu3d/image/upload/v1794917831/zimor/products/rabota-2.webp',
+    url: '/media/image/v1794917831/zimor/products/rabota-2.webp',
   },
   {
     title: 'Rabota Laptop Tote — Hardware & Base Studs',
     category: 'Laptop Bags',
-    url: 'https://res.cloudinary.com/kbeyfu3d/image/upload/v1794917832/zimor/products/rabota-3.webp',
+    url: '/media/image/v1794917832/zimor/products/rabota-3.webp',
   },
   {
     title: 'Rabota Laptop Tote — Transit Agility',
     category: 'Laptop Bags',
-    url: 'https://res.cloudinary.com/kbeyfu3d/image/upload/v1794917833/zimor/products/rabota-4.webp',
+    url: '/media/image/v1794917833/zimor/products/rabota-4.webp',
   },
   {
     title: 'Classic Crescent — Architectural Flap',
     category: 'Shoulder Bags',
-    url: 'https://res.cloudinary.com/kbeyfu3d/image/upload/v1794917836/zimor/products/classic-1.webp',
+    url: '/media/image/v1794917836/zimor/products/classic-1.webp',
   },
   {
     title: 'Classic Crescent — Gold Magnetic Lock',
     category: 'Shoulder Bags',
-    url: 'https://res.cloudinary.com/kbeyfu3d/image/upload/v1794917838/zimor/products/classic-2.webp',
+    url: '/media/image/v1794917838/zimor/products/classic-2.webp',
   },
   {
     title: 'Classic Crescent — Dual Gusset Pockets',
     category: 'Shoulder Bags',
-    url: 'https://res.cloudinary.com/kbeyfu3d/image/upload/v1794917839/zimor/products/classic-3.webp',
+    url: '/media/image/v1794917839/zimor/products/classic-3.webp',
   },
   {
     title: 'Classic Crescent — Evening Atelier Stance',
     category: 'Shoulder Bags',
-    url: 'https://res.cloudinary.com/kbeyfu3d/image/upload/v1794917840/zimor/products/classic-4.webp',
+    url: '/media/image/v1794917840/zimor/products/classic-4.webp',
   },
 ];
 
@@ -1627,7 +1627,7 @@ export default function AdminProductsPage() {
                                 <Image
                                   src={
                                     p.images?.[0]?.url ||
-                                    'https://res.cloudinary.com/kbeyfu3d/image/upload/v1794917827/zimor/products/delo-1.webp'
+                                    '/media/image/v1794917827/zimor/products/delo-1.webp'
                                   }
                                   alt={p.name}
                                   fill

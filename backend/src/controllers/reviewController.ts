@@ -17,6 +17,7 @@ import {
   reconcileLegacyReviewsAndProductRatings,
   syncProductReviewStats,
 } from '../utils/reviewReconciliation.js';
+import { isAllowedStorefrontMediaUrl, toPublicMediaUrl } from '../utils/mediaUrl.js';
 import type { ReviewMediaItem } from '../types/index.js';
 
 const MAX_REVIEW_PHOTO_BYTES = 5 * 1024 * 1024; // 5MB per photo
@@ -100,12 +101,7 @@ function detectImageFormat(buffer: Buffer): { mimeType: string; format: 'jpeg' |
 }
 
 function isAllowedReviewMediaUrl(url: string): boolean {
-  if (!url || typeof url !== 'string') return false;
-  return (
-    url.startsWith('https://res.cloudinary.com/') ||
-    url.startsWith('http://res.cloudinary.com/') ||
-    url.startsWith('/api/media/local/')
-  );
+  return isAllowedStorefrontMediaUrl(url);
 }
 
 async function cleanupUnreferencedReviewPhotos(publicIds: string[]): Promise<number> {
@@ -324,7 +320,7 @@ export async function createReview(req: Request, res: Response) {
         }
         sanitizedMedia.push({
           type: item.type === 'video' ? 'video' : 'photo',
-          url: item.url,
+          url: toPublicMediaUrl(item.url, item.url),
           publicId: typeof item.publicId === 'string' ? item.publicId : undefined,
           caption: typeof item.caption === 'string' ? item.caption.slice(0, 200) : undefined,
           width: typeof item.width === 'number' ? item.width : undefined,

@@ -1,4 +1,5 @@
 import { apiFetch } from './api';
+import { toPublicMediaUrl } from './cloudinaryUrl';
 
 export interface DirectUploadOptions {
   folder?: string;
@@ -96,9 +97,10 @@ export async function uploadDirectToCloudinary(
       try {
         const response = JSON.parse(xhr.responseText);
         if (xhr.status >= 200 && xhr.status < 300) {
+          const rawUrl = response.secure_url || response.url;
           resolve({
-            url: response.secure_url || response.url,
-            secureUrl: response.secure_url || response.url,
+            url: toPublicMediaUrl(rawUrl, { fallback: rawUrl }),
+            secureUrl: rawUrl,
             publicId: response.public_id,
             filename: response.original_filename || file.name,
             originalFilename: file.name,

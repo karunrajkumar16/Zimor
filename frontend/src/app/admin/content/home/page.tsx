@@ -24,6 +24,7 @@ import {
 } from 'lucide-react';
 import { useAdminTheme } from '@/context/AdminThemeContext';
 import { uploadAndRegisterMedia } from '@/lib/cloudinaryDirectUpload';
+import { optimizeCloudinaryImageUrl, optimizeCloudinaryVideoUrl } from '@/lib/cloudinaryUrl';
 import { DEFAULT_REELS, type ReelItem } from '@/data/reels-config';
 import type {
   LifestyleCardItem,
@@ -910,8 +911,8 @@ export default function AdminContentHomePage() {
                   <div className="relative w-full aspect-video rounded overflow-hidden bg-black">
                     {craftedInIndia.videoUrl ? (
                       <video
-                        src={craftedInIndia.videoUrl}
-                        poster={craftedInIndia.posterUrl}
+                        src={optimizeCloudinaryVideoUrl(craftedInIndia.videoUrl)}
+                        poster={craftedInIndia.posterUrl ? optimizeCloudinaryImageUrl(craftedInIndia.posterUrl, 720) : undefined}
                         controls
                         muted
                         className="w-full h-full object-cover"
@@ -1365,8 +1366,8 @@ export default function AdminContentHomePage() {
                     <div className="md:col-span-3">
                       <div className="relative w-full aspect-[9/16] max-w-[130px] mx-auto rounded-lg overflow-hidden bg-black border border-inherit">
                         <video
-                          src={reel.videoUrl}
-                          poster={reel.posterUrl}
+                          src={optimizeCloudinaryVideoUrl(reel.videoUrl)}
+                          poster={reel.posterUrl ? optimizeCloudinaryImageUrl(reel.posterUrl, 480) : undefined}
                           muted
                           loop
                           playsInline

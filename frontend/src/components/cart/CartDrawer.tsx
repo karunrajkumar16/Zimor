@@ -5,6 +5,7 @@ import Link from 'next/link';
 import Image from 'next/image';
 import { X, Trash2, Plus, Minus, ShoppingBag, ArrowRight, Check } from 'lucide-react';
 import { useCart } from '@/context/CartContext';
+import { DEFAULT_PRODUCT_MEDIA_URL } from '@/lib/cloudinaryUrl';
 
 export const CartDrawer: React.FC = () => {
   const {
@@ -98,7 +99,7 @@ export const CartDrawer: React.FC = () => {
                   <div className="flex gap-3">
                     <div className="relative w-20 h-20 bg-canvas-alt shrink-0 border border-line rounded overflow-hidden">
                       <Image
-                        src={item.product.images[0]?.url || 'https://res.cloudinary.com/kbeyfu3d/image/upload/v1794917827/zimor/products/delo-1.webp'}
+                        src={item.product.images[0]?.url || DEFAULT_PRODUCT_MEDIA_URL}
                         alt={item.product.name}
                         fill
                         sizes="80px"

@@ -625,7 +625,7 @@ export default function AdminOrdersPage() {
                             <Image
                               src={
                                 ord.items?.[0]?.image ||
-                                'https://res.cloudinary.com/kbeyfu3d/image/upload/v1794917827/zimor/products/delo-1.webp'
+                                '/media/image/v1794917827/zimor/products/delo-1.webp'
                               }
                               alt={ord.items?.[0]?.name || 'Product'}
                               fill
@@ -1288,7 +1288,7 @@ export default function AdminOrdersPage() {
                           <Image
                             src={
                               it.image ||
-                              'https://res.cloudinary.com/kbeyfu3d/image/upload/v1794917827/zimor/products/delo-1.webp'
+                              '/media/image/v1794917827/zimor/products/delo-1.webp'
                             }
                             alt={it.name}
                             fill

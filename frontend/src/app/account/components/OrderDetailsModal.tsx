@@ -441,7 +441,7 @@ export const OrderDetailsModal: React.FC<OrderDetailsModalProps> = ({
                   <div className="flex items-center gap-3">
                     <div className="relative w-16 h-16 bg-[#FAF8F5] border border-[#B4B4B4]/30 overflow-hidden shrink-0">
                       <Image
-                        src={item.image || 'https://res.cloudinary.com/kbeyfu3d/image/upload/v1794917827/zimor/products/delo-1.webp'}
+                        src={item.image || '/media/image/v1794917827/zimor/products/delo-1.webp'}
                         alt={item.name}
                         fill
                         sizes="64px"

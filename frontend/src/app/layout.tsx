@@ -42,7 +42,7 @@ export const metadata: Metadata = {
       'Structured, elegant leather workbags crafted for the modern professional with 15.6" laptop compartments.',
     images: [
       {
-        url: 'https://res.cloudinary.com/kbeyfu3d/image/upload/v1794917827/zimor/products/delo-1.webp',
+        url: 'https://www.zimorworld.com/media/image/v1794917827/zimor/products/delo-1.webp',
         width: 1200,
         height: 800,
         alt: 'Zimor World Premium Workbags',
@@ -72,8 +72,6 @@ export default function RootLayout({
         <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
         <link rel="icon" href="/favicon.ico" sizes="any" />
         <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
-        <link rel="preconnect" href="https://res.cloudinary.com" crossOrigin="anonymous" />
-        <link rel="dns-prefetch" href="https://res.cloudinary.com" />
       </head>
       <body className="font-sans antialiased bg-canvas text-ink flex flex-col min-h-screen font-normal tracking-[-0.011em]">
         <StorefrontLayoutWrapper>{children}</StorefrontLayoutWrapper>

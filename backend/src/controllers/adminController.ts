@@ -3,6 +3,7 @@ import { getDatabaseProvider } from '../db/index.js';
 import { config } from '../config/index.js';
 import { connectToDatabase } from '../db/mongodb.js';
 import { InventoryMovementModel } from '../db/models/InventoryMovement.js';
+import { DEFAULT_PUBLIC_PRODUCT_IMAGE } from '../utils/mediaUrl.js';
 
 interface BagAnalyticsItem {
   id: string;
@@ -178,7 +179,7 @@ export async function getStats(req: Request, res: Response) {
     const bagAnalytics: BagAnalyticsItem[] = products.map((p: any) => {
       const slug = p.slug;
       const price = p.price || 2999;
-      const image = p.images?.[0]?.url || 'https://res.cloudinary.com/kbeyfu3d/image/upload/v1794917827/zimor/products/delo-1.webp';
+      const image = p.images?.[0]?.url || DEFAULT_PUBLIC_PRODUCT_IMAGE;
       const stock = p.stock ?? 0;
 
       // Extract real units & revenue from genuine orders

@@ -15,6 +15,7 @@ import {
 import { useCart } from '@/context/CartContext';
 import { apiFetch } from '@/lib/api';
 import { useAuth } from '@/context/AuthContext';
+import { DEFAULT_PRODUCT_MEDIA_URL } from '@/lib/cloudinaryUrl';
 
 const INDIAN_STATES = [
   'Karnataka',
@@ -127,7 +128,7 @@ export default function CheckoutPage() {
               productId: i.productId,
               productName: i.product.name,
               slug: i.product.slug,
-              image: i.product.images[0]?.url || 'https://res.cloudinary.com/kbeyfu3d/image/upload/v1794917827/zimor/products/delo-1.webp',
+              image: i.product.images[0]?.url || DEFAULT_PRODUCT_MEDIA_URL,
               selectedSize: i.selectedSize,
               quantity: i.quantity,
             })),
@@ -214,7 +215,7 @@ export default function CheckoutPage() {
         currency: payData.currency || 'INR',
         name: 'ZIMOR World',
         description: 'Luxury Leather Atelier',
-        image: 'https://res.cloudinary.com/kbeyfu3d/image/upload/v1794917827/zimor/products/delo-1.webp',
+        image: DEFAULT_PRODUCT_MEDIA_URL,
         order_id: payData.razorpayOrderId,
         prefill: {
           name: formData.fullName,
@@ -777,7 +778,7 @@ export default function CheckoutPage() {
                 <div key={item.id} className="py-2.5 flex items-center gap-3">
                   <div className="relative w-12 h-12 rounded bg-canvas-alt border border-line overflow-hidden shrink-0">
                     <Image
-                      src={item.product.images[0]?.url || 'https://res.cloudinary.com/kbeyfu3d/image/upload/v1794917827/zimor/products/delo-1.webp'}
+                      src={item.product.images[0]?.url || DEFAULT_PRODUCT_MEDIA_URL}
                       alt={item.product.name}
                       fill
                       loading="lazy"
