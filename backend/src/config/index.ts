@@ -47,6 +47,13 @@ export const config = {
   trustedOrigins: {
     production: 'https://zimor-frontend.vercel.app',
     customDomain: 'https://zimorworld.com',
+    customDomains: ['https://zimorworld.com', 'https://www.zimorworld.com'],
+    corsAllowedOrigins: [
+      'https://zimorworld.com',
+      'https://www.zimorworld.com',
+      'https://zimor-frontend.vercel.app',
+      'http://localhost:3000',
+    ],
     approvedPreviews: (process.env.APPROVED_PREVIEW_ORIGINS || '')
       .split(',')
       .map((s) => s.trim().replace(/\/+$/, ''))

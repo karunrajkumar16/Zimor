@@ -7,7 +7,7 @@ import cookieParser from 'cookie-parser';
 import path from 'path';
 import { fileURLToPath, pathToFileURL } from 'url';
 import { config } from './config/index.js';
-import { validateOrigin } from './auth/originValidator.js';
+import { validateCorsOrigin } from './auth/originValidator.js';
 import apiRouter from './routes/index.js';
 
 const __filename = fileURLToPath(import.meta.url);
@@ -21,24 +21,29 @@ app.use((req, _res, next) => {
   next();
 });
 
-app.use(
-  cors({
-    origin: (origin, callback) => {
-      // Allow requests with no origin (like mobile apps, curl, or server-to-server)
-      if (!origin) return callback(null, true);
-      if (validateOrigin(origin)) {
-        return callback(null, true);
-      }
-      if (!config.isProduction) {
-        return callback(null, true); // Dev mode fallback
-      }
-      return callback(new Error(`CORS blocked for untrusted origin: ${origin}`));
-    },
-    credentials: true,
-    methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
-    allowedHeaders: ['Content-Type', 'Authorization', 'X-Requested-With'],
-  })
-);
+const corsOptions: cors.CorsOptions = {
+  origin: (origin, callback) => {
+    // Allow requests with no origin (like mobile apps, curl, or server-to-server)
+    if (!origin) return callback(null, true);
+    const allowedOrigin = validateCorsOrigin(origin);
+    if (allowedOrigin) {
+      return callback(null, allowedOrigin);
+    }
+    if (!config.isProduction) {
+      return callback(null, true); // Dev mode fallback
+    }
+    const corsError: any = new Error(`CORS blocked for untrusted origin: ${origin}`);
+    corsError.status = 403;
+    return callback(corsError);
+  },
+  credentials: true,
+  methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
+  allowedHeaders: ['Content-Type', 'Authorization', 'X-Requested-With'],
+  optionsSuccessStatus: 204,
+};
+
+app.use(cors(corsOptions));
+app.options('*', cors(corsOptions));
 app.use(cookieParser());
 app.use(
   express.json({

@@ -16,6 +16,10 @@ export interface OAuthStatePayload {
 export const TRUSTED_ORIGINS = {
   production: 'https://zimor-frontend.vercel.app',
   customDomain: 'https://zimorworld.com',
+  customDomains: [
+    'https://zimorworld.com',
+    'https://www.zimorworld.com',
+  ],
   localDevelopment: [
     'http://localhost:3000',
     'http://127.0.0.1:3000',
@@ -24,6 +28,13 @@ export const TRUSTED_ORIGINS = {
   // Matches: https://frontend-<git-branch-or-hash>-karunrajkumar16s-projects.vercel.app
   approvedVercelPreviewRegex: /^https:\/\/frontend(?:-[a-z0-9-]+)?-karunrajkumar16s-projects\.vercel\.app$/i,
 };
+
+const EXPLICIT_CORS_ORIGINS = new Set<string>([
+  'https://zimorworld.com',
+  'https://www.zimorworld.com',
+  'https://zimor-frontend.vercel.app',
+  'http://localhost:3000',
+]);
 
 /**
  * Validates a candidate origin URL strictly against trusted origins.
@@ -82,8 +93,11 @@ export function validateOrigin(rawOrigin: string | undefined | null): string | n
     return null;
   }
 
-  // 2. Exact match against configured production frontend or custom domain
-  if (trimmed === TRUSTED_ORIGINS.production || trimmed === TRUSTED_ORIGINS.customDomain) {
+  // 2. Exact match against configured production frontend or custom domains
+  if (
+    trimmed === TRUSTED_ORIGINS.production ||
+    TRUSTED_ORIGINS.customDomains.includes(trimmed)
+  ) {
     return trimmed;
   }
 
@@ -108,6 +122,44 @@ export function validateOrigin(rawOrigin: string | undefined | null): string | n
 
   console.warn(`[Origin Validation] Rejected unapproved origin: ${trimmed}`);
   return null;
+}
+
+/**
+ * Strictly validates an HTTP Origin header for CORS requests.
+ * Allows explicitly trusted production domains (apex + www),
+ * configured preview origins, and http://localhost:3000 without wildcards.
+ */
+export function validateCorsOrigin(rawOrigin: string | undefined | null): string | null {
+  if (!rawOrigin || typeof rawOrigin !== 'string') {
+    return null;
+  }
+
+  const trimmed = rawOrigin.trim().replace(/\/+$/, '');
+  if (!trimmed) {
+    return null;
+  }
+
+  let parsed: URL;
+  try {
+    parsed = new URL(trimmed);
+  } catch {
+    return null;
+  }
+
+  // Ensure origin string is clean (no path, query, fragment, or auth info)
+  if (parsed.origin !== trimmed) {
+    return null;
+  }
+
+  if (EXPLICIT_CORS_ORIGINS.has(trimmed)) {
+    return trimmed;
+  }
+
+  if (config.trustedOrigins?.corsAllowedOrigins?.includes(trimmed)) {
+    return trimmed;
+  }
+
+  return validateOrigin(trimmed);
 }
 
 /**
