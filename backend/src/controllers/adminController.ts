@@ -1,6 +1,8 @@
 import { Request, Response } from 'express';
 import { getDatabaseProvider } from '../db/index.js';
 import { config } from '../config/index.js';
+import { connectToDatabase } from '../db/mongodb.js';
+import { InventoryMovementModel } from '../db/models/InventoryMovement.js';
 
 interface BagAnalyticsItem {
   id: string;
@@ -379,5 +381,20 @@ export async function getStats(req: Request, res: Response) {
     });
   } catch (err: any) {
     return res.status(500).json({ success: false, error: err.message || 'Failed to fetch admin stats' });
+  }
+}
+
+export async function getInventoryMovementsHandler(req: Request, res: Response) {
+  try {
+    await connectToDatabase();
+    const movements = await InventoryMovementModel.find().sort({ timestamp: -1 }).lean();
+    return res.json({
+      movements: movements.map((m: any) => ({
+        ...m,
+        id: m._id?.toString() || m.id,
+      })),
+    });
+  } catch (err: any) {
+    return res.status(500).json({ error: err.message || 'Failed to fetch inventory movements' });
   }
 }

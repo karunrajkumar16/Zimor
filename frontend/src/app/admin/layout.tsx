@@ -34,7 +34,6 @@ import {
 import { apiFetch } from '@/lib/api';
 import { playNotificationChime } from '@/lib/notificationSound';
 import { AdminThemeProvider, useAdminTheme } from '@/context/AdminThemeContext';
-import AdminDemoBanner from '@/components/admin/AdminDemoBanner';
 
 interface NavItem {
   label: string;
@@ -921,7 +920,6 @@ function AdminLayoutInner({ children }: { children: React.ReactNode }) {
 
         {/* Page Body */}
         <main className="flex-1 p-6 sm:p-8 max-w-7xl w-full mx-auto">
-          <AdminDemoBanner />
           {children}
         </main>
       </div>
