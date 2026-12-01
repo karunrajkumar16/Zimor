@@ -11,9 +11,10 @@ import {
   RefreshCw,
   ExternalLink,
   RotateCcw,
+  FileCheck,
   Monitor,
   Smartphone,
-  Layers,
+  ChevronRight,
 } from 'lucide-react';
 import { apiFetch } from '@/lib/api';
 import { uploadDirectToCloudinary } from '@/lib/cloudinaryDirectUpload';
@@ -32,7 +33,7 @@ const INITIAL_VISUAL_MEDIA: Record<string, VisualMediaItem> = {
     sectionGroup: 'Shop by Lifestyle',
     title: 'Everyday Lifestyle',
     label: 'The Classic Shoulder Bag — Editorial Visual',
-    description: 'Parallax editorial canvas displayed on the Everyday lifestyle card on the live Homepage.',
+    description: 'Editorial visual displayed on the Everyday lifestyle card on the Homepage.',
     recommendedAspect: '3:4 Portrait (4:5 Mobile)',
     recommendedResolution: '1200 x 1600 px (min 800 x 1060)',
     url: 'https://res.cloudinary.com/kbeyfu3d/image/upload/v1794917846/zimor/lifestyle/brandgirl3.webp',
@@ -47,7 +48,7 @@ const INITIAL_VISUAL_MEDIA: Record<string, VisualMediaItem> = {
     sectionGroup: 'Shop by Lifestyle',
     title: 'Work Lifestyle',
     label: 'The Rabota & Delo Totes — Editorial Visual',
-    description: 'Parallax editorial canvas displayed on the Work lifestyle card on the live Homepage.',
+    description: 'Editorial visual displayed on the Work lifestyle card on the Homepage.',
     recommendedAspect: '3:4 Portrait (4:5 Mobile)',
     recommendedResolution: '1200 x 1600 px (min 800 x 1060)',
     url: 'https://res.cloudinary.com/kbeyfu3d/image/upload/v1794917850/zimor/about/image.webp',
@@ -62,7 +63,7 @@ const INITIAL_VISUAL_MEDIA: Record<string, VisualMediaItem> = {
     sectionGroup: 'Shop by Lifestyle',
     title: 'Travel Lifestyle',
     label: 'The Travel Silhouettes — Editorial Visual',
-    description: 'Parallax editorial canvas displayed on the Travel lifestyle card on the live Homepage.',
+    description: 'Editorial visual displayed on the Travel lifestyle card on the Homepage.',
     recommendedAspect: '3:4 Portrait (4:5 Mobile)',
     recommendedResolution: '1200 x 1600 px (min 800 x 1060)',
     url: 'https://res.cloudinary.com/kbeyfu3d/image/upload/v1794917845/zimor/lifestyle/brandgirl2.webp',
@@ -79,7 +80,7 @@ const INITIAL_VISUAL_MEDIA: Record<string, VisualMediaItem> = {
     sectionGroup: 'Crafted in India',
     title: 'Manufacturing Video Poster',
     label: 'Craftsmanship Video Cover / Fallback Poster',
-    description: 'High-resolution poster image loaded before the 50/50 split manufacturing video plays.',
+    description: 'Cover poster image shown before the Crafted in India showcase video plays.',
     recommendedAspect: '4:5 Portrait (1:1 / 16:9 Mobile)',
     recommendedResolution: '1200 x 1500 px (min 800 x 1000)',
     url: 'https://res.cloudinary.com/kbeyfu3d/image/upload/v1794917849/zimor/about/craftsmanship-atelier.webp',
@@ -94,7 +95,7 @@ const INITIAL_VISUAL_MEDIA: Record<string, VisualMediaItem> = {
     sectionGroup: 'Crafted in India',
     title: 'Supporting Heritage Image',
     label: 'Crafted in India Editorial Inset Photograph',
-    description: 'Landscape photograph displayed inside the editorial narrative panel next to the video.',
+    description: 'Editorial inset image displayed inside the Crafted in India narrative panel.',
     recommendedAspect: '3:2 Landscape',
     recommendedResolution: '1200 x 800 px (min 920 x 613)',
     url: 'https://res.cloudinary.com/kbeyfu3d/image/upload/v1794917847/zimor/about/artisan-heritage-landscape.webp',
@@ -104,14 +105,14 @@ const INITIAL_VISUAL_MEDIA: Record<string, VisualMediaItem> = {
     mediaType: 'image',
   },
 
-  // 3. Homepage → In the Spotlight (About Zimor Masonry)
+  // 3. Homepage → In the Spotlight
   spotlight_craftsmanship: {
     id: 'spotlight_craftsmanship',
     scope: 'homepage',
     sectionGroup: 'In the Spotlight',
     title: 'Rooted in Craftsmanship',
-    label: 'Atelier & Hand-Stitching Frame (Tile 02)',
-    description: 'Editorial masonry tile highlighting artisanal hand-stitching with needle and thread.',
+    label: 'Atelier & Hand-Stitching Frame',
+    description: 'Spotlight tile highlighting artisanal hand-stitching and atelier craft.',
     recommendedAspect: '4:5 or 1:1 Square',
     recommendedResolution: '1000 x 1000 px (min 800 x 800)',
     url: 'https://res.cloudinary.com/kbeyfu3d/image/upload/v1794917849/zimor/about/craftsmanship-atelier.webp',
@@ -125,8 +126,8 @@ const INITIAL_VISUAL_MEDIA: Record<string, VisualMediaItem> = {
     scope: 'homepage',
     sectionGroup: 'In the Spotlight',
     title: 'Designed for Everyday',
-    label: 'Handbag Macro & Texture Frame (Tile 03)',
-    description: 'Editorial masonry tile showcasing the Rabota tote texture, zipper, and fine grain.',
+    label: 'Handbag Macro & Texture Frame',
+    description: 'Spotlight tile showcasing Rabota tote texture, zipper, and fine grain.',
     recommendedAspect: '3:4 Portrait (4:5 Mobile)',
     recommendedResolution: '800 x 1000 px (min 600 x 800)',
     url: 'https://res.cloudinary.com/kbeyfu3d/image/upload/v1794917833/zimor/products/rabota-4.webp',
@@ -140,8 +141,8 @@ const INITIAL_VISUAL_MEDIA: Record<string, VisualMediaItem> = {
     scope: 'homepage',
     sectionGroup: 'In the Spotlight',
     title: 'Details That Matter',
-    label: 'Hardware & Silhouette Frame (Tile 04)',
-    description: 'Editorial masonry tile displaying refined brass hardware and cruelty-free leather.',
+    label: 'Hardware & Silhouette Frame',
+    description: 'Spotlight tile displaying refined brass hardware and cruelty-free leather.',
     recommendedAspect: '16:9 or 3:2 Landscape',
     recommendedResolution: '1200 x 800 px (min 900 x 600)',
     url: 'https://res.cloudinary.com/kbeyfu3d/image/upload/v1794917845/zimor/lifestyle/luxury-bag-tan.webp',
@@ -155,8 +156,8 @@ const INITIAL_VISUAL_MEDIA: Record<string, VisualMediaItem> = {
     scope: 'homepage',
     sectionGroup: 'In the Spotlight',
     title: 'Proudly Made in India',
-    label: 'Indian Atelier & Provenance Frame (Tile 05)',
-    description: 'Wide cinematic masonry tile displaying master artisans and leather rolls in India.',
+    label: 'Indian Atelier & Provenance Frame',
+    description: 'Wide spotlight tile showcasing master artisans and leathercraft in India.',
     recommendedAspect: '16:9 or 21:9 Panoramic',
     recommendedResolution: '1400 x 800 px (min 1000 x 600)',
     url: 'https://res.cloudinary.com/kbeyfu3d/image/upload/v1794917847/zimor/about/artisan-heritage-landscape.webp',
@@ -166,14 +167,14 @@ const INITIAL_VISUAL_MEDIA: Record<string, VisualMediaItem> = {
     mediaType: 'image',
   },
 
-  // 4. About Us Page → Sections 01 - 06
+  // 4. About Us Page → Sections
   brandOverview: {
     id: 'brandOverview',
     scope: 'about',
     sectionGroup: 'Brand Overview',
     title: 'Brand Overview Canvas',
     label: 'Panoramic Editorial Banner',
-    description: 'Main wide-canvas visual displayed under Section 01 – Brand Overview on the About page.',
+    description: 'Wide-canvas visual displayed at the top of the About Us page.',
     recommendedAspect: '21:9 or 24:9 Panoramic (16:9 Mobile)',
     recommendedResolution: '2400 x 900 px (min 1920 x 720)',
     url: 'https://res.cloudinary.com/kbeyfu3d/image/upload/v1794917844/zimor/lifestyle/corporate-workspace-horizontal.webp',
@@ -188,7 +189,7 @@ const INITIAL_VISUAL_MEDIA: Record<string, VisualMediaItem> = {
     sectionGroup: 'Brand Story',
     title: 'Brand Story Portrait',
     label: 'Atelier & Craftsmanship Portrait',
-    description: 'Vertical editorial portrait displayed next to the Section 03 – Brand Story narrative.',
+    description: 'Editorial portrait displayed alongside the Brand Story narrative.',
     recommendedAspect: '3:4 Portrait (4:5 Mobile)',
     recommendedResolution: '1200 x 1500 px (min 800 x 1000)',
     url: 'https://res.cloudinary.com/kbeyfu3d/image/upload/v1794917849/zimor/about/craftsmanship-atelier.webp',
@@ -203,7 +204,7 @@ const INITIAL_VISUAL_MEDIA: Record<string, VisualMediaItem> = {
     sectionGroup: 'Brand Vision',
     title: 'Brand Vision Spread',
     label: 'Inspiring Women Editorial Card',
-    description: 'Atmospheric background image for Section 04 – Brand Vision card.',
+    description: 'Background visual for the Brand Vision editorial card.',
     recommendedAspect: '4:3 Card (4:5 Mobile / 1:1 Tablet)',
     recommendedResolution: '1200 x 1200 px (min 800 x 800)',
     url: 'https://res.cloudinary.com/kbeyfu3d/image/upload/v1794917848/zimor/about/brand-vision-duo-colleagues.webp',
@@ -218,7 +219,7 @@ const INITIAL_VISUAL_MEDIA: Record<string, VisualMediaItem> = {
     sectionGroup: 'Brand Mission',
     title: 'Brand Mission Spread',
     label: 'Leathercraft Atelier Editorial Card',
-    description: 'Atmospheric background image for Section 05 – Brand Mission card.',
+    description: 'Background visual for the Brand Mission editorial card.',
     recommendedAspect: '4:3 Card (4:5 Mobile / 1:1 Tablet)',
     recommendedResolution: '1200 x 1200 px (min 800 x 800)',
     url: 'https://res.cloudinary.com/kbeyfu3d/image/upload/v1794917847/zimor/about/brand-mission-leather.webp',
@@ -233,7 +234,7 @@ const INITIAL_VISUAL_MEDIA: Record<string, VisualMediaItem> = {
     sectionGroup: 'Brand Values',
     title: 'Brand Values Visual',
     label: 'Quiet Luxury Atelier Photography',
-    description: 'Editorial craftsmanship photography displayed alongside the 7 Brand Values in Section 06.',
+    description: 'Craftsmanship visual displayed alongside the Brand Values list.',
     recommendedAspect: '4:5 Portrait',
     recommendedResolution: '1200 x 1500 px (min 800 x 1000)',
     url: 'https://res.cloudinary.com/kbeyfu3d/image/upload/v1794917850/zimor/about/brand-values-craft.webp',
@@ -247,7 +248,6 @@ const INITIAL_VISUAL_MEDIA: Record<string, VisualMediaItem> = {
 const ALL_KEYS = Object.keys(INITIAL_VISUAL_MEDIA);
 
 const SECTION_NUMBERS: Record<string, string> = {
-  // Homepage
   lifestyle_everyday: '01',
   lifestyle_work: '02',
   lifestyle_travel: '03',
@@ -257,12 +257,28 @@ const SECTION_NUMBERS: Record<string, string> = {
   spotlight_everyday: '07',
   spotlight_details: '08',
   spotlight_proudly_made: '09',
-  // About Us
   brandOverview: '10',
   brandStory: '11',
   brandVision: '12',
   brandMission: '13',
   brandValues: '14',
+};
+
+const SECTION_SHORT_NAMES: Record<string, string> = {
+  lifestyle_everyday: 'Everyday',
+  lifestyle_work: 'Work',
+  lifestyle_travel: 'Travel',
+  craft_poster: 'Craft Poster',
+  craft_supporting: 'Heritage',
+  spotlight_craftsmanship: 'Craftsmanship',
+  spotlight_everyday: 'Everyday Texture',
+  spotlight_details: 'Details',
+  spotlight_proudly_made: 'Made in India',
+  brandOverview: 'Overview',
+  brandStory: 'Brand Story',
+  brandVision: 'Brand Vision',
+  brandMission: 'Brand Mission',
+  brandValues: 'Brand Values',
 };
 
 const SECTION_RATIOS: Record<string, { desktop: string; mobile: string }> = {
@@ -296,11 +312,8 @@ export default function VisualMediaManagerPage() {
   const [uploadingSection, setUploadingSection] = useState<string | null>(null);
   const [resettingSection, setResettingSection] = useState<string | null>(null);
 
-  // Staged files per section
   const [stagedUploads, setStagedUploads] = useState<Record<string, StagedUpload>>({});
-  // Alt text per section
   const [altTexts, setAltTexts] = useState<Record<string, string>>({});
-  // Viewport mode per section ('desktop' | 'mobile')
   const [viewportModes, setViewportModes] = useState<Record<string, 'desktop' | 'mobile'>>({
     lifestyle_everyday: 'desktop',
     lifestyle_work: 'desktop',
@@ -317,12 +330,10 @@ export default function VisualMediaManagerPage() {
     brandMission: 'desktop',
     brandValues: 'desktop',
   });
-
-  // Scope filter: 'all' | 'homepage' | 'about'
+  const [expandedAdvanced, setExpandedAdvanced] = useState<Record<string, boolean>>({});
   const [scopeFilter, setScopeFilter] = useState<'all' | 'homepage' | 'about'>('all');
   const [draggingSection, setDraggingSection] = useState<string | null>(null);
 
-  // Notification banner matching About Page Media Manager
   const [notification, setNotification] = useState<{
     type: 'success' | 'error' | 'warning';
     text: string;
@@ -330,15 +341,10 @@ export default function VisualMediaManagerPage() {
 
   const fileInputRefs = useRef<Record<string, HTMLInputElement | null>>({});
 
-  // Theme styling helpers matching clean luxury admin aesthetic
-  const cardBg = isDark
-    ? 'bg-[#1C1A18]/90 border-[#2E2A27]'
-    : 'bg-[#FAF9F6] border-[#E8E4DC] shadow-xs';
-  const innerCardBg = isDark
-    ? 'bg-[#161412]/80 border-[#282420]'
-    : 'bg-[#F2EFE9]/70 border-[#E5E0D7]';
+  const cardSurface = isDark
+    ? 'bg-[#191715] border-[#2B2723]'
+    : 'bg-white border-[#EAE5DC] shadow-xs';
 
-  // Fetch visual media from MongoDB
   const fetchMedia = async () => {
     setLoading(true);
     try {
@@ -355,7 +361,7 @@ export default function VisualMediaManagerPage() {
     } catch {
       setNotification({
         type: 'warning',
-        text: 'Synchronizing visual media mappings from MongoDB Atlas...',
+        text: 'Unable to load visual media mappings right now.',
       });
     } finally {
       setLoading(false);
@@ -366,7 +372,6 @@ export default function VisualMediaManagerPage() {
     fetchMedia();
   }, []);
 
-  // Cleanup object URLs on unmount
   useEffect(() => {
     return () => {
       Object.values(stagedUploads).forEach((s) => {
@@ -377,32 +382,29 @@ export default function VisualMediaManagerPage() {
     };
   }, [stagedUploads]);
 
-  // File selection with validation & dimensions
   const handleFileSelection = (key: string, file: File) => {
     setNotification(null);
 
     const secDef = mediaMapping[key] || INITIAL_VISUAL_MEDIA[key];
     const isVideoExpected = secDef?.mediaType === 'video';
 
-    const isAllowedImage =
-      file.type.startsWith('image/') ||
-      file.name.toLowerCase().endsWith('.webp') ||
-      file.name.toLowerCase().endsWith('.jpg') ||
-      file.name.toLowerCase().endsWith('.png') ||
-      file.name.toLowerCase().endsWith('.jpeg');
+    const isWebpImage =
+      file.type === 'image/webp' && file.name.toLowerCase().endsWith('.webp');
 
     const isAllowedVideo =
       file.type.startsWith('video/') ||
       file.name.toLowerCase().endsWith('.mp4') ||
       file.name.toLowerCase().endsWith('.webm');
 
-    const isAllowed = isVideoExpected ? isAllowedVideo : isAllowedImage;
+    const isAllowed = isVideoExpected ? isAllowedVideo : isWebpImage;
 
     if (!isAllowed) {
       const ext = file.name.split('.').pop()?.toUpperCase() || 'UNKNOWN';
       setNotification({
         type: 'error',
-        text: `Invalid file format for Section ${SECTION_NUMBERS[key]}: "${file.name}" (${ext}). Please select ${isVideoExpected ? 'an MP4 or WebM video' : 'a WebP, JPEG, or PNG image'}.`,
+        text: isVideoExpected
+          ? `"${file.name}" (${ext}) is not supported. Please select an MP4 or WebM video.`
+          : `"${file.name}" (${ext}) is not supported. Please select a WebP (.webp) image.`,
       });
       if (fileInputRefs.current[key]) {
         fileInputRefs.current[key]!.value = '';
@@ -452,32 +454,39 @@ export default function VisualMediaManagerPage() {
     }
   };
 
-  // Direct upload to Cloudinary and update MongoDB
   const handleUploadAndPublish = async (key: string) => {
     const staged = stagedUploads[key];
-    if (!staged) return;
+    const secDef = mediaMapping[key] || INITIAL_VISUAL_MEDIA[key];
+    const altToSubmit = (altTexts[key] ?? secDef.alt ?? '').trim();
+    const isAltChanged = altToSubmit !== (secDef.alt || '').trim();
+
+    if (!staged && !isAltChanged) {
+      setNotification({
+        type: 'warning',
+        text: `Select a WebP image or update the alt description for ${secDef.title} before publishing.`,
+      });
+      return;
+    }
 
     setUploadingSection(key);
     setNotification(null);
 
     try {
-      const secDef = mediaMapping[key] || INITIAL_VISUAL_MEDIA[key];
-      const folder = secDef.cloudinaryFolder || (secDef.scope === 'about' ? 'zimor/about' : 'zimor/homepage');
+      const folder =
+        secDef.cloudinaryFolder || (secDef.scope === 'about' ? 'zimor/about' : 'zimor/homepage');
       const resourceType = secDef.mediaType === 'video' ? 'video' : 'image';
-      const altToSubmit = altTexts[key] || mediaMapping[key]?.alt || INITIAL_VISUAL_MEDIA[key]?.alt || '';
 
-      // Direct browser-to-Cloudinary upload bypassing Vercel body limits
-      const uploaded = await uploadDirectToCloudinary(staged.file, {
-        folder,
-        resourceType,
-        alt: altToSubmit,
-      });
+      let payload: Record<string, unknown> = { alt: altToSubmit };
 
-      // Synchronize metadata with MongoDB
-      const res = await apiFetch(`/api/visual-media/${key}`, {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
+      if (staged) {
+        const uploaded = await uploadDirectToCloudinary(staged.file, {
+          folder,
+          resourceType,
+          allowedFormats: resourceType === 'image' ? ['webp'] : undefined,
+          alt: altToSubmit,
+        });
+
+        payload = {
           url: uploaded.secureUrl,
           publicId: uploaded.publicId,
           alt: altToSubmit,
@@ -485,7 +494,13 @@ export default function VisualMediaManagerPage() {
           height: uploaded.height,
           format: uploaded.format,
           size: uploaded.size,
-        }),
+        };
+      }
+
+      const res = await apiFetch(`/api/visual-media/${key}`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
       });
 
       const data = await res.json();
@@ -499,11 +514,15 @@ export default function VisualMediaManagerPage() {
         [key]: updatedItem,
       }));
 
-      handleDiscardStaged(key);
+      if (staged) {
+        handleDiscardStaged(key);
+      }
 
       setNotification({
         type: 'success',
-        text: `Section ${SECTION_NUMBERS[key]} ("${updatedItem.title}") published to Cloudinary and synchronized with live storefront.`,
+        text: staged
+          ? `Published new image for ${updatedItem.title}.`
+          : `Saved alt description for ${updatedItem.title}.`,
       });
     } catch (err: any) {
       setNotification({
@@ -515,15 +534,9 @@ export default function VisualMediaManagerPage() {
     }
   };
 
-  // Reset to factory default asset
   const handleResetSection = async (key: string) => {
-    const secNumber = SECTION_NUMBERS[key];
     const sec = mediaMapping[key] || INITIAL_VISUAL_MEDIA[key];
-    if (
-      !confirm(
-        `Are you sure you want to reset Section ${secNumber} (${sec.title}) to its factory default image?`
-      )
-    ) {
+    if (!confirm(`Reset "${sec.title}" back to the default image?`)) {
       return;
     }
 
@@ -556,7 +569,7 @@ export default function VisualMediaManagerPage() {
 
       setNotification({
         type: 'success',
-        text: `Section ${secNumber} (${sec.title}) reset to factory default successfully.`,
+        text: `Reset ${sec.title} to default image.`,
       });
     } catch (err: any) {
       setNotification({
@@ -579,7 +592,10 @@ export default function VisualMediaManagerPage() {
     setViewportModes((curr) => ({ ...curr, [key]: mode }));
   };
 
-  // Filter keys based on scope
+  const toggleAdvancedDetails = (key: string) => {
+    setExpandedAdvanced((curr) => ({ ...curr, [key]: !curr[key] }));
+  };
+
   const activeKeys = ALL_KEYS.filter((key) => {
     const item = mediaMapping[key] || INITIAL_VISUAL_MEDIA[key];
     if (scopeFilter === 'homepage') return item.scope === 'homepage';
@@ -588,28 +604,18 @@ export default function VisualMediaManagerPage() {
   });
 
   return (
-    <div className="space-y-8 max-w-5xl mx-auto pb-20">
-      {/* Page Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 pb-6 border-b border-[#EAE5DE] dark:border-[#2C2825]">
-        <div>
-          <div className="flex items-center gap-2.5">
-            <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-[#1C2434] dark:text-[#F5F5F4]">
-              Visual Media Manager
-            </h1>
-            <span className="px-2.5 py-0.5 rounded-full text-[10px] font-medium bg-emerald-500/10 text-emerald-600 dark:text-emerald-400">
-              WebP &amp; Cloudinary
-            </span>
-          </div>
-          <p className="text-xs mt-1 text-[#78716C] dark:text-[#A8A29E]">
-            Direct visual asset replacement for all editorial photography and video elements across the live Homepage and About Us storefront.
-          </p>
-        </div>
+    <div className="space-y-6 max-w-5xl mx-auto pb-20">
+      {/* 1. Minimal Page Header */}
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+        <h1 className="text-2xl font-semibold tracking-tight text-[#1C2434] dark:text-[#F5F5F4]">
+          Visual Media Manager
+        </h1>
 
-        <div className="flex items-center gap-2.5 shrink-0">
+        <div className="flex flex-wrap items-center gap-2 shrink-0">
           <Link
             href="/"
             target="_blank"
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-medium border border-[#E5DFD7] dark:border-[#36312C] bg-white dark:bg-[#1E1C1A] text-[#1C2434] dark:text-[#E8E1DA] hover:border-[#5146E5] hover:text-[#5146E5] transition-colors cursor-pointer"
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-medium border border-[#E5DFD7] dark:border-[#322D28] bg-white dark:bg-[#191715] text-[#1C2434] dark:text-[#E8E1DA] hover:border-[#5146E5] hover:text-[#5146E5] transition-colors cursor-pointer"
           >
             <span>Live Homepage</span>
             <ExternalLink className="w-3.5 h-3.5" />
@@ -617,26 +623,86 @@ export default function VisualMediaManagerPage() {
           <Link
             href="/about"
             target="_blank"
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-medium border border-[#E5DFD7] dark:border-[#36312C] bg-white dark:bg-[#1E1C1A] text-[#1C2434] dark:text-[#E8E1DA] hover:border-[#5146E5] hover:text-[#5146E5] transition-colors cursor-pointer"
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-medium border border-[#E5DFD7] dark:border-[#322D28] bg-white dark:bg-[#191715] text-[#1C2434] dark:text-[#E8E1DA] hover:border-[#5146E5] hover:text-[#5146E5] transition-colors cursor-pointer"
           >
             <span>Live About Us</span>
             <ExternalLink className="w-3.5 h-3.5" />
           </Link>
           <button
+            type="button"
             onClick={fetchMedia}
             disabled={loading}
-            title="Refresh from MongoDB Atlas"
-            className="p-2 rounded-lg border border-[#E5DFD7] dark:border-[#36312C] bg-white dark:bg-[#1E1C1A] text-[#78716C] dark:text-[#A8A29E] hover:text-[#5146E5] transition-colors cursor-pointer"
+            aria-label="Refresh media"
+            className="p-2 rounded-lg border border-[#E5DFD7] dark:border-[#322D28] bg-white dark:bg-[#191715] text-[#78716C] dark:text-[#A8A29E] hover:text-[#5146E5] transition-colors cursor-pointer"
           >
-            <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
+            <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
           </button>
         </div>
       </div>
 
-      {/* Notification Banner */}
+      {/* 2. Storefront Navigation (Scope Filters + Compact Quick Jump) */}
+      <div className="space-y-3">
+        <div className="inline-flex p-1 rounded-xl bg-[#F4F1EB] dark:bg-[#141210] border border-[#EAE5DC] dark:border-[#2B2723]">
+          <button
+            type="button"
+            onClick={() => setScopeFilter('all')}
+            className={`px-3.5 py-1.5 rounded-lg text-xs font-medium transition-all cursor-pointer ${
+              scopeFilter === 'all'
+                ? 'bg-white dark:bg-[#282420] text-[#1C2434] dark:text-[#F5F5F4] shadow-xs'
+                : 'text-[#78716C] dark:text-[#A8A29E] hover:text-[#1C2434] dark:hover:text-[#F5F5F4]'
+            }`}
+          >
+            All Sections (14)
+          </button>
+          <button
+            type="button"
+            onClick={() => setScopeFilter('homepage')}
+            className={`px-3.5 py-1.5 rounded-lg text-xs font-medium transition-all cursor-pointer ${
+              scopeFilter === 'homepage'
+                ? 'bg-white dark:bg-[#282420] text-[#1C2434] dark:text-[#F5F5F4] shadow-xs'
+                : 'text-[#78716C] dark:text-[#A8A29E] hover:text-[#1C2434] dark:hover:text-[#F5F5F4]'
+            }`}
+          >
+            Homepage (09)
+          </button>
+          <button
+            type="button"
+            onClick={() => setScopeFilter('about')}
+            className={`px-3.5 py-1.5 rounded-lg text-xs font-medium transition-all cursor-pointer ${
+              scopeFilter === 'about'
+                ? 'bg-white dark:bg-[#282420] text-[#1C2434] dark:text-[#F5F5F4] shadow-xs'
+                : 'text-[#78716C] dark:text-[#A8A29E] hover:text-[#1C2434] dark:hover:text-[#F5F5F4]'
+            }`}
+          >
+            About Us (05)
+          </button>
+        </div>
+
+        <nav className="flex flex-wrap items-center gap-1.5">
+          {activeKeys.map((key) => {
+            const secNumber = SECTION_NUMBERS[key];
+            const shortName = SECTION_SHORT_NAMES[key] || mediaMapping[key]?.title || key;
+            return (
+              <button
+                key={key}
+                type="button"
+                onClick={() => scrollToSection(key)}
+                className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium border border-[#EAE5DC] dark:border-[#2B2723] bg-white dark:bg-[#191715] text-[#5A534E] dark:text-[#B4B4B4] hover:border-[#5146E5]/50 hover:text-[#1C2434] dark:hover:text-[#F5F5F4] transition-colors cursor-pointer"
+              >
+                <span className="font-mono text-[11px] text-[#5146E5] dark:text-[#818CF8]">
+                  {secNumber}
+                </span>
+                <span>{shortName}</span>
+              </button>
+            );
+          })}
+        </nav>
+      </div>
+
+      {/* Feedback Notification */}
       {notification && (
         <div
-          className={`p-3.5 rounded-xl text-xs flex items-start justify-between gap-3 border transition-all ${
+          className={`p-3.5 rounded-xl text-xs flex items-center justify-between gap-3 border ${
             notification.type === 'success'
               ? 'bg-emerald-500/10 border-emerald-500/20 text-emerald-700 dark:text-emerald-400'
               : notification.type === 'warning'
@@ -653,6 +719,7 @@ export default function VisualMediaManagerPage() {
             <span className="font-medium">{notification.text}</span>
           </div>
           <button
+            type="button"
             onClick={() => setNotification(null)}
             className="opacity-70 hover:opacity-100 p-0.5 rounded transition-opacity cursor-pointer"
           >
@@ -661,80 +728,8 @@ export default function VisualMediaManagerPage() {
         </div>
       )}
 
-      {/* Quick Jump Bar & Scope Switcher */}
-      <div className="p-2.5 sm:p-3 rounded-xl bg-[#F6F4EF]/80 dark:bg-[#1C1A18]/80 border border-[#EAE5DE] dark:border-[#2C2825] space-y-2.5 text-xs">
-        {/* Scope Selector: All / Homepage / About Us */}
-        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#EAE5DE]/60 dark:border-[#2C2825]/60 pb-2.5">
-          <div className="flex items-center gap-1.5">
-            <span className="text-[11px] font-medium uppercase tracking-wider text-[#8C837A] dark:text-[#78716C] pl-1">
-              Storefront Scope:
-            </span>
-            <div className="inline-flex p-0.5 rounded-lg bg-[#EFECE6]/70 dark:bg-[#141210]/70 text-xs">
-              <button
-                type="button"
-                onClick={() => setScopeFilter('all')}
-                className={`px-3 py-1 rounded-md text-xs font-medium transition-all cursor-pointer ${
-                  scopeFilter === 'all'
-                    ? 'bg-white dark:bg-[#282420] text-[#1C2434] dark:text-[#F5F5F4] shadow-xs'
-                    : 'text-[#78716C] dark:text-[#A8A29E] hover:text-[#1C2434] dark:hover:text-[#F5F5F4]'
-                }`}
-              >
-                All Sections (14)
-              </button>
-              <button
-                type="button"
-                onClick={() => setScopeFilter('homepage')}
-                className={`px-3 py-1 rounded-md text-xs font-medium transition-all cursor-pointer ${
-                  scopeFilter === 'homepage'
-                    ? 'bg-white dark:bg-[#282420] text-[#1C2434] dark:text-[#F5F5F4] shadow-xs'
-                    : 'text-[#78716C] dark:text-[#A8A29E] hover:text-[#1C2434] dark:hover:text-[#F5F5F4]'
-                }`}
-              >
-                Homepage (09)
-              </button>
-              <button
-                type="button"
-                onClick={() => setScopeFilter('about')}
-                className={`px-3 py-1 rounded-md text-xs font-medium transition-all cursor-pointer ${
-                  scopeFilter === 'about'
-                    ? 'bg-white dark:bg-[#282420] text-[#1C2434] dark:text-[#F5F5F4] shadow-xs'
-                    : 'text-[#78716C] dark:text-[#A8A29E] hover:text-[#1C2434] dark:hover:text-[#F5F5F4]'
-                }`}
-              >
-                About Us (05)
-              </button>
-            </div>
-          </div>
-
-          <span className="text-[11px] text-[#8C837A] dark:text-[#78716C] pr-1 hidden sm:inline">
-            Click any section below to jump directly to its editor
-          </span>
-        </div>
-
-        {/* Quick Jump Buttons */}
-        <div className="flex flex-wrap items-center gap-1.5">
-          {activeKeys.map((key) => {
-            const secNumber = SECTION_NUMBERS[key];
-            const sec = mediaMapping[key] || INITIAL_VISUAL_MEDIA[key];
-            const ratio = SECTION_RATIOS[key];
-            return (
-              <button
-                key={key}
-                type="button"
-                onClick={() => scrollToSection(key)}
-                className="px-2.5 py-1.5 rounded-lg text-xs font-medium transition-all flex items-center gap-1.5 text-[#5A534E] dark:text-[#B4B4B4] hover:text-[#1C2434] dark:hover:text-[#F5F5F4] hover:bg-white dark:hover:bg-[#282420] shadow-none hover:shadow-xs cursor-pointer"
-              >
-                <span className="font-mono text-[#5146E5] dark:text-[#818CF8] font-semibold">{secNumber}</span>
-                <span className="truncate max-w-[120px]">{sec.title.split(' ')[0]}</span>
-                <span className="text-[10px] text-[#A8A29E] dark:text-[#78716C]">({ratio.desktop})</span>
-              </button>
-            );
-          })}
-        </div>
-      </div>
-
-      {/* SINGLE VERTICAL SEQUENCE: Bespoke Preview Containers with Storefront Accuracy */}
-      <div className="space-y-8">
+      {/* 3. Individual Media Section Cards */}
+      <div className="space-y-6">
         {activeKeys.map((key) => {
           const sec = mediaMapping[key] || INITIAL_VISUAL_MEDIA[key];
           const secNumber = SECTION_NUMBERS[key];
@@ -743,274 +738,186 @@ export default function VisualMediaManagerPage() {
           const isResetting = resettingSection === key;
           const isDragging = draggingSection === key;
           const currentAlt = altTexts[key] ?? sec.alt ?? '';
+          const isAltChanged = currentAlt.trim() !== (sec.alt || '').trim();
+          const canPublish = Boolean(staged) || isAltChanged;
           const activeImageSrc = staged ? staged.previewUrl : sec.url;
           const mode = viewportModes[key] || 'desktop';
           const ratios = SECTION_RATIOS[key] || { desktop: '4:5', mobile: '4:5' };
+          const isAdvancedOpen = Boolean(expandedAdvanced[key]);
+
+          const dimensionsText = staged?.dimensions
+            ? `${staged.dimensions.width} × ${staged.dimensions.height} px (staged)`
+            : sec.width && sec.height
+            ? `${sec.width} × ${sec.height} px`
+            : 'Available after upload';
 
           return (
-            <div
+            <section
               key={key}
               id={`section-card-${key}`}
-              className={`rounded-2xl border p-6 sm:p-7 space-y-6 transition-all scroll-mt-20 ${cardBg}`}
+              className={`rounded-2xl border p-5 sm:p-7 space-y-5 scroll-mt-20 transition-colors ${cardSurface}`}
             >
-              {/* 1. SECTION HEADER: Number, Title, Subtitle & Storefront Aspect Ratio */}
-              <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3 border-b border-[#EAE5DE]/60 dark:border-[#2C2825]/60 pb-4">
-                <div className="space-y-1">
+              {/* Section Name, Short Description & Desktop/Mobile Toggle */}
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div className="space-y-0.5">
                   <div className="flex items-center gap-2 flex-wrap">
-                    <span className="font-mono text-xs font-semibold tracking-wider text-[#5146E5] dark:text-[#818CF8]">
-                      SECTION {secNumber}
+                    <span className="font-mono text-xs font-semibold text-[#5146E5] dark:text-[#818CF8]">
+                      {secNumber}
                     </span>
-                    <span className="text-[#D6D3D1] dark:text-[#44403C]">·</span>
-                    <span className="text-xs font-medium text-[#78716C] dark:text-[#A8A29E]">
-                      {sec.scope === 'homepage' ? 'Homepage' : 'About Us'} → {sec.sectionGroup}
-                    </span>
-                    <span className="text-[#D6D3D1] dark:text-[#44403C]">·</span>
                     <h2 className="text-base sm:text-lg font-semibold tracking-tight text-[#1C2434] dark:text-[#F5F5F4]">
                       {sec.title}
                     </h2>
+                    {staged && (
+                      <span className="px-2 py-0.5 rounded-full text-[11px] font-medium bg-amber-500/10 text-amber-700 dark:text-amber-400">
+                        Unpublished changes
+                      </span>
+                    )}
                   </div>
-                  <p className="text-xs text-[#78716C] dark:text-[#A8A29E] max-w-2xl">
-                    {sec.label} — {sec.description}
+                  <p className="text-sm text-[#78716C] dark:text-[#A8A29E]">
+                    {sec.description}
                   </p>
                 </div>
 
-                {/* Aspect Ratio & Resolution Specs */}
-                <div className="flex items-center gap-2.5 text-xs text-[#78716C] dark:text-[#A8A29E] shrink-0 pt-0.5">
-                  <span className="font-medium text-[#5146E5] dark:text-[#818CF8]">
-                    {ratios.desktop} Desktop
-                  </span>
-                  <span className="text-[#D6D3D1] dark:text-[#44403C]">·</span>
-                  <span className="font-medium">
-                    {ratios.mobile} Mobile
-                  </span>
-                  <span className="text-[#D6D3D1] dark:text-[#44403C]">·</span>
-                  <span className="font-mono text-[11px] text-[#8C837A] dark:text-[#78716C]">
-                    {sec.recommendedResolution}
-                  </span>
-                </div>
-              </div>
-
-              {/* 2. ACCURATE STOREFRONT IMAGE PREVIEW */}
-              <div className="space-y-3">
-                {/* Preview Control Header */}
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-                  <div className="flex items-center gap-2">
-                    <span className="text-[11px] font-medium uppercase tracking-wider text-[#8C837A] dark:text-[#78716C]">
-                      {staged ? 'Staged Replacement Preview' : 'Storefront Composition Preview'}
-                    </span>
-                    <span
-                      className={`inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-medium ${
-                        staged
-                          ? 'bg-amber-500/10 text-amber-700 dark:text-amber-400'
-                          : 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-400'
-                      }`}
-                    >
-                      {staged ? 'Staged · Pending Publish' : 'Live Storefront'}
-                    </span>
-                  </div>
-
-                  {/* Desktop / Mobile Composition Switch */}
-                  <div className="inline-flex items-center p-0.5 rounded-lg bg-[#EFECE6]/70 dark:bg-[#141210]/70 text-xs self-start sm:self-auto">
-                    <button
-                      type="button"
-                      onClick={() => toggleViewportMode(key, 'desktop')}
-                      className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-md text-xs font-medium transition-all cursor-pointer ${
-                        mode === 'desktop'
-                          ? 'bg-white dark:bg-[#282420] text-[#1C2434] dark:text-[#F5F5F4] shadow-xs'
-                          : 'text-[#78716C] dark:text-[#A8A29E] hover:text-[#1C2434] dark:hover:text-[#F5F5F4]'
-                      }`}
-                    >
-                      <Monitor className="w-3.5 h-3.5" />
-                      <span>Desktop ({ratios.desktop})</span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => toggleViewportMode(key, 'mobile')}
-                      className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-md text-xs font-medium transition-all cursor-pointer ${
-                        mode === 'mobile'
-                          ? 'bg-white dark:bg-[#282420] text-[#1C2434] dark:text-[#F5F5F4] shadow-xs'
-                          : 'text-[#78716C] dark:text-[#A8A29E] hover:text-[#1C2434] dark:hover:text-[#F5F5F4]'
-                      }`}
-                    >
-                      <Smartphone className="w-3.5 h-3.5" />
-                      <span>Mobile ({ratios.mobile})</span>
-                    </button>
-                  </div>
-                </div>
-
-                {/* BESPOKE PREVIEW CONTAINER PER SECTION */}
-                <div className="flex justify-center">
-                  <div
-                    className={`relative overflow-hidden bg-[#141210] rounded-xl ring-1 ring-black/5 dark:ring-white/10 shadow-xs transition-all ${
-                      // Ratios logic
-                      key === 'brandOverview'
-                        ? mode === 'mobile'
-                          ? 'w-full max-w-[420px] aspect-[16/9]'
-                          : 'w-full aspect-[21/9] lg:aspect-[24/9] min-h-[220px] sm:min-h-[300px]'
-                        : key === 'craft_supporting' || key === 'spotlight_details'
-                        ? mode === 'mobile'
-                          ? 'w-full max-w-[360px] aspect-[3/2]'
-                          : 'w-full max-w-xl aspect-[3/2]'
-                        : key === 'spotlight_proudly_made'
-                        ? mode === 'mobile'
-                          ? 'w-full max-w-[420px] aspect-[21/9]'
-                          : 'w-full max-w-2xl aspect-[16/9]'
-                        : key === 'spotlight_craftsmanship'
-                        ? mode === 'mobile'
-                          ? 'w-full max-w-[320px] aspect-[4/5]'
-                          : 'w-full max-w-[340px] aspect-square'
-                        : key === 'brandVision' || key === 'brandMission'
-                        ? mode === 'mobile'
-                          ? 'w-full max-w-[360px] aspect-[4/5]'
-                          : 'w-full max-w-xl aspect-[4/3] min-h-[300px]'
-                        : mode === 'mobile'
-                        ? 'w-full max-w-[320px] aspect-[4/5]'
-                        : 'w-full max-w-[360px] aspect-[3/4]'
+                {/* Desktop / Mobile Preview Toggle */}
+                <div className="inline-flex items-center p-1 rounded-lg bg-[#F4F1EB] dark:bg-[#12100E] self-start sm:self-center shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => toggleViewportMode(key, 'desktop')}
+                    className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-medium transition-all cursor-pointer ${
+                      mode === 'desktop'
+                        ? 'bg-white dark:bg-[#282420] text-[#1C2434] dark:text-[#F5F5F4] shadow-xs'
+                        : 'text-[#78716C] dark:text-[#A8A29E] hover:text-[#1C2434] dark:hover:text-[#F5F5F4]'
                     }`}
                   >
-                    {activeImageSrc && (
-                      <Image
-                        src={activeImageSrc}
-                        alt={currentAlt || sec.alt || sec.title}
-                        fill
-                        unoptimized
-                        className="object-cover object-center"
-                      />
-                    )}
-
-                    {/* Gradient Overlay */}
-                    <div className="absolute inset-0 bg-gradient-to-t from-black/60 via-transparent to-transparent pointer-events-none" />
-
-                    {/* Badges / Storefront text emulation */}
-                    <div className="absolute bottom-3 left-3 sm:bottom-4 sm:left-4 z-10 text-white">
-                      <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-black/60 backdrop-blur-md text-white/95 text-[9px] sm:text-[10px] uppercase tracking-[0.18em] font-semibold border border-white/15">
-                        {sec.title} · {sec.sectionGroup}
-                      </span>
-                    </div>
-
-                    <div className="absolute top-3 right-3 z-10">
-                      <span className="px-2.5 py-1 rounded-full text-[10px] font-mono font-medium bg-black/60 backdrop-blur-md text-white/90 border border-white/15">
-                        {mode === 'mobile' ? `${ratios.mobile} Mobile` : `${ratios.desktop} Desktop`}
-                      </span>
-                    </div>
-                  </div>
+                    <Monitor className="w-3.5 h-3.5" />
+                    <span>Desktop</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => toggleViewportMode(key, 'mobile')}
+                    className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-medium transition-all cursor-pointer ${
+                      mode === 'mobile'
+                        ? 'bg-white dark:bg-[#282420] text-[#1C2434] dark:text-[#F5F5F4] shadow-xs'
+                        : 'text-[#78716C] dark:text-[#A8A29E] hover:text-[#1C2434] dark:hover:text-[#F5F5F4]'
+                    }`}
+                  >
+                    <Smartphone className="w-3.5 h-3.5" />
+                    <span>Mobile</span>
+                  </button>
                 </div>
               </div>
 
-              {/* 3. UPLOAD DROPZONE & ACCESSIBLE ALT INPUT */}
-              <div className={`rounded-xl border p-5 ${innerCardBg} space-y-4`}>
-                <div className="grid grid-cols-1 md:grid-cols-12 gap-5 items-start">
-                  {/* File Upload Dropzone (Col 7) */}
-                  <div className="md:col-span-7 space-y-1.5">
-                    <label className="block text-xs font-semibold text-[#1C2434] dark:text-[#E8E1DA]">
-                      Replace Section {secNumber} Image
-                    </label>
-
-                    {/* Hidden Native File Input */}
-                    <input
-                      ref={(el) => {
-                        fileInputRefs.current[key] = el;
-                      }}
-                      type="file"
-                      accept={sec.mediaType === 'video' ? 'video/mp4,video/webm' : 'image/webp,image/jpeg,image/png'}
-                      onChange={(e) => {
-                        const file = e.target.files?.[0];
-                        if (file) handleFileSelection(key, file);
-                      }}
-                      className="hidden"
+              {/* Prominent Image Preview */}
+              <div className="rounded-xl bg-[#F8F6F2] dark:bg-[#12100E] p-4 sm:p-5 flex justify-center">
+                <div
+                  className={`relative overflow-hidden bg-[#141210] rounded-xl shadow-xs transition-all ${
+                    key === 'brandOverview'
+                      ? mode === 'mobile'
+                        ? 'w-full max-w-[420px] aspect-[16/9]'
+                        : 'w-full aspect-[21/9] lg:aspect-[24/9] min-h-[220px] sm:min-h-[280px]'
+                      : key === 'craft_supporting' || key === 'spotlight_details'
+                      ? mode === 'mobile'
+                        ? 'w-full max-w-[360px] aspect-[3/2]'
+                        : 'w-full max-w-xl aspect-[3/2]'
+                      : key === 'spotlight_proudly_made'
+                      ? mode === 'mobile'
+                        ? 'w-full max-w-[420px] aspect-[21/9]'
+                        : 'w-full max-w-2xl aspect-[16/9]'
+                      : key === 'spotlight_craftsmanship'
+                      ? mode === 'mobile'
+                        ? 'w-full max-w-[320px] aspect-[4/5]'
+                        : 'w-full max-w-[340px] aspect-square'
+                      : key === 'brandVision' || key === 'brandMission'
+                      ? mode === 'mobile'
+                        ? 'w-full max-w-[360px] aspect-[4/5]'
+                        : 'w-full max-w-xl aspect-[4/3] min-h-[280px]'
+                      : mode === 'mobile'
+                      ? 'w-full max-w-[320px] aspect-[4/5]'
+                      : 'w-full max-w-[360px] aspect-[3/4]'
+                  }`}
+                >
+                  {activeImageSrc && (
+                    <Image
+                      src={activeImageSrc}
+                      alt={currentAlt || sec.alt || sec.title}
+                      fill
+                      unoptimized
+                      className="object-cover object-center"
                     />
+                  )}
+                </div>
+              </div>
 
-                    {/* Drag-and-Drop Dropzone Box */}
-                    <div
-                      onDragOver={(e) => {
-                        e.preventDefault();
-                        setDraggingSection(key);
-                      }}
-                      onDragLeave={() => setDraggingSection(null)}
-                      onDrop={(e) => {
-                        e.preventDefault();
-                        setDraggingSection(null);
-                        const file = e.dataTransfer.files?.[0];
-                        if (file) handleFileSelection(key, file);
-                      }}
-                      onClick={() => fileInputRefs.current[key]?.click()}
-                      className={`border-2 border-dashed rounded-xl p-5 text-center transition-all cursor-pointer ${
-                        isDragging
-                          ? 'border-[#5146E5] bg-[#5146E5]/10'
-                          : staged
-                          ? 'border-emerald-500/40 bg-emerald-500/5 dark:bg-emerald-950/10'
-                          : 'border-[#D8D2C8] dark:border-[#38332E] bg-white/70 dark:bg-[#1A1816]/60 hover:border-[#5146E5] dark:hover:border-[#5146E5]'
-                      }`}
-                    >
-                      <div className="flex flex-col items-center justify-center gap-2">
-                        <div
-                          className={`w-9 h-9 rounded-full flex items-center justify-center transition-colors ${
-                            staged
-                              ? 'bg-emerald-500/20 text-emerald-600 dark:text-emerald-400'
-                              : 'bg-black/5 dark:bg-white/5 text-[#78716C] dark:text-[#A8A29E]'
-                          }`}
-                        >
-                          <Upload className="w-4 h-4" />
+              {/* Replace Image (WebP Only) & Alt Description */}
+              <div className="grid grid-cols-1 md:grid-cols-12 gap-5 items-start">
+                <div className="md:col-span-7 space-y-1.5">
+                  <label className="block text-xs font-medium text-[#5A534E] dark:text-[#D6D3D1]">
+                    Replace Image
+                  </label>
+
+                  <input
+                    ref={(el) => {
+                      fileInputRefs.current[key] = el;
+                    }}
+                    type="file"
+                    accept={sec.mediaType === 'video' ? 'video/mp4,video/webm' : 'image/webp,.webp'}
+                    onChange={(e) => {
+                      const file = e.target.files?.[0];
+                      if (file) handleFileSelection(key, file);
+                    }}
+                    className="hidden"
+                  />
+
+                  <div
+                    onDragOver={(e) => {
+                      e.preventDefault();
+                      setDraggingSection(key);
+                    }}
+                    onDragLeave={() => setDraggingSection(null)}
+                    onDrop={(e) => {
+                      e.preventDefault();
+                      setDraggingSection(null);
+                      const file = e.dataTransfer.files?.[0];
+                      if (file) handleFileSelection(key, file);
+                    }}
+                    onClick={() => fileInputRefs.current[key]?.click()}
+                    className={`border border-dashed rounded-xl px-4 py-5 text-center transition-all cursor-pointer ${
+                      isDragging
+                        ? 'border-[#5146E5] bg-[#5146E5]/10'
+                        : staged
+                        ? 'border-[#5146E5]/50 bg-[#5146E5]/[0.04]'
+                        : isDark
+                        ? 'border-[#332E29] hover:border-[#5146E5]/60 bg-[#141210]/60'
+                        : 'border-[#DCD6CC] hover:border-[#5146E5]/60 bg-[#FAF9F6]'
+                    }`}
+                  >
+                    <div className="flex flex-col items-center justify-center gap-1.5">
+                      <div
+                        className={`w-8 h-8 rounded-full flex items-center justify-center transition-colors ${
+                          staged
+                            ? 'bg-[#5146E5] text-white'
+                            : 'bg-[#EEF0FF] dark:bg-[#5146E5]/20 text-[#5146E5] dark:text-[#818CF8]'
+                        }`}
+                      >
+                        {staged ? <FileCheck className="w-4 h-4" /> : <Upload className="w-4 h-4" />}
+                      </div>
+
+                      {staged ? (
+                        <div>
+                          <span className="font-medium text-xs text-[#5146E5] dark:text-[#818CF8] block truncate max-w-[260px]">
+                            {staged.file.name}
+                          </span>
+                          <span className="text-[11px] block text-[#78716C] dark:text-[#A8A29E]">
+                            Ready to publish
+                          </span>
                         </div>
-
-                        {staged ? (
-                          <div>
-                            <span className="font-semibold text-xs text-emerald-700 dark:text-emerald-400 block truncate max-w-[240px]">
-                              {staged.file.name}
-                            </span>
-                            <span className="text-[10px] mt-0.5 block text-[#8C837A] dark:text-[#78716C]">
-                              {(staged.file.size / 1024).toFixed(1)} KB · File verified
-                              {staged.dimensions && ` · ${staged.dimensions.width}×${staged.dimensions.height}px`}
-                            </span>
-                          </div>
-                        ) : (
-                          <div>
-                            <span className="font-medium text-xs block text-[#1C2434] dark:text-[#E8E1DA]">
-                              Click to choose or drag &amp; drop file
-                            </span>
-                            <span className="text-[10px] mt-0.5 block text-[#8C837A] dark:text-[#78716C]">
-                              Target folder: <code className="font-mono text-[#5146E5] dark:text-[#818CF8]">{sec.cloudinaryFolder}/</code>
-                            </span>
-                          </div>
-                        )}
-                      </div>
-                    </div>
-                  </div>
-
-                  {/* Alt Description & Metadata (Col 5) */}
-                  <div className="md:col-span-5 space-y-3.5">
-                    <div className="space-y-1.5">
-                      <label className="block text-xs font-semibold text-[#1C2434] dark:text-[#E8E1DA]">
-                        Accessible Alt Description
-                      </label>
-                      <input
-                        type="text"
-                        value={currentAlt}
-                        onChange={(e) => {
-                          const val = e.target.value;
-                          setAltTexts((curr) => ({ ...curr, [key]: val }));
-                        }}
-                        placeholder="e.g. Precision craftsmanship in atelier"
-                        className="w-full px-3.5 py-2.5 rounded-lg border text-xs focus:outline-none focus:border-[#5146E5] focus:ring-1 focus:ring-[#5146E5]/20 transition-all bg-white dark:bg-[#1A1816] border-[#E2DDD5] dark:border-[#322E2A] text-[#1C2434] dark:text-[#F5F5F4] placeholder-[#A8A29E]"
-                      />
-                      <p className="text-[10px] text-[#8C837A] dark:text-[#78716C]">
-                        Accessible description for screen readers and SEO.
-                      </p>
-                    </div>
-
-                    {/* Metadata Specs */}
-                    <div className="text-xs space-y-1.5 pt-1">
-                      <div className="flex items-center justify-between text-[#78716C] dark:text-[#A8A29E]">
-                        <span>Cloudinary Public ID:</span>
-                        <span className="truncate max-w-[140px] text-right font-mono text-[11px] font-medium text-[#5146E5] dark:text-[#818CF8]">
-                          {sec.publicId || `${sec.cloudinaryFolder}/...`}
-                        </span>
-                      </div>
-                      {sec.updatedAt && (
-                        <div className="flex items-center justify-between text-[#78716C] dark:text-[#A8A29E]">
-                          <span>Last Synced:</span>
-                          <span className="font-mono text-[11px]">
-                            {new Date(sec.updatedAt).toLocaleDateString('en-IN')}
+                      ) : (
+                        <div>
+                          <span className="font-medium text-xs block text-[#1C2434] dark:text-[#E8E1DA]">
+                            Drop a WebP image here, or click to browse
+                          </span>
+                          <span className="text-[11px] block text-[#8C837A] dark:text-[#78716C]">
+                            WebP only (.webp)
                           </span>
                         </div>
                       )}
@@ -1018,58 +925,139 @@ export default function VisualMediaManagerPage() {
                   </div>
                 </div>
 
-                {/* 4. ACTIONS ROW: Save/Publish, Discard & Reset */}
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-3.5 border-t border-[#EAE5DE]/80 dark:border-[#2C2825]/80">
-                  <div className="flex items-center gap-2">
-                    {/* Primary Save / Publish Button */}
-                    <button
-                      type="button"
-                      onClick={() => handleUploadAndPublish(key)}
-                      disabled={isUploading || !staged}
-                      className={`px-4 py-2 rounded-lg text-xs font-semibold uppercase tracking-wider flex items-center justify-center gap-2 transition-all shadow-xs ${
-                        staged
-                          ? 'bg-[#5146E5] hover:bg-[#4338CA] text-white cursor-pointer'
-                          : 'bg-[#E5DFD7]/70 dark:bg-[#25221F] text-[#A8A29E] dark:text-[#6E6760] cursor-not-allowed'
-                      }`}
-                    >
-                      {isUploading ? (
-                        <>
-                          <RefreshCw className="w-3.5 h-3.5 animate-spin" />
-                          <span>Publishing to Cloudinary &amp; MongoDB...</span>
-                        </>
-                      ) : (
-                        <>
-                          <Upload className="w-3.5 h-3.5" />
-                          <span>Save &amp; Publish Section {secNumber}</span>
-                        </>
-                      )}
-                    </button>
-
-                    {/* Discard Staged Preview Button */}
-                    {staged && (
-                      <button
-                        type="button"
-                        onClick={() => handleDiscardStaged(key)}
-                        className="px-3.5 py-2 rounded-lg text-xs font-medium text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/20 border border-rose-200/60 dark:border-rose-900/30 transition-colors cursor-pointer"
-                      >
-                        Discard File
-                      </button>
-                    )}
-                  </div>
-
-                  {/* Reset to Default Action */}
-                  <button
-                    type="button"
-                    onClick={() => handleResetSection(key)}
-                    disabled={isResetting || isUploading}
-                    className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-medium text-[#78716C] dark:text-[#A8A29E] hover:text-[#1C2434] dark:hover:text-[#F5F5F4] hover:bg-black/5 dark:hover:bg-white/5 transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+                <div className="md:col-span-5 space-y-1.5">
+                  <label
+                    htmlFor={`alt-${key}`}
+                    className="block text-xs font-medium text-[#5A534E] dark:text-[#D6D3D1]"
                   >
-                    <RotateCcw className={`w-3.5 h-3.5 ${isResetting ? 'animate-spin' : ''}`} />
-                    <span>Reset to Default</span>
-                  </button>
+                    Alt Description
+                  </label>
+                  <textarea
+                    id={`alt-${key}`}
+                    rows={3}
+                    value={currentAlt}
+                    onChange={(e) => {
+                      const val = e.target.value;
+                      setAltTexts((curr) => ({ ...curr, [key]: val }));
+                    }}
+                    placeholder="Describe this image for accessibility and search"
+                    className="w-full px-3.5 py-2.5 rounded-xl border text-xs leading-relaxed resize-none focus:outline-none focus:border-[#5146E5] focus:ring-1 focus:ring-[#5146E5]/20 transition-all bg-[#FAF9F6] dark:bg-[#141210] border-[#E2DDD5] dark:border-[#322E2A] text-[#1C2434] dark:text-[#F5F5F4] placeholder-[#A8A29E]"
+                  />
                 </div>
               </div>
-            </div>
+
+              {/* Actions: Save & Publish + Reset to Default */}
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div className="flex items-center gap-2.5">
+                  <button
+                    type="button"
+                    onClick={() => handleUploadAndPublish(key)}
+                    disabled={isUploading || !canPublish}
+                    className={`px-4 py-2 rounded-lg text-xs font-semibold flex items-center gap-2 transition-all ${
+                      canPublish
+                        ? 'bg-[#5146E5] hover:bg-[#4338CA] text-white cursor-pointer shadow-xs'
+                        : 'bg-[#F0ECE4] dark:bg-[#25221F] text-[#A8A29E] dark:text-[#6E6760] cursor-not-allowed'
+                    }`}
+                  >
+                    {isUploading ? (
+                      <>
+                        <RefreshCw className="w-3.5 h-3.5 animate-spin" />
+                        <span>Publishing...</span>
+                      </>
+                    ) : (
+                      <>
+                        <Upload className="w-3.5 h-3.5" />
+                        <span>Save &amp; Publish</span>
+                      </>
+                    )}
+                  </button>
+
+                  {staged && (
+                    <button
+                      type="button"
+                      onClick={() => handleDiscardStaged(key)}
+                      className="px-3 py-2 rounded-lg text-xs font-medium text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/20 transition-colors cursor-pointer"
+                    >
+                      Discard
+                    </button>
+                  )}
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => handleResetSection(key)}
+                  disabled={isResetting || isUploading}
+                  className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-medium text-[#78716C] dark:text-[#A8A29E] hover:text-[#1C2434] dark:hover:text-[#F5F5F4] hover:bg-black/5 dark:hover:bg-white/5 transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+                >
+                  <RotateCcw className={`w-3.5 h-3.5 ${isResetting ? 'animate-spin' : ''}`} />
+                  <span>Reset to Default</span>
+                </button>
+              </div>
+
+              {/* 4. Collapsible Advanced Details (Hidden by Default) */}
+              <div className="pt-1">
+                <button
+                  type="button"
+                  onClick={() => toggleAdvancedDetails(key)}
+                  aria-expanded={isAdvancedOpen}
+                  className="inline-flex items-center gap-1.5 text-xs font-medium text-[#8C837A] dark:text-[#78716C] hover:text-[#1C2434] dark:hover:text-[#E8E1DA] transition-colors cursor-pointer"
+                >
+                  <ChevronRight
+                    className={`w-3.5 h-3.5 transition-transform duration-150 ${
+                      isAdvancedOpen ? 'rotate-90' : ''
+                    }`}
+                  />
+                  <span>Advanced Details</span>
+                </button>
+
+                {isAdvancedOpen && (
+                  <dl className="mt-3 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-x-6 gap-y-3 rounded-xl bg-[#FAF8F4] dark:bg-[#141210] p-4 text-xs">
+                    <div>
+                      <dt className="text-[#8C837A] dark:text-[#78716C]">Location</dt>
+                      <dd className="mt-0.5 text-[#1C2434] dark:text-[#E8E1DA]">
+                        {sec.scope === 'homepage' ? 'Homepage' : 'About Us'} · {sec.sectionGroup}
+                      </dd>
+                    </div>
+                    <div>
+                      <dt className="text-[#8C837A] dark:text-[#78716C]">Cloudinary Public ID</dt>
+                      <dd className="mt-0.5 font-mono text-[11px] text-[#1C2434] dark:text-[#E8E1DA] break-all">
+                        {sec.publicId || '—'}
+                      </dd>
+                    </div>
+                    <div>
+                      <dt className="text-[#8C837A] dark:text-[#78716C]">Storage Path</dt>
+                      <dd className="mt-0.5 font-mono text-[11px] text-[#1C2434] dark:text-[#E8E1DA]">
+                        {sec.cloudinaryFolder}/
+                      </dd>
+                    </div>
+                    <div>
+                      <dt className="text-[#8C837A] dark:text-[#78716C]">Aspect Ratios</dt>
+                      <dd className="mt-0.5 text-[#1C2434] dark:text-[#E8E1DA]">
+                        Desktop {ratios.desktop} · Mobile {ratios.mobile}
+                      </dd>
+                    </div>
+                    <div>
+                      <dt className="text-[#8C837A] dark:text-[#78716C]">Image Dimensions</dt>
+                      <dd className="mt-0.5 font-mono text-[11px] text-[#1C2434] dark:text-[#E8E1DA]">
+                        {dimensionsText}
+                      </dd>
+                    </div>
+                    <div>
+                      <dt className="text-[#8C837A] dark:text-[#78716C]">Recommended Size</dt>
+                      <dd className="mt-0.5 font-mono text-[11px] text-[#1C2434] dark:text-[#E8E1DA]">
+                        {sec.recommendedResolution}
+                      </dd>
+                    </div>
+                    <div>
+                      <dt className="text-[#8C837A] dark:text-[#78716C]">Last Synced</dt>
+                      <dd className="mt-0.5 font-mono text-[11px] text-[#1C2434] dark:text-[#E8E1DA]">
+                        {sec.updatedAt ? new Date(sec.updatedAt).toLocaleString('en-IN') : '—'}
+                      </dd>
+                    </div>
+                  </dl>
+                )}
+              </div>
+            </section>
           );
         })}
       </div>
