@@ -127,7 +127,7 @@ export function ShopClient({
 
   const [selectedCategory, setSelectedCategory] = useState<string>(initialCategory);
   const [selectedProfession, setSelectedProfession] = useState<string>(initialProfession);
-  const [sortBy, setSortBy] = useState<'featured' | 'price-asc' | 'price-desc' | 'rating'>('featured');
+  const [sortBy, setSortBy] = useState<'featured' | 'price-asc' | 'price-desc' | 'newest' | 'rating'>('featured');
   const [columns, setColumns] = useState<2 | 3>(3);
   const [quickViewProduct, setQuickViewProduct] = useState<Product | null>(null);
 
@@ -341,12 +341,26 @@ export function ShopClient({
       case 'price-desc':
         result.sort((a, b) => b.price - a.price);
         break;
+      case 'newest':
+        result.sort((a, b) => {
+          const dateA = a.createdAt ? new Date(a.createdAt).getTime() : 0;
+          const dateB = b.createdAt ? new Date(b.createdAt).getTime() : 0;
+          return dateB - dateA;
+        });
+        break;
       case 'rating':
         result.sort((a, b) => (b.averageRating || 0) - (a.averageRating || 0));
         break;
       case 'featured':
       default:
         result.sort((a, b) => {
+          const hasOrderA = typeof a.sortOrder === 'number' && Number.isFinite(a.sortOrder);
+          const hasOrderB = typeof b.sortOrder === 'number' && Number.isFinite(b.sortOrder);
+          if (hasOrderA && hasOrderB) {
+            return (a.sortOrder as number) - (b.sortOrder as number);
+          }
+          if (hasOrderA) return -1;
+          if (hasOrderB) return 1;
           if (!a.isComingSoon && b.isComingSoon) return -1;
           if (a.isComingSoon && !b.isComingSoon) return 1;
           return (b.isFeatured ? 1 : 0) - (a.isFeatured ? 1 : 0);
@@ -535,6 +549,7 @@ export function ShopClient({
                     <option value="featured">Featured First</option>
                     <option value="price-asc">Price: Low to High</option>
                     <option value="price-desc">Price: High to Low</option>
+                    <option value="newest">Newest First</option>
                     <option value="rating">Top Rated (4.8+)</option>
                   </select>
                   <ChevronDown className="w-3 h-3 text-ink-muted absolute right-2 pointer-events-none" />

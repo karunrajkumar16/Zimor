@@ -121,6 +121,10 @@ export interface DatabaseProvider {
   createProduct(data: Omit<Product, 'id'>): Promise<Product>;
   updateProduct(id: string, data: Partial<Product>): Promise<Product | null>;
   deleteProduct(id: string): Promise<boolean>;
+  reorderProducts(
+    orderedIds: string[],
+    expectedVersion?: string
+  ): Promise<{ products: Product[]; orderVersion: string }>;
 
   // Orders
   getOrders(filters?: { status?: string; customerId?: string }): Promise<Order[]>;

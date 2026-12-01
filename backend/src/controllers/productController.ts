@@ -3,6 +3,7 @@ import { getDatabaseProvider } from '../db/index.js';
 import { ProductModel } from '../db/models/Product.js';
 import { createNotification } from '../services/notificationService.js';
 import { setPublicCacheHeaders } from '../utils/cacheHeaders.js';
+import { computeCatalogOrderVersion } from '../utils/productOrder.js';
 
 function isSkuDuplicateError(err: any): boolean {
   return (
@@ -31,7 +32,10 @@ export async function getProducts(req: Request, res: Response) {
     });
 
     setPublicCacheHeaders(req, res, 30, 120);
-    return res.json({ products });
+    return res.json({
+      products,
+      orderVersion: computeCatalogOrderVersion(products),
+    });
   } catch (err: any) {
     return res.status(500).json({ error: err.message || 'Failed to fetch products' });
   }
@@ -181,5 +185,39 @@ export async function deleteProduct(req: Request, res: Response) {
     return res.json({ success: true, message: 'Product deleted' });
   } catch (err: any) {
     return res.status(500).json({ error: err.message || 'Failed to delete product' });
+  }
+}
+
+export async function reorderProducts(req: Request, res: Response) {
+  res.setHeader('Cache-Control', 'private, no-store, max-age=0');
+  try {
+    const { orderedIds, expectedVersion } = req.body || {};
+    if (!Array.isArray(orderedIds) || orderedIds.length === 0) {
+      return res.status(400).json({
+        error: 'orderedIds must be a non-empty array of product IDs',
+      });
+    }
+
+    const db = await getDatabaseProvider();
+    const result = await db.reorderProducts(
+      orderedIds.map((id: unknown) => String(id || '')),
+      typeof expectedVersion === 'string' && expectedVersion.trim() ? expectedVersion.trim() : undefined
+    );
+
+    return res.json({
+      success: true,
+      products: result.products,
+      orderVersion: result.orderVersion,
+    });
+  } catch (err: any) {
+    if (err?.status === 409) {
+      return res.status(409).json({
+        error: err.message,
+        code: err.code || 'ORDER_CONFLICT',
+        products: err.products,
+        orderVersion: err.orderVersion,
+      });
+    }
+    return res.status(err?.status || 500).json({ error: err?.message || 'Failed to save product order' });
   }
 }

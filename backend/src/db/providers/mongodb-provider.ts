@@ -15,6 +15,11 @@ import { ReviewModel } from '../models/Review.js';
 import { Product, Order, CustomerReview } from '../../types/index.js';
 import { readCache } from '../../utils/readCache.js';
 import {
+  sortProductsByDisplayOrder,
+  computeCatalogOrderVersion,
+  computeMergedSortOrders,
+} from '../../utils/productOrder.js';
+import {
   DatabaseProvider,
   AdminUser,
   Customer,
@@ -61,11 +66,12 @@ export class MongoDatabaseProvider implements DatabaseProvider {
       query.$or = [{ name: regex }, { description: regex }, { tagline: regex }, { slug: regex }, { sku: regex }];
     }
 
-    const docs = await ProductModel.find(query).sort({ createdAt: -1 }).lean();
-    const result = docs.map((d: any) => ({
+    const docs = await ProductModel.find(query).sort({ sortOrder: 1, createdAt: -1 }).lean();
+    const mapped = docs.map((d: any) => ({
       ...d,
       id: d._id ? d._id.toString() : d.id,
     })) as Product[];
+    const result = sortProductsByDisplayOrder(mapped);
     readCache.set(cacheKey, result);
     return result;
   }
@@ -97,7 +103,17 @@ export class MongoDatabaseProvider implements DatabaseProvider {
 
   async createProduct(data: Omit<Product, 'id'>): Promise<Product> {
     await connectToDatabase();
-    const created = await ProductModel.create(data);
+    const payload = { ...data };
+    if (typeof payload.sortOrder !== 'number' || !Number.isFinite(payload.sortOrder)) {
+      const maxOrderedDoc: any = await ProductModel.findOne({ sortOrder: { $ne: null } })
+        .sort({ sortOrder: -1 })
+        .select('sortOrder')
+        .lean();
+      if (maxOrderedDoc && typeof maxOrderedDoc.sortOrder === 'number') {
+        payload.sortOrder = maxOrderedDoc.sortOrder + 1;
+      }
+    }
+    const created = await ProductModel.create(payload);
     readCache.invalidatePrefix('products:');
     readCache.invalidatePrefix('product:');
     const json = created.toJSON();
@@ -131,6 +147,59 @@ export class MongoDatabaseProvider implements DatabaseProvider {
     readCache.invalidatePrefix('products:');
     readCache.invalidatePrefix('product:');
     return !!res;
+  }
+
+  async reorderProducts(
+    orderedIds: string[],
+    expectedVersion?: string
+  ): Promise<{ products: Product[]; orderVersion: string }> {
+    await connectToDatabase();
+    const allDocs = await ProductModel.find({}).select('_id id slug sortOrder createdAt').lean();
+    const normalized = allDocs.map((d: any) => ({
+      ...d,
+      id: d._id ? d._id.toString() : String(d.id || ''),
+    }));
+    const currentSorted = sortProductsByDisplayOrder(normalized);
+    const currentVersion = computeCatalogOrderVersion(currentSorted);
+
+    if (expectedVersion && expectedVersion !== currentVersion) {
+      const latestProducts = await this.getProducts();
+      const err: any = new Error(
+        'Product order was modified by another administrator. Refresh to review the latest order before saving.'
+      );
+      err.status = 409;
+      err.code = 'ORDER_CONFLICT';
+      err.products = latestProducts;
+      err.orderVersion = currentVersion;
+      throw err;
+    }
+
+    const fullSortedIds = currentSorted.map((p) => p.id);
+    const nextOrderMap = computeMergedSortOrders(fullSortedIds, orderedIds);
+
+    const bulkOps = currentSorted
+      .map((p) => {
+        const nextSortOrder = nextOrderMap.get(p.id);
+        if (nextSortOrder === undefined || p.sortOrder === nextSortOrder) return null;
+        return {
+          updateOne: {
+            filter: { _id: p._id },
+            update: { $set: { sortOrder: nextSortOrder } },
+          },
+        };
+      })
+      .filter((op): op is NonNullable<typeof op> => op !== null);
+
+    if (bulkOps.length > 0) {
+      await ProductModel.bulkWrite(bulkOps, { ordered: false });
+    }
+
+    readCache.invalidatePrefix('products:');
+    readCache.invalidatePrefix('product:');
+
+    const refreshed = await this.getProducts();
+    const nextVersion = computeCatalogOrderVersion(refreshed);
+    return { products: refreshed, orderVersion: nextVersion };
   }
 
   // ORDERS

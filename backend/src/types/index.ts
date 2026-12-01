@@ -41,6 +41,9 @@ export interface Product {
   isPublished?: boolean;
   isFeatured: boolean;
   isComingSoon?: boolean;
+  sortOrder?: number;
+  createdAt?: string;
+  updatedAt?: string;
   averageRating: number;
   numReviews: number;
   images: ProductImage[];

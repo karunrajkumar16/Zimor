@@ -21,6 +21,7 @@ import { useProducts } from '@/context/ProductContext';
 import { apiFetch } from '@/lib/api';
 import { ProductGallery } from '@/components/product/ProductGallery';
 import { ProductCard } from '@/components/product/ProductCard';
+import { ProductMoreInformation } from '@/components/product/ProductMoreInformation';
 import { FAQAccordion } from '@/components/faq/FAQAccordion';
 import { getWhatsAppUrl, WhatsAppIcon } from '@/lib/whatsapp';
 
@@ -556,9 +557,12 @@ export function ProductDetailView({
                 {openAccordions.shipping && (
                   <div className="pb-4 text-xs sm:text-[13px] text-ink-secondary leading-relaxed space-y-3">
                     <div>
-                      <p className="font-medium text-ink uppercase tracking-wider text-[11px] mb-1">
-                        Shipping Policy
-                      </p>
+                      <Link
+                        href="/policy#shipping"
+                        className="inline-flex items-center py-1.5 font-medium text-ink uppercase tracking-wider text-[11px] underline decoration-line underline-offset-4 hover:text-ink-secondary hover:decoration-ink focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ink rounded-xs transition-colors"
+                      >
+                        SHIPPING POLICY
+                      </Link>
                       <ul className="list-disc pl-4 space-y-1 text-xs">
                         {(product.shippingPolicy || [
                           'Orders are dispatched within 24–48 hours of confirmation.',
@@ -570,9 +574,12 @@ export function ProductDetailView({
                     </div>
 
                     <div className="pt-2 border-t border-line">
-                      <p className="font-medium text-ink uppercase tracking-wider text-[11px] mb-1">
-                        Return Policy
-                      </p>
+                      <Link
+                        href="/policy#returns"
+                        className="inline-flex items-center py-1.5 font-medium text-ink uppercase tracking-wider text-[11px] underline decoration-line underline-offset-4 hover:text-ink-secondary hover:decoration-ink focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ink rounded-xs transition-colors"
+                      >
+                        RETURN POLICY
+                      </Link>
                       <ul className="list-disc pl-4 space-y-1 text-xs">
                         {(product.returnPolicy || [
                           'Returns, exchanges, or replacements are accepted for unused items within 7 days of delivery. (Items must have original tags, dust bags, and packaging intact.)',
@@ -604,49 +611,7 @@ export function ProductDetailView({
                   />
                 </button>
                 {openAccordions.more && (
-                  <div className="pb-4 text-xs sm:text-[13px] text-ink-secondary leading-relaxed space-y-3">
-                    <div>
-                      <p className="font-medium text-ink uppercase tracking-wider text-[11px] mb-0.5">
-                        Imported and Marketed by | Customer Care Address
-                      </p>
-                      <p className="text-xs text-ink-muted">
-                        {product.moreInformation?.importedAndMarketedBy ||
-                          'Miraggio Lifestyles Pvt. Ltd. Plot D6, Sushant Lok 2, Golf Course Road, Sector 56, Gurgaon, Haryana, 122001, India'}
-                      </p>
-                    </div>
-
-                    <div>
-                      <p className="font-medium text-ink uppercase tracking-wider text-[11px] mb-0.5">
-                        Customer Care
-                      </p>
-                      <p className="text-xs text-ink-muted">
-                        {product.moreInformation?.customerCare ||
-                          'Reach out to us at support@miraggiolife.com or call us at +918377991911'}
-                      </p>
-                    </div>
-
-                    <div>
-                      <p className="font-medium text-ink uppercase tracking-wider text-[11px] mb-0.5">
-                        Country of Origin
-                      </p>
-                      <p className="text-xs text-ink-muted">
-                        {product.moreInformation?.countryOfOrigin || 'China'}
-                      </p>
-                    </div>
-
-                    {product.careInstructions && product.careInstructions.length > 0 && (
-                      <div className="pt-2 border-t border-line">
-                        <p className="font-medium text-ink uppercase tracking-wider text-[11px] mb-1">
-                          Care Instructions
-                        </p>
-                        <ul className="list-disc pl-4 space-y-1 text-xs">
-                          {product.careInstructions.map((inst, idx) => (
-                            <li key={idx}>{inst}</li>
-                          ))}
-                        </ul>
-                      </div>
-                    )}
-                  </div>
+                  <ProductMoreInformation careInstructions={product.careInstructions} />
                 )}
               </div>
 

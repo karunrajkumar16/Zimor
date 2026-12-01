@@ -19,6 +19,11 @@ import {
   SiteContent,
   CreateOrderInput,
 } from './interface.js';
+import {
+  sortProductsByDisplayOrder,
+  computeCatalogOrderVersion,
+  computeMergedSortOrders,
+} from '../../utils/productOrder.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -83,7 +88,7 @@ export class JsonDatabaseProvider implements DatabaseProvider {
       );
     }
 
-    return products;
+    return sortProductsByDisplayOrder(products);
   }
 
   async getProductBySlug(slug: string): Promise<Product | null> {
@@ -106,8 +111,18 @@ export class JsonDatabaseProvider implements DatabaseProvider {
         throw new Error(`Product Code (SKU) "${sanitizedSku}" is already assigned to another product.`);
       }
     }
+    let defaultSortOrder = data.sortOrder;
+    if (typeof defaultSortOrder !== 'number' || !Number.isFinite(defaultSortOrder)) {
+      const numericOrders = products
+        .map((p) => p.sortOrder)
+        .filter((v): v is number => typeof v === 'number' && Number.isFinite(v));
+      if (numericOrders.length > 0) {
+        defaultSortOrder = Math.max(...numericOrders) + 1;
+      }
+    }
     const newProduct: Product = {
       ...data,
+      ...(typeof defaultSortOrder === 'number' ? { sortOrder: defaultSortOrder } : {}),
       id: `zimor-${data.slug || crypto.randomUUID()}`,
     };
     products.push(newProduct);
@@ -142,6 +157,41 @@ export class JsonDatabaseProvider implements DatabaseProvider {
     if (filtered.length === products.length) return false;
     writeJsonFile('products.json', filtered);
     return true;
+  }
+
+  async reorderProducts(
+    orderedIds: string[],
+    expectedVersion?: string
+  ): Promise<{ products: Product[]; orderVersion: string }> {
+    const products = readJsonFile<Product[]>('products.json', []);
+    const sorted = sortProductsByDisplayOrder(products);
+    const currentVersion = computeCatalogOrderVersion(sorted);
+
+    if (expectedVersion && expectedVersion !== currentVersion) {
+      const err: any = new Error(
+        'Product order was modified by another administrator. Refresh to review the latest order before saving.'
+      );
+      err.status = 409;
+      err.code = 'ORDER_CONFLICT';
+      err.products = sorted;
+      err.orderVersion = currentVersion;
+      throw err;
+    }
+
+    const fullSortedIds = sorted.map((p) => p.id);
+    const nextOrderMap = computeMergedSortOrders(fullSortedIds, orderedIds);
+
+    const updated = sorted.map((p) => ({
+      ...p,
+      sortOrder: nextOrderMap.get(p.id),
+    }));
+    const finalSorted = sortProductsByDisplayOrder(updated);
+    writeJsonFile('products.json', finalSorted);
+
+    return {
+      products: finalSorted,
+      orderVersion: computeCatalogOrderVersion(finalSorted),
+    };
   }
 
   // ==========================================

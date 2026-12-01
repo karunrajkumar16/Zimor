@@ -15,6 +15,11 @@ const nextConfig = {
         destination: '/shop?section=profession#profession',
         permanent: true,
       },
+      {
+        source: '/admin/about-media',
+        destination: '/admin/visual-media?tab=about',
+        permanent: false,
+      },
     ];
   },
   images: {

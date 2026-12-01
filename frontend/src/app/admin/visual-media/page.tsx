@@ -369,6 +369,13 @@ export default function VisualMediaManagerPage() {
   };
 
   useEffect(() => {
+    if (typeof window !== 'undefined') {
+      const params = new URLSearchParams(window.location.search);
+      const tab = (params.get('tab') || params.get('scope') || '').toLowerCase();
+      if (tab === 'about' || tab === 'homepage' || tab === 'all') {
+        setScopeFilter(tab);
+      }
+    }
     fetchMedia();
   }, []);
 

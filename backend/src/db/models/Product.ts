@@ -36,6 +36,7 @@ const ProductSchema = new Schema(
     isPublished: { type: Boolean, default: true, index: true },
     isFeatured: { type: Boolean, default: false, index: true },
     isComingSoon: { type: Boolean, default: false },
+    sortOrder: { type: Number, index: true },
     averageRating: { type: Number, default: 5.0 },
     numReviews: { type: Number, default: 0 },
     images: [ProductImageSchema],
@@ -86,6 +87,9 @@ ProductSchema.index(
   }
 );
 
+ProductSchema.index({ sortOrder: 1, createdAt: -1 });
+ProductSchema.index({ isPublished: 1, sortOrder: 1, createdAt: -1 });
+ProductSchema.index({ category: 1, isPublished: 1, sortOrder: 1, createdAt: -1 });
 ProductSchema.index({ isPublished: 1, isFeatured: 1, createdAt: -1 });
 ProductSchema.index({ category: 1, isPublished: 1, createdAt: -1 });
 

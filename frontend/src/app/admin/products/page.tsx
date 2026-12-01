@@ -33,10 +33,13 @@ import {
   ArrowUpDown,
   RefreshCw,
   Tag,
+  GripVertical,
+  RotateCcw,
 } from 'lucide-react';
 import { apiFetch } from '@/lib/api';
 import { uploadAndRegisterMedia } from '@/lib/cloudinaryDirectUpload';
 import { useAdminTheme } from '@/context/AdminThemeContext';
+import { ProductReorderList } from '@/components/admin/ProductReorderList';
 import type { Product } from '@/types';
 
 const CATEGORIES = [
@@ -113,6 +116,48 @@ const CATALOG_IMAGE_PRESETS = [
 type SortField = 'name' | 'category' | 'sku' | 'price' | 'stock' | 'created';
 type SortDirection = 'asc' | 'desc';
 
+function sortProductsByStorefrontOrder(list: Product[]): Product[] {
+  return [...list].sort((a, b) => {
+    const hasA = typeof a.sortOrder === 'number' && Number.isFinite(a.sortOrder);
+    const hasB = typeof b.sortOrder === 'number' && Number.isFinite(b.sortOrder);
+    if (hasA && hasB) {
+      if (a.sortOrder !== b.sortOrder) return (a.sortOrder as number) - (b.sortOrder as number);
+    } else if (hasA) {
+      return -1;
+    } else if (hasB) {
+      return 1;
+    }
+    const dateA = a.createdAt ? new Date(a.createdAt).getTime() : 0;
+    const dateB = b.createdAt ? new Date(b.createdAt).getTime() : 0;
+    return dateB - dateA;
+  });
+}
+
+function matchesProductFilters(
+  p: Product,
+  search: string,
+  selectedCategory: string,
+  stockFilter: 'all' | 'in_stock' | 'low_stock' | 'out_of_stock'
+): boolean {
+  const q = search.toLowerCase().trim();
+  const matchesSearch =
+    !q ||
+    p.name?.toLowerCase().includes(q) ||
+    p.slug?.toLowerCase().includes(q) ||
+    p.sku?.toLowerCase().includes(q) ||
+    p.category?.toLowerCase().includes(q);
+
+  const matchesCat = selectedCategory === 'all' || p.category === selectedCategory;
+
+  let matchesStock = true;
+  const stock = p.stock ?? 0;
+  if (stockFilter === 'in_stock') matchesStock = stock > 5;
+  else if (stockFilter === 'low_stock') matchesStock = stock > 0 && stock <= 5;
+  else if (stockFilter === 'out_of_stock') matchesStock = stock === 0;
+
+  return matchesSearch && matchesCat && matchesStock;
+}
+
 export default function AdminProductsPage() {
   const { isDark } = useAdminTheme();
   const [products, setProducts] = useState<Product[]>([]);
@@ -126,6 +171,19 @@ export default function AdminProductsPage() {
   // Sorting state
   const [sortField, setSortField] = useState<SortField>('created');
   const [sortDirection, setSortDirection] = useState<SortDirection>('desc');
+
+  // Reorder mode state
+  const [isReorderMode, setIsReorderMode] = useState(false);
+  const [orderVersion, setOrderVersion] = useState<string | null>(null);
+  const [baselineProducts, setBaselineProducts] = useState<Product[]>([]);
+  const [draftProducts, setDraftProducts] = useState<Product[]>([]);
+  const [previousSavedOrderIds, setPreviousSavedOrderIds] = useState<string[] | null>(null);
+  const [savingOrder, setSavingOrder] = useState(false);
+  const [orderConflict, setOrderConflict] = useState<{
+    message: string;
+    latestProducts: Product[];
+    orderVersion: string | null;
+  } | null>(null);
 
   // Checkbox selection state
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
@@ -243,10 +301,11 @@ export default function AdminProductsPage() {
   const fetchProducts = async () => {
     setLoading(true);
     try {
-      const res = await apiFetch('/api/products');
+      const res = await apiFetch('/api/products?fresh=1', { cache: 'no-store' });
       const data = await res.json();
       if (data.products) {
         setProducts(data.products);
+        setOrderVersion(data.orderVersion || null);
       }
     } catch (err) {
       console.error('Failed to load products:', err);
@@ -258,6 +317,179 @@ export default function AdminProductsPage() {
   useEffect(() => {
     fetchProducts();
   }, []);
+
+  const enterReorderMode = async () => {
+    setActionMenuOpenId(null);
+    setSelectedIds(new Set());
+    setMessage(null);
+    setOrderConflict(null);
+
+    let baseList = sortProductsByStorefrontOrder(products);
+    setBaselineProducts(baseList);
+    setDraftProducts(baseList);
+    setIsReorderMode(true);
+
+    try {
+      const res = await apiFetch('/api/products?fresh=1', { cache: 'no-store' });
+      const data = await res.json();
+      if (res.ok && Array.isArray(data.products)) {
+        const sorted = sortProductsByStorefrontOrder(data.products);
+        setProducts(sorted);
+        setBaselineProducts(sorted);
+        setDraftProducts(sorted);
+        setOrderVersion(data.orderVersion || null);
+      }
+    } catch (err) {
+      console.error('Failed to sync fresh order before reordering:', err);
+    }
+  };
+
+  const handleSubsetReorder = (nextVisible: Product[]) => {
+    setDraftProducts((prevDraft) => {
+      const visibleSet = new Set(nextVisible.map((p) => p.id));
+      const occupiedIndices: number[] = [];
+      for (let i = 0; i < prevDraft.length; i++) {
+        if (visibleSet.has(prevDraft[i].id)) {
+          occupiedIndices.push(i);
+        }
+      }
+      if (occupiedIndices.length !== nextVisible.length) {
+        return prevDraft;
+      }
+      const nextFull = [...prevDraft];
+      for (let i = 0; i < occupiedIndices.length; i++) {
+        nextFull[occupiedIndices[i]] = nextVisible[i];
+      }
+      return nextFull;
+    });
+  };
+
+  const hasOrderChanges = useMemo(() => {
+    if (!isReorderMode) return false;
+    if (draftProducts.length !== baselineProducts.length) return true;
+    for (let i = 0; i < draftProducts.length; i++) {
+      if (draftProducts[i]?.id !== baselineProducts[i]?.id) return true;
+    }
+    return false;
+  }, [isReorderMode, draftProducts, baselineProducts]);
+
+  const handleCancelReorder = () => {
+    setDraftProducts(baselineProducts);
+    setOrderConflict(null);
+    setIsReorderMode(false);
+    setMessage(null);
+  };
+
+  const handleRestoreOrder = () => {
+    setOrderConflict(null);
+    if (hasOrderChanges) {
+      setDraftProducts(baselineProducts);
+      setMessage({ type: 'success', text: 'Unsaved ordering changes discarded.' });
+      return;
+    }
+    if (previousSavedOrderIds && previousSavedOrderIds.length > 0) {
+      const byId = new Map(draftProducts.map((p) => [p.id, p]));
+      const restored: Product[] = [];
+      const added = new Set<string>();
+      for (const id of previousSavedOrderIds) {
+        const item = byId.get(id);
+        if (item && !added.has(id)) {
+          restored.push(item);
+          added.add(id);
+        }
+      }
+      for (const item of draftProducts) {
+        if (!added.has(item.id)) {
+          restored.push(item);
+        }
+      }
+      setDraftProducts(restored);
+      setMessage({
+        type: 'success',
+        text: 'Previous saved order loaded into draft. Click Save Order to apply it.',
+      });
+    }
+  };
+
+  const handleResolveConflict = () => {
+    if (!orderConflict) return;
+    const sorted = sortProductsByStorefrontOrder(orderConflict.latestProducts);
+    setProducts(sorted);
+    setBaselineProducts(sorted);
+    setDraftProducts(sorted);
+    setOrderVersion(orderConflict.orderVersion);
+    setOrderConflict(null);
+    setMessage({ type: 'success', text: 'Loaded latest saved catalog order.' });
+  };
+
+  const handleSaveOrder = async () => {
+    if (!hasOrderChanges || savingOrder) return;
+    setSavingOrder(true);
+    setMessage(null);
+    setOrderConflict(null);
+
+    try {
+      // Send only positions that moved relative to baseline when filtering was used,
+      // or the full catalog order when every slot is arranged directly.
+      const movedIds: string[] = [];
+      for (let i = 0; i < draftProducts.length; i++) {
+        if (draftProducts[i]?.id !== baselineProducts[i]?.id) {
+          movedIds.push(draftProducts[i].id);
+        }
+      }
+      const orderedIds =
+        movedIds.length > 0 && movedIds.length < draftProducts.length
+          ? movedIds
+          : draftProducts.map((p) => p.id);
+
+      const res = await apiFetch('/api/products/reorder', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          orderedIds,
+          expectedVersion: orderVersion,
+        }),
+      });
+      const data = await res.json();
+
+      if (res.status === 409) {
+        setOrderConflict({
+          message:
+            data.error ||
+            'Another administrator updated product ordering. Load the latest order before saving.',
+          latestProducts: Array.isArray(data.products) ? data.products : [],
+          orderVersion: data.orderVersion || null,
+        });
+        return;
+      }
+
+      if (!res.ok) {
+        throw new Error(data.error || 'Failed to save product order');
+      }
+
+      const prevIds = baselineProducts.map((p) => p.id);
+      setPreviousSavedOrderIds(prevIds);
+
+      const updatedSorted = sortProductsByStorefrontOrder(
+        Array.isArray(data.products) ? data.products : draftProducts
+      );
+      setProducts(updatedSorted);
+      setBaselineProducts(updatedSorted);
+      setDraftProducts(updatedSorted);
+      setOrderVersion(data.orderVersion || null);
+      setMessage({
+        type: 'success',
+        text: 'Product order saved and updated on the ZIMOR storefront.',
+      });
+    } catch (err: any) {
+      setMessage({
+        type: 'error',
+        text: err.message || 'Unable to save product order.',
+      });
+    } finally {
+      setSavingOrder(false);
+    }
+  };
 
   const openEditor = (prod: Product) => {
     setEditingProduct(prod);
@@ -504,25 +736,9 @@ export default function AdminProductsPage() {
 
   // Filtering & Sorting pipeline
   const filteredAndSortedProducts = useMemo(() => {
-    const filtered = products.filter((p) => {
-      const q = search.toLowerCase().trim();
-      const matchesSearch =
-        !q ||
-        p.name?.toLowerCase().includes(q) ||
-        p.slug?.toLowerCase().includes(q) ||
-        p.sku?.toLowerCase().includes(q) ||
-        p.category?.toLowerCase().includes(q);
-
-      const matchesCat = selectedCategory === 'all' || p.category === selectedCategory;
-
-      let matchesStock = true;
-      const stock = p.stock ?? 0;
-      if (stockFilter === 'in_stock') matchesStock = stock > 5;
-      else if (stockFilter === 'low_stock') matchesStock = stock > 0 && stock <= 5;
-      else if (stockFilter === 'out_of_stock') matchesStock = stock === 0;
-
-      return matchesSearch && matchesCat && matchesStock;
-    });
+    const filtered = products.filter((p) =>
+      matchesProductFilters(p, search, selectedCategory, stockFilter)
+    );
 
     return filtered.sort((a, b) => {
       let comparison = 0;
@@ -546,6 +762,15 @@ export default function AdminProductsPage() {
       return sortDirection === 'asc' ? comparison : -comparison;
     });
   }, [products, search, selectedCategory, stockFilter, sortField, sortDirection]);
+
+  const isFilteredInReorder =
+    Boolean(search.trim()) || selectedCategory !== 'all' || stockFilter !== 'all';
+
+  const reorderVisibleProducts = useMemo(() => {
+    return draftProducts.filter((p) =>
+      matchesProductFilters(p, search, selectedCategory, stockFilter)
+    );
+  }, [draftProducts, search, selectedCategory, stockFilter]);
 
   // Pagination calculation
   const totalItems = filteredAndSortedProducts.length;
@@ -981,35 +1206,115 @@ export default function AdminProductsPage() {
            TAILADMIN PRODUCTS-LIST VISUAL LAYOUT
            ========================================================================= */
         <div className="space-y-4">
-          {/* Top Header & Search Bar */}
+          {/* Top Header & Action Controls */}
           <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
             <div>
               <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-[#24211F] dark:text-[#E8E1DA]">
                 Products
               </h1>
               <p className={`text-xs mt-1 ${isDark ? 'text-[#B4B4B4]' : 'text-[#5A534E]'}`}>
-                Manage your luxury leather product catalog, inventory, and storefront pricing.
+                {isReorderMode
+                  ? 'Drag products into your preferred storefront order, then click Save Order.'
+                  : 'Manage your luxury leather product catalog, inventory, and storefront pricing.'}
               </p>
             </div>
 
-            <div className="flex items-center gap-2">
-              <button
-                onClick={fetchProducts}
-                title="Refresh products list"
-                className="p-2 rounded-lg border border-[#E5DFD7] dark:border-[#36312C] bg-[#FFFFFF] dark:bg-[#1E1C1A] text-[#5A534E] dark:text-[#B4B4B4] hover:text-[#5146E5] transition-colors cursor-pointer"
-              >
-                <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
-              </button>
+            {isReorderMode ? (
+              <div className="flex flex-wrap items-center gap-2">
+                {(hasOrderChanges || (previousSavedOrderIds && previousSavedOrderIds.length > 0)) && (
+                  <button
+                    type="button"
+                    onClick={handleRestoreOrder}
+                    disabled={savingOrder}
+                    className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border text-xs font-medium transition-colors cursor-pointer disabled:opacity-50 ${
+                      isDark
+                        ? 'border-[#36312C] bg-[#1E1C1A] text-[#E8E1DA] hover:bg-[#25221F]'
+                        : 'border-[#E5DFD7] bg-white text-[#24211F] hover:bg-[#FAF7F2]'
+                    }`}
+                  >
+                    <RotateCcw className="w-3.5 h-3.5" />
+                    <span>{hasOrderChanges ? 'Restore Saved Order' : 'Restore Previous Order'}</span>
+                  </button>
+                )}
 
+                <button
+                  type="button"
+                  onClick={handleCancelReorder}
+                  disabled={savingOrder}
+                  className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg border text-xs font-medium transition-colors cursor-pointer disabled:opacity-50 ${
+                    isDark
+                      ? 'border-[#36312C] bg-[#1E1C1A] text-[#B4B4B4] hover:text-white hover:bg-[#25221F]'
+                      : 'border-[#E5DFD7] bg-white text-[#5A534E] hover:text-[#24211F] hover:bg-[#FAF7F2]'
+                  }`}
+                >
+                  <X className="w-3.5 h-3.5" />
+                  <span>{hasOrderChanges ? 'Cancel' : 'Done'}</span>
+                </button>
+
+                {hasOrderChanges && (
+                  <button
+                    type="button"
+                    onClick={handleSaveOrder}
+                    disabled={savingOrder}
+                    className="inline-flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-semibold bg-[#5146E5] hover:bg-[#4338CA] text-white shadow-xs transition-colors disabled:opacity-60 cursor-pointer"
+                  >
+                    {savingOrder ? (
+                      <RefreshCw className="w-3.5 h-3.5 animate-spin" />
+                    ) : (
+                      <Save className="w-3.5 h-3.5" />
+                    )}
+                    <span>{savingOrder ? 'Saving Order...' : 'Save Order'}</span>
+                  </button>
+                )}
+              </div>
+            ) : (
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  onClick={fetchProducts}
+                  title="Refresh products list"
+                  className="p-2 rounded-lg border border-[#E5DFD7] dark:border-[#36312C] bg-[#FFFFFF] dark:bg-[#1E1C1A] text-[#5A534E] dark:text-[#B4B4B4] hover:text-[#5146E5] transition-colors cursor-pointer"
+                >
+                  <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
+                </button>
+
+                <button
+                  type="button"
+                  onClick={enterReorderMode}
+                  disabled={loading || products.length < 2}
+                  className={`inline-flex items-center gap-2 px-3.5 py-2 rounded-lg border text-xs font-semibold transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed ${
+                    isDark
+                      ? 'border-[#36312C] bg-[#1E1C1A] text-[#E8E1DA] hover:border-[#5146E5]'
+                      : 'border-[#E5DFD7] bg-white text-[#24211F] hover:border-[#5146E5]'
+                  }`}
+                >
+                  <GripVertical className="w-4 h-4 text-[#5146E5]" />
+                  <span>Reorder Products</span>
+                </button>
+
+                <button
+                  onClick={openNewProductForm}
+                  className="inline-flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-semibold bg-[#5146E5] hover:bg-[#4338CA] text-white shadow-xs transition-colors cursor-pointer"
+                >
+                  <Plus className="w-4 h-4" />
+                  <span>Add Product</span>
+                </button>
+              </div>
+            )}
+          </div>
+
+          {/* Concurrency Conflict Banner */}
+          {orderConflict && (
+            <div className="p-3.5 rounded-lg text-xs flex flex-col sm:flex-row sm:items-center justify-between gap-3 border bg-amber-500/10 border-amber-500/30 text-amber-800 dark:text-amber-300">
+              <span>{orderConflict.message}</span>
               <button
-                onClick={openNewProductForm}
-                className="inline-flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-semibold bg-[#5146E5] hover:bg-[#4338CA] text-white shadow-xs transition-colors cursor-pointer"
+                type="button"
+                onClick={handleResolveConflict}
+                className="px-3 py-1.5 rounded-md bg-amber-600 hover:bg-amber-700 text-white font-semibold text-xs shrink-0 transition-colors cursor-pointer"
               >
-                <Plus className="w-4 h-4" />
-                <span>Add Product</span>
+                Load Latest Order
               </button>
             </div>
-          </div>
+          )}
 
           {/* Feedback Alert */}
           {message && (
@@ -1097,7 +1402,7 @@ export default function AdminProductsPage() {
             </div>
 
             {/* Bulk Selection Notice Bar */}
-            {selectedIds.size > 0 && (
+            {!isReorderMode && selectedIds.size > 0 && (
               <div
                 className={`px-4 py-2.5 border-b flex items-center justify-between text-xs ${isDark ? 'bg-[#25221F] border-[#36312C]' : 'bg-[#FAF7F2] border-[#E5DFD7]'
                   }`}
@@ -1134,9 +1439,45 @@ export default function AdminProductsPage() {
               </div>
             )}
 
-            {/* Table Component */}
-            <div className="overflow-x-auto">
-              <table className="w-full text-left text-sm">
+            {isReorderMode ? (
+              <>
+                <div
+                  className={`px-4 py-2.5 border-b flex flex-wrap items-center justify-between gap-2 text-xs ${
+                    isDark ? 'bg-[#25221F] border-[#36312C] text-[#B4B4B4]' : 'bg-[#FAF7F2] border-[#E5DFD7] text-[#5A534E]'
+                  }`}
+                >
+                  <div className="flex items-center gap-2">
+                    <GripVertical className="w-3.5 h-3.5 text-[#5146E5]" />
+                    <span>
+                      Showing{' '}
+                      <span className="font-semibold text-[#24211F] dark:text-[#E8E1DA]">
+                        {reorderVisibleProducts.length}
+                      </span>{' '}
+                      {isFilteredInReorder
+                        ? `of ${draftProducts.length} products (filtered — unrelated & hidden items keep their saved positions)`
+                        : 'products in storefront order'}
+                    </span>
+                  </div>
+                  {hasOrderChanges && (
+                    <span className="px-2 py-0.5 rounded-full bg-[#5146E5]/10 text-[#5146E5] font-semibold text-[11px]">
+                      Unsaved order changes
+                    </span>
+                  )}
+                </div>
+
+                <ProductReorderList
+                  items={reorderVisibleProducts}
+                  isDark={isDark}
+                  isFiltered={isFilteredInReorder}
+                  disabled={savingOrder}
+                  onReorder={handleSubsetReorder}
+                />
+              </>
+            ) : (
+              <>
+                {/* Table Component */}
+                <div className="overflow-x-auto">
+                  <table className="w-full text-left text-sm">
                 <thead>
                   <tr
                     className={`border-b text-sm font-medium ${isDark
@@ -1509,7 +1850,54 @@ export default function AdminProductsPage() {
                 </div>
               )}
             </div>
+              </>
+            )}
           </div>
+
+          {isReorderMode && hasOrderChanges && (
+            <div
+              className={`p-3.5 rounded-xl border flex flex-wrap items-center justify-between gap-3 sticky bottom-4 z-30 backdrop-blur-md ${
+                isDark
+                  ? 'bg-[#1E1C1A]/95 border-[#36312C] shadow-xl'
+                  : 'bg-[#FFFFFF]/95 border-[#E5DFD7] shadow-lg'
+              }`}
+            >
+              <span className="text-xs font-medium text-[#5A534E] dark:text-[#B4B4B4]">
+                Storefront order modified — save to apply across Shop &amp; collections.
+              </span>
+              <div className="flex items-center gap-2 ml-auto">
+                <button
+                  type="button"
+                  onClick={handleRestoreOrder}
+                  disabled={savingOrder}
+                  className="px-3 py-1.5 text-xs font-medium rounded-md border border-[#E5DFD7] dark:border-[#36312C] hover:bg-[#FAF7F2] dark:hover:bg-[#25221F] transition-colors cursor-pointer disabled:opacity-50"
+                >
+                  Restore Saved
+                </button>
+                <button
+                  type="button"
+                  onClick={handleCancelReorder}
+                  disabled={savingOrder}
+                  className="px-3 py-1.5 text-xs font-medium rounded-md border border-[#E5DFD7] dark:border-[#36312C] hover:bg-[#FAF7F2] dark:hover:bg-[#25221F] transition-colors cursor-pointer disabled:opacity-50"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  onClick={handleSaveOrder}
+                  disabled={savingOrder}
+                  className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-md text-xs font-semibold bg-[#5146E5] hover:bg-[#4338CA] text-white shadow-xs transition-colors disabled:opacity-60 cursor-pointer"
+                >
+                  {savingOrder ? (
+                    <RefreshCw className="w-3.5 h-3.5 animate-spin" />
+                  ) : (
+                    <Save className="w-3.5 h-3.5" />
+                  )}
+                  <span>{savingOrder ? 'Saving...' : 'Save Order'}</span>
+                </button>
+              </div>
+            </div>
+          )}
         </div>
       )}
 
