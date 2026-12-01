@@ -21,10 +21,10 @@ export default function AdminErrorPage({
         <AlertTriangle className="w-6 h-6 stroke-[2.2]" />
       </div>
       <h2 className="text-lg font-bold text-[#24211F] dark:text-[#E8E1DA] mb-1.5">
-        Admin Portal Synchronizing
+        Something went wrong
       </h2>
       <p className="text-xs text-[#6E6760] dark:text-[#8A837C] max-w-md mb-6 leading-relaxed">
-        The atelier control portal encountered an unexpected runtime state. Click below to reload the dashboard or return to the executive overview.
+        An unexpected error occurred while loading this page. Reload to try again or return to the dashboard.
       </p>
       <div className="flex items-center gap-3">
         <button

@@ -48,7 +48,7 @@
 
     /* Typography Design Tokens */
     --font-primary: "Akzidenz Grotesk", "Helvetica Neue", Helvetica, Arial, sans-serif;
-    --font-secondary: 'DM Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+    --font-secondary: var(--font-dm-sans), 'DM Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
 
     /* Semantic Roles */
     --canvas-bg: #ffffff;
@@ -228,9 +228,10 @@ html.lenis body {
   color: var(--zimor-black);
 }
 
-/* Section stability — prevents scroll-height recalculations and micro-stutters during momentum scrolling */
+/* Section stability — allows offscreen paint skipping with deterministic intrinsic size */
 .content-auto {
-  content-visibility: visible;
+  content-visibility: auto;
+  contain-intrinsic-size: auto 600px;
 }
 
 /* Hardware-accelerated rendering hints */
@@ -274,11 +275,11 @@ html.lenis body {
    Applies exclusively to /admin routes and .admin-panel-theme
    ========================================================================= */
 .admin-panel-theme {
-  font-family: 'Inter', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif !important;
+  font-family: var(--font-inter), 'Inter', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif !important;
   letter-spacing: -0.011em;
 }
 
 .admin-panel-theme,
 .admin-panel-theme * {
-  font-family: 'Inter', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  font-family: var(--font-inter), 'Inter', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
 }

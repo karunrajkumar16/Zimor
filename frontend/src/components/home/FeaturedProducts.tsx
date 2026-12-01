@@ -1,22 +1,42 @@
 'use client';
 
-import React, { useState, useRef, useMemo } from 'react';
+import React, { useState, useRef, useMemo, useEffect } from 'react';
 import Link from 'next/link';
+import dynamic from 'next/dynamic';
 import { ArrowRight, ChevronLeft, ChevronRight } from 'lucide-react';
-import { Product } from '@/types';
+import { Product, Category } from '@/types';
 import { useProducts } from '@/context/ProductContext';
 import { ProductCard } from '@/components/product/ProductCard';
-import QuickViewModal from '@/components/product/QuickViewModal';
 
-export const FeaturedProducts: React.FC = () => {
-  const { products } = useProducts();
+const QuickViewModal = dynamic(() => import('@/components/product/QuickViewModal'), {
+  ssr: false,
+});
+
+interface FeaturedProductsProps {
+  initialProducts?: Product[];
+  initialCategories?: Category[];
+}
+
+export const FeaturedProducts: React.FC<FeaturedProductsProps> = ({
+  initialProducts,
+  initialCategories,
+}) => {
+  const { products, hydrateCatalog } = useProducts();
   const [quickViewProduct, setQuickViewProduct] = useState<Product | null>(null);
   const [activeMobileIndex, setActiveMobileIndex] = useState(0);
   const trackRef = useRef<HTMLDivElement>(null);
 
+  useEffect(() => {
+    if (initialProducts && initialProducts.length > 0) {
+      hydrateCatalog(initialProducts, initialCategories);
+    }
+  }, [initialProducts, initialCategories, hydrateCatalog]);
+
+  const effectiveProducts = products.length > 0 ? products : (initialProducts || []);
+
   const featuredList: Product[] = useMemo(() => {
-    return products.filter((p) => p.isPublished === true && p.isFeatured === true);
-  }, [products]);
+    return effectiveProducts.filter((p) => p.isPublished !== false && p.isFeatured === true);
+  }, [effectiveProducts]);
 
   // Synchronize mobile active index on scroll
   const handleScroll = () => {
@@ -163,7 +183,7 @@ export const FeaturedProducts: React.FC = () => {
             href="/shop"
             className="group inline-flex items-center justify-center gap-2 px-7 py-3 sm:px-12 sm:py-4 rounded-full border border-ink text-ink hover:bg-ink hover:text-white transition-all duration-300 font-primary text-xs sm:text-sm font-medium tracking-normal shadow-xs hover:shadow-md hover:scale-[1.02] active:scale-[0.98]"
           >
-            <span>View All Bags ({products.length})</span>
+            <span>View All Bags ({effectiveProducts.length})</span>
             <ArrowRight className="w-3.5 h-3.5 transition-transform duration-300 group-hover:translate-x-1" />
           </Link>
           <p className="text-[10px] sm:text-xs text-ink-muted mt-3 uppercase tracking-wider font-secondary">
@@ -172,11 +192,13 @@ export const FeaturedProducts: React.FC = () => {
         </div>
       </div>
 
-      {/* Quick View Modal */}
-      <QuickViewModal
-        product={quickViewProduct}
-        onClose={() => setQuickViewProduct(null)}
-      />
+      {/* Quick View Modal — loaded lazily only when opened */}
+      {quickViewProduct && (
+        <QuickViewModal
+          product={quickViewProduct}
+          onClose={() => setQuickViewProduct(null)}
+        />
+      )}
     </section>
   );
 };

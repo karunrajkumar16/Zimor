@@ -85,7 +85,7 @@ export default function AdminCustomersPage() {
           </span>
           <p className="text-2xl font-bold mt-1 text-[#1C2434] dark:text-[#E2E8F0]">{customers.length}</p>
           <p className={`text-[10px] mt-1 ${isDark ? 'text-[#8A837C]' : 'text-[#8C837A]'}`}>
-            Active customer profiles in database
+            Registered customer accounts
           </p>
         </div>
 
@@ -137,7 +137,7 @@ export default function AdminCustomersPage() {
             ₹{totalTestSpend.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
           </p>
           <p className={`text-[10px] mt-1 ${isDark ? 'text-[#8A837C]' : 'text-[#8C837A]'}`}>
-            Razorpay sandbox captured
+            Test mode orders
           </p>
         </div>
       </div>

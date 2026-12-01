@@ -210,5 +210,10 @@ const OrderSchema = new Schema(
   }
 );
 
+OrderSchema.index({ customerId: 1, createdAt: -1 });
+OrderSchema.index({ customerEmail: 1, createdAt: -1 });
+OrderSchema.index({ status: 1, createdAt: -1 });
+OrderSchema.index({ paymentStatus: 1, createdAt: -1 });
+
 export const OrderModel: Model<OrderDocument> =
   mongoose.models.Order || mongoose.model<OrderDocument>('Order', OrderSchema);

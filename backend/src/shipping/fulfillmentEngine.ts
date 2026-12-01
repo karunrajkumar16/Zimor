@@ -240,7 +240,7 @@ export async function processOrderFulfillment(
       state: order.shippingAddress.state,
       pincode: order.shippingAddress.pincode,
       phone: order.shippingAddress.phone,
-      email: order.customerEmail || 'orders@zimorindia.com',
+      email: order.customerEmail || 'orders@zimorworld.com',
       items: shipmentItems,
       paymentMethod: isCod ? 'COD' : 'Prepaid',
       subtotal: order.subtotal,

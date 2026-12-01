@@ -19,15 +19,26 @@ import { validatePromotion } from '../controllers/promotionController.js';
 
 const apiRouter = Router();
 
+// Enforce private no-store/no-cache on all customer-specific, transactional, and admin routes
+const privateNoStore = (req: any, res: any, next: any) => {
+  // Keep /auth/customer/me as `private, no-cache` so Chrome bfcache still works on storefront
+  if (req.originalUrl?.includes('/auth/customer/me')) {
+    res.setHeader('Cache-Control', 'private, no-cache');
+  } else {
+    res.setHeader('Cache-Control', 'private, no-store, max-age=0');
+  }
+  next();
+};
+
 apiRouter.use('/products', productRoutes);
 apiRouter.use('/categories', categoryRoutes);
-apiRouter.use('/orders', orderRoutes);
-apiRouter.use('/customers', customerRoutes);
-apiRouter.post('/checkout/validate-promo', validatePromotion);
-apiRouter.use('/promotions', promotionRoutes);
-apiRouter.use('/checkout', paymentRoutes);
-apiRouter.use('/payments', paymentRoutes);
-apiRouter.use('/shipping', shippingRoutes);
+apiRouter.use('/orders', privateNoStore, orderRoutes);
+apiRouter.use('/customers', privateNoStore, customerRoutes);
+apiRouter.post('/checkout/validate-promo', privateNoStore, validatePromotion);
+apiRouter.use('/promotions', privateNoStore, promotionRoutes);
+apiRouter.use('/checkout', privateNoStore, paymentRoutes);
+apiRouter.use('/payments', privateNoStore, paymentRoutes);
+apiRouter.use('/shipping', privateNoStore, shippingRoutes);
 apiRouter.use('/media', mediaRoutes);
 apiRouter.use('/content', contentRoutes);
 apiRouter.use('/about-media', aboutMediaRoutes);
@@ -46,7 +57,7 @@ apiRouter.get('/health', (_req, res) => {
   });
 });
 apiRouter.use('/reviews', reviewRoutes);
-apiRouter.use('/auth', authRoutes);
-apiRouter.use('/admin', adminRoutes);
+apiRouter.use('/auth', privateNoStore, authRoutes);
+apiRouter.use('/admin', privateNoStore, adminRoutes);
 
 export default apiRouter;

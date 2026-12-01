@@ -86,5 +86,8 @@ ProductSchema.index(
   }
 );
 
+ProductSchema.index({ isPublished: 1, isFeatured: 1, createdAt: -1 });
+ProductSchema.index({ category: 1, isPublished: 1, createdAt: -1 });
+
 export const ProductModel: Model<ProductDocument> =
   mongoose.models.Product || mongoose.model<ProductDocument>('Product', ProductSchema);

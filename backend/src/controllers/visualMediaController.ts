@@ -271,7 +271,11 @@ export function isWebPBuffer(buffer: Buffer): boolean {
  */
 export async function getVisualMedia(req: Request, res: Response) {
   try {
-    res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
+    const bypass = req.query.fresh === '1' || Boolean(req.headers.authorization);
+    res.setHeader(
+      'Cache-Control',
+      bypass ? 'private, no-cache' : 'public, max-age=60, s-maxage=120, stale-while-revalidate=300'
+    );
     const { scope } = req.query; // 'homepage' | 'about' | undefined (all)
     const db = await getDatabaseProvider();
 
@@ -443,7 +447,7 @@ export async function uploadVisualMedia(req: Request, res: Response) {
     });
 
     // Update in MongoDB SiteContent
-    const adminEmail = (req as any).admin?.email || 'admin@zimor.com';
+    const adminEmail = (req as any).admin?.email || 'admin@zimorworld.com';
     const updatedItem: VisualMediaItem = {
       ...targetDef,
       url: uploaded.url,
@@ -517,7 +521,7 @@ export async function updateVisualMedia(req: Request, res: Response) {
 
     const { url, alt, publicId, width, height, format } = req.body;
     const db = await getDatabaseProvider();
-    const adminEmail = (req as any).admin?.email || 'admin@zimor.com';
+    const adminEmail = (req as any).admin?.email || 'admin@zimorworld.com';
 
     // If new asset was uploaded (url + publicId provided), record in MediaItem collection
     if (url && publicId) {

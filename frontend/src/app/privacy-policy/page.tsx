@@ -60,7 +60,7 @@ export default function PrivacyPolicyPage() {
           </p>
 
           <p className="font-secondary text-xs sm:text-sm text-[#555555] leading-relaxed max-w-2xl">
-            This Privacy Policy explains how ZIMOR collects, uses, stores and discloses your personal information when you visit our website, browse our products, or interact with our atelier services.
+            This Privacy Policy explains how ZIMOR WORLD collects, uses, stores and discloses your personal information when you visit our website, browse our products, or interact with our atelier services.
           </p>
         </div>
 
@@ -68,10 +68,10 @@ export default function PrivacyPolicyPage() {
         <article className="prose prose-neutral max-w-none font-secondary text-[#222222] text-xs sm:text-[14px] leading-[1.8] space-y-6">
           <div className="bg-[#FAF8F5] p-5 sm:p-6 rounded border border-line/60 text-[#333333] space-y-3">
             <p className="font-medium text-black">
-              At ZIMOR, we value your privacy and are committed to protecting your personal information. This Privacy Policy explains how we collect, use, store and disclose your personal information when you visit our website, browse our products, place an order, contact us or otherwise interact with our services.
+              At ZIMOR WORLD, we value your privacy and are committed to protecting your personal information. This Privacy Policy explains how we collect, use, store and disclose your personal information when you visit our website, browse our products, place an order, contact us or otherwise interact with our services.
             </p>
             <p className="text-xs sm:text-[13px] text-[#555555]">
-              By accessing or using the ZIMOR website and services, you acknowledge that you have read and understood this Privacy Policy.
+              By accessing or using the ZIMOR WORLD website and services, you acknowledge that you have read and understood this Privacy Policy.
             </p>
           </div>
 
@@ -99,7 +99,7 @@ export default function PrivacyPolicyPage() {
             <h2 className="font-primary text-lg sm:text-xl font-medium text-black tracking-tight mb-2">
               HOW WE COLLECT PERSONAL INFORMATION
             </h2>
-            <p className="mb-3">ZIMOR may collect personal information in the following ways:</p>
+            <p className="mb-3">ZIMOR WORLD may collect personal information in the following ways:</p>
             <div className="space-y-2.5">
               <p>
                 <strong className="text-black font-medium">Through Our Website:</strong> When you create an account, place an order, subscribe to our newsletter, contact customer support or interact with our website.
@@ -111,7 +111,7 @@ export default function PrivacyPolicyPage() {
                 <strong className="text-black font-medium">From Third Parties:</strong> We may receive relevant information from payment providers, delivery partners, advertising partners, social media platforms and other service providers.
               </p>
               <p>
-                <strong className="text-black font-medium">Through Transactions:</strong> When you purchase products from ZIMOR, certain information is required to process payments, confirm orders and deliver your purchases.
+                <strong className="text-black font-medium">Through Transactions:</strong> When you purchase products from ZIMOR WORLD, certain information is required to process payments, confirm orders and deliver your purchases.
               </p>
               <p className="text-[#555555] text-xs sm:text-[13px]">
                 Payment information may be processed directly by third-party payment service providers and will be subject to their respective privacy policies.
@@ -142,7 +142,7 @@ export default function PrivacyPolicyPage() {
             <h2 className="font-primary text-lg sm:text-xl font-medium text-black tracking-tight mb-2">
               DISCLOSURE OF PERSONAL INFORMATION
             </h2>
-            <p className="mb-2">ZIMOR does not sell your personal information.</p>
+            <p className="mb-2">ZIMOR WORLD does not sell your personal information.</p>
             <p className="mb-3">
               However, we may share relevant information with trusted third parties when necessary to operate our business and provide our services, including:
             </p>
@@ -188,7 +188,7 @@ export default function PrivacyPolicyPage() {
               Our website may contain links to third-party websites, payment gateways, social media platforms and other external services.
             </p>
             <p className="mb-2">
-              ZIMOR is not responsible for the privacy practices, policies or content of these third-party services.
+              ZIMOR WORLD is not responsible for the privacy practices, policies or content of these third-party services.
             </p>
             <p>
               We encourage you to review their respective privacy policies before sharing personal information with them.
@@ -215,7 +215,7 @@ export default function PrivacyPolicyPage() {
               DATA SECURITY
             </h2>
             <p className="mb-2">
-              ZIMOR takes reasonable technical, organizational and administrative measures to protect your personal information against unauthorized access, misuse, loss, alteration or disclosure.
+              ZIMOR WORLD takes reasonable technical, organizational and administrative measures to protect your personal information against unauthorized access, misuse, loss, alteration or disclosure.
             </p>
             <p>
               Although we make reasonable efforts to safeguard your information, no method of electronic transmission or storage is completely secure. Therefore, we cannot guarantee absolute security.
@@ -266,7 +266,7 @@ export default function PrivacyPolicyPage() {
               Our website and services are not intended for individuals under the age of 18.
             </p>
             <p className="mb-2">
-              ZIMOR does not knowingly collect personal information from children under 18 without appropriate consent where required by applicable law.
+              ZIMOR WORLD does not knowingly collect personal information from children under 18 without appropriate consent where required by applicable law.
             </p>
             <p>
               If we become aware that such information has been collected improperly, we will take reasonable steps to address the matter.
@@ -281,7 +281,7 @@ export default function PrivacyPolicyPage() {
               Your personal information may be processed or stored by our service providers in locations outside your state or country of residence.
             </p>
             <p>
-              Where such transfers occur, ZIMOR will take reasonable steps to ensure that your personal information receives appropriate protection in accordance with applicable data protection laws.
+              Where such transfers occur, ZIMOR WORLD will take reasonable steps to ensure that your personal information receives appropriate protection in accordance with applicable data protection laws.
             </p>
           </div>
 
@@ -299,7 +299,7 @@ export default function PrivacyPolicyPage() {
               UPDATES TO THIS PRIVACY POLICY
             </h2>
             <p className="mb-2">
-              ZIMOR reserves the right to modify or update this Privacy Policy from time to time to reflect changes in our business practices, website functionality or applicable laws.
+              ZIMOR WORLD reserves the right to modify or update this Privacy Policy from time to time to reflect changes in our business practices, website functionality or applicable laws.
             </p>
             <p className="mb-2">
               Any updates will be published on this page along with the revised &quot;Last Updated&quot; date.
@@ -317,11 +317,19 @@ export default function PrivacyPolicyPage() {
               If you have any questions, concerns or requests regarding this Privacy Policy or the handling of your personal information, please contact us:
             </p>
             <div className="bg-[#FAF8F5] p-5 rounded border border-line/80 space-y-1.5 text-xs sm:text-[13.5px]">
-              <p><strong className="text-black font-medium">Brand:</strong> ZIMOR</p>
-              <p><strong className="text-black font-medium">Email:</strong> [Your official customer support email]</p>
-              <p><strong className="text-black font-medium">Phone:</strong> [Your official contact number]</p>
-              <p><strong className="text-black font-medium">Business Address:</strong> [Your registered business address]</p>
-              <p><strong className="text-black font-medium">Privacy Contact:</strong> ZIMOR Customer Support</p>
+              <p><strong className="text-black font-medium">Brand:</strong> ZIMOR WORLD</p>
+              <p>
+                <strong className="text-black font-medium">Email:</strong>{' '}
+                <a
+                  href="mailto:care@zimorworld.com"
+                  className="text-black underline underline-offset-4 hover:text-[#B44220] transition-colors"
+                >
+                  care@zimorworld.com
+                </a>
+              </p>
+              <p><strong className="text-black font-medium">Phone:</strong> +91 86046 47888</p>
+              <p><strong className="text-black font-medium">Business Address:</strong> Shivdaspur, Manduadih, Varanasi, Uttar Pradesh - 221103</p>
+              <p><strong className="text-black font-medium">Privacy Contact:</strong> ZIMOR WORLD Customer Support</p>
             </div>
             <p className="mt-3 text-xs text-[#555555]">
               We will make reasonable efforts to respond to your requests within the timeframes required by applicable law.
@@ -331,7 +339,7 @@ export default function PrivacyPolicyPage() {
           {/* Closing Gratitude */}
           <div className="pt-8 border-t border-line/80 text-center space-y-2">
             <p className="font-primary text-base sm:text-lg text-black font-medium">
-              Thank you for trusting ZIMOR.
+              Thank you for trusting ZIMOR WORLD.
             </p>
             <p className="text-xs sm:text-sm text-[#555555] max-w-md mx-auto">
               Your privacy matters to us, and we are committed to providing you with a safe and secure shopping experience.

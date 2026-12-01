@@ -73,17 +73,26 @@ export const AnnouncementBar: React.FC = () => {
     };
   }, []);
 
-  // Auto-rotate on mobile / single-item view every 3.2 seconds with smooth fade
+  // Auto-rotate on mobile (< 768px) every 3.2 seconds; skip timer completely on desktop/tablet
+  // or when prefers-reduced-motion is active.
   useEffect(() => {
-    if (!items || items.length <= 1) return;
+    if (!items || items.length <= 1 || typeof window === 'undefined') return;
+    const isMobileViewport = window.matchMedia('(max-width: 767px)').matches;
+    const prefersReduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (!isMobileViewport || prefersReduced) return;
+
+    let fadeTimeout: ReturnType<typeof setTimeout> | null = null;
     const timer = setInterval(() => {
       setIsFading(true);
-      setTimeout(() => {
+      fadeTimeout = setTimeout(() => {
         setCurrentIndex((prev) => (prev + 1) % items.length);
         setIsFading(false);
       }, 250);
     }, 3200);
-    return () => clearInterval(timer);
+    return () => {
+      clearInterval(timer);
+      if (fadeTimeout) clearTimeout(fadeTimeout);
+    };
   }, [items]);
 
   if (!barEnabled || items.length === 0) {

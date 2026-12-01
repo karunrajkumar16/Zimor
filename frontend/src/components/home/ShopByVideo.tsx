@@ -9,6 +9,7 @@ import { useCart } from '@/context/CartContext';
 import { useProducts } from '@/context/ProductContext';
 import { SOCIAL_LINKS } from '@/data/social';
 import { apiFetch } from '@/lib/api';
+import { optimizeCloudinaryImageUrl, optimizeCloudinaryVideoUrl } from '@/lib/cloudinaryUrl';
 
 export interface ReelConfigItem {
   id: string;
@@ -48,25 +49,33 @@ const ShoppableVideoCard = memo<ShoppableVideoCardProps>(({
   const cardRef = useRef<HTMLDivElement>(null);
   const videoRef = useRef<HTMLVideoElement>(null);
   const [isPlaying, setIsPlaying] = useState(false);
+  const [shouldMountVideo, setShouldMountVideo] = useState(false);
+
+  const optimizedPoster = useMemo(
+    () => optimizeCloudinaryImageUrl(item.posterUrl, 480),
+    [item.posterUrl]
+  );
 
   useEffect(() => {
     const cardEl = cardRef.current;
-    const videoEl = videoRef.current;
-    if (!cardEl || !videoEl) return;
+    if (!cardEl || typeof IntersectionObserver === 'undefined') return;
 
-    // Per-card visibility observer: plays strictly when visible in the viewport
+    // Defer video + poster download until card is approaching the viewport
     const observer = new IntersectionObserver(
       ([entry]) => {
-        if (entry.isIntersecting && entry.intersectionRatio >= 0.25) {
-          videoEl.play().then(() => setIsPlaying(true)).catch(() => { });
-        } else {
-          videoEl.pause();
+        if (entry.isIntersecting) {
+          setShouldMountVideo(true);
+          if (entry.intersectionRatio >= 0.25 && videoRef.current) {
+            videoRef.current.play().then(() => setIsPlaying(true)).catch(() => {});
+          }
+        } else if (videoRef.current) {
+          videoRef.current.pause();
           setIsPlaying(false);
         }
       },
       {
         threshold: [0, 0.25, 0.75],
-        rootMargin: '40px 0px 40px 0px',
+        rootMargin: '250px 0px 250px 0px',
       }
     );
 
@@ -86,22 +95,37 @@ const ShoppableVideoCard = memo<ShoppableVideoCardProps>(({
         contentVisibility: 'auto',
       }}
     >
-      {/* Autoplaying Loop Video */}
-      <video
-        ref={videoRef}
-        src={item.videoUrl}
-        poster={item.posterUrl}
-        loop
-        muted
-        playsInline
-        preload="none"
-        aria-label={item.title}
-        className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-105 pointer-events-none"
-        style={{
-          transform: 'translateZ(0)',
-          backfaceVisibility: 'hidden',
-        }}
-      />
+      {/* Optimized poster + lazy-mounted video */}
+      {shouldMountVideo ? (
+        <video
+          ref={videoRef}
+          src={optimizeCloudinaryVideoUrl(item.videoUrl)}
+          poster={optimizedPoster}
+          loop
+          muted
+          playsInline
+          autoPlay
+          preload="none"
+          aria-label={item.title}
+          className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-105 pointer-events-none"
+          style={{
+            transform: 'translateZ(0)',
+            backfaceVisibility: 'hidden',
+          }}
+        />
+      ) : (
+        optimizedPoster && (
+          <Image
+            src={optimizedPoster}
+            alt={item.title}
+            fill
+            loading="lazy"
+            decoding="async"
+            sizes="(max-width: 640px) 220px, 260px"
+            className="object-cover pointer-events-none"
+          />
+        )
+      )}
 
       {/* Subtle bottom gradient shade for text legibility */}
       <div className="absolute inset-x-0 bottom-0 h-28 bg-gradient-to-t from-black/80 via-black/25 to-transparent pointer-events-none z-10" />
@@ -165,18 +189,29 @@ const ShoppableVideoCard = memo<ShoppableVideoCardProps>(({
 
 ShoppableVideoCard.displayName = 'ShoppableVideoCard';
 
-export const ShopByVideo: React.FC = () => {
+interface ShopByVideoProps {
+  initialReels?: ReelConfigItem[];
+  initialProducts?: Product[];
+}
+
+export const ShopByVideo: React.FC<ShopByVideoProps> = ({
+  initialReels,
+  initialProducts,
+}) => {
   const { addItem } = useCart();
   const { products, getProductBySlug, isLoading: isProductsLoading } = useProducts();
   const [addedProductId, setAddedProductId] = useState<string | null>(null);
-  const [reelsConfig, setReelsConfig] = useState<ReelConfigItem[]>([]);
-  const [isLoadingReels, setIsLoadingReels] = useState(true);
+  const [reelsConfig, setReelsConfig] = useState<ReelConfigItem[]>(
+    Array.isArray(initialReels) ? initialReels : []
+  );
+  const [isLoadingReels, setIsLoadingReels] = useState(initialReels === undefined);
   const scrollContainerRef = useRef<HTMLDivElement>(null);
 
-  // Fetch dynamic shoppable reels from MongoDB Atlas via /api/content/homepage
+  // Fetch dynamic shoppable reels only when not already hydrated by SSR
   useEffect(() => {
+    if (initialReels !== undefined) return;
     let isMounted = true;
-    apiFetch('/api/content/homepage', { cache: 'no-store' })
+    apiFetch('/api/content/homepage')
       .then((res) => (res.ok ? res.json() : null))
       .then((data) => {
         if (!isMounted) return;
@@ -195,17 +230,21 @@ export const ShopByVideo: React.FC = () => {
     return () => {
       isMounted = false;
     };
-  }, []);
+  }, [initialReels]);
+
+  const effectiveProducts = products.length > 0 ? products : (initialProducts || []);
 
   // Map each reel dynamically to its genuine MongoDB Product document
   const shoppableVideos: ShoppableVideoItem[] = useMemo(() => {
-    if (!reelsConfig || reelsConfig.length === 0 || products.length === 0) return [];
+    if (!reelsConfig || reelsConfig.length === 0 || effectiveProducts.length === 0) return [];
 
     const items: ShoppableVideoItem[] = [];
     for (const reel of reelsConfig) {
       const matchedProduct =
-        (reel.productSlug ? getProductBySlug(reel.productSlug) : undefined) ||
-        products[0];
+        (reel.productSlug
+          ? getProductBySlug(reel.productSlug) || effectiveProducts.find((p) => p.slug === reel.productSlug)
+          : undefined) ||
+        effectiveProducts[0];
 
       if (matchedProduct && reel.videoUrl) {
         items.push({
@@ -219,7 +258,7 @@ export const ShopByVideo: React.FC = () => {
       }
     }
     return items;
-  }, [reelsConfig, products, getProductBySlug]);
+  }, [reelsConfig, effectiveProducts, getProductBySlug]);
 
   const scrollTrack = (direction: 'left' | 'right') => {
     if (!scrollContainerRef.current) return;
@@ -262,7 +301,7 @@ export const ShopByVideo: React.FC = () => {
                 rel="noopener noreferrer"
                 className="inline-flex items-center text-ink hover:underline font-medium"
               >
-                Follow @zimorindia ↗
+                Follow @zimorworld ↗
               </a>
             </p>
           </div>
@@ -301,7 +340,7 @@ export const ShopByVideo: React.FC = () => {
             overscrollBehaviorY: 'auto',
           }}
         >
-          {isLoadingReels || isProductsLoading
+          {isLoadingReels || (isProductsLoading && effectiveProducts.length === 0)
             ? Array.from({ length: 4 }).map((_, idx) => (
                 <div
                   key={`video-skeleton-${idx}`}

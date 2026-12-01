@@ -129,7 +129,7 @@ export default function AdminAnnouncementsPage() {
       if (res.ok) {
         setMessage({
           type: 'success',
-          text: 'Announcement bar order and contents saved persistently to MongoDB and published!',
+          text: 'Announcement bar updated and published to the storefront.',
         });
       } else {
         const errData = await res.json().catch(() => ({}));
@@ -245,7 +245,7 @@ export default function AdminAnnouncementsPage() {
             Announcement Bar Manager
           </h1>
           <p className={`text-xs mt-1 ${isDark ? 'text-[#B4B4B4]' : 'text-[#5A534E]'}`}>
-            Drag and drop messages to rearrange display order. Changes synchronize live to the storefront via MongoDB.
+            Drag and drop messages to rearrange display order on the storefront.
           </p>
         </div>
 
@@ -255,7 +255,7 @@ export default function AdminAnnouncementsPage() {
           className="inline-flex items-center gap-2 px-4 py-2 rounded-md text-xs font-semibold bg-[#5146E5] hover:bg-[#4338CA] text-[#F7F5F2] shadow-xs disabled:opacity-50 transition-colors cursor-pointer"
         >
           <Save className="w-3.5 h-3.5" />
-          <span>{saving ? 'Publishing to MongoDB...' : 'Save & Publish to Storefront'}</span>
+          <span>{saving ? 'Publishing...' : 'Save & Publish to Storefront'}</span>
         </button>
       </div>
 

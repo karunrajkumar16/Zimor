@@ -212,7 +212,7 @@ export default function CheckoutPage() {
         key: payData.keyId,
         amount: payData.amount, // in paise, calculated strictly by backend
         currency: payData.currency || 'INR',
-        name: 'ZIMOR India',
+        name: 'ZIMOR World',
         description: 'Luxury Leather Atelier',
         image: 'https://res.cloudinary.com/kbeyfu3d/image/upload/v1794917827/zimor/products/delo-1.webp',
         order_id: payData.razorpayOrderId,

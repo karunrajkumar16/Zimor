@@ -3,6 +3,7 @@
 import React, { useState, useMemo, useEffect, useRef } from 'react';
 import Image from 'next/image';
 import Link from 'next/link';
+import dynamic from 'next/dynamic';
 import { useRouter } from 'next/navigation';
 import {
   Heart,
@@ -21,10 +22,23 @@ import { apiFetch } from '@/lib/api';
 import { ProductGallery } from '@/components/product/ProductGallery';
 import { ProductCard } from '@/components/product/ProductCard';
 import { FAQAccordion } from '@/components/faq/FAQAccordion';
-import ReviewModal from '@/components/product/ReviewModal';
 import { getWhatsAppUrl, WhatsAppIcon } from '@/lib/whatsapp';
 
-export function ProductDetailView({ product }: { product: Product }) {
+const ReviewModal = dynamic(() => import('@/components/product/ReviewModal'), {
+  ssr: false,
+});
+
+interface ProductDetailViewProps {
+  product: Product;
+  initialProducts?: Product[];
+  initialReviews?: CustomerReview[];
+}
+
+export function ProductDetailView({
+  product,
+  initialProducts,
+  initialReviews,
+}: ProductDetailViewProps) {
   const router = useRouter();
   const { addItem } = useCart();
   const { isInWishlist, toggleWishlist } = useWishlist();
@@ -38,13 +52,22 @@ export function ProductDetailView({ product }: { product: Product }) {
     more: false,
     faq: false,
   });
-  const [reviewsList, setReviewsList] = useState<CustomerReview[]>([]);
+  const [reviewsList, setReviewsList] = useState<CustomerReview[]>(initialReviews || []);
   const [selectedReview, setSelectedReview] = useState<CustomerReview | null>(null);
   const [isWriteReviewOpen, setIsWriteReviewOpen] = useState(false);
   const [copiedLink, setCopiedLink] = useState(false);
   const [showStickyBottomBar, setShowStickyBottomBar] = useState(false);
 
+  const { products, hydrateCatalog } = useProducts();
+
   useEffect(() => {
+    if (initialProducts && initialProducts.length > 0) {
+      hydrateCatalog(initialProducts);
+    }
+  }, [initialProducts, hydrateCatalog]);
+
+  useEffect(() => {
+    if (initialReviews !== undefined) return;
     let isMounted = true;
     apiFetch(`/api/reviews?slug=${encodeURIComponent(product.slug)}`)
       .then((res) => (res.ok ? res.json() : { reviews: [] }))
@@ -53,11 +76,11 @@ export function ProductDetailView({ product }: { product: Product }) {
           setReviewsList(data.reviews);
         }
       })
-      .catch(() => { });
+      .catch(() => {});
     return () => {
       isMounted = false;
     };
-  }, [product.slug]);
+  }, [product.slug, initialReviews]);
 
   // Delivery pincode checker state
   const [pincode, setPincode] = useState('');
@@ -65,22 +88,22 @@ export function ProductDetailView({ product }: { product: Product }) {
 
   const buyBoxRef = useRef<HTMLDivElement | null>(null);
 
-  const { products } = useProducts();
+  const effectiveProducts = products.length > 0 ? products : (initialProducts || []);
   const inWishlist = isInWishlist(product.id);
   const youMayAlsoLike = useMemo(
-    () => products.filter((p) => p.slug !== product.slug && p.id !== product.id).slice(0, 3),
-    [products, product]
+    () => effectiveProducts.filter((p) => p.slug !== product.slug && p.id !== product.id).slice(0, 3),
+    [effectiveProducts, product]
   );
   const recentlyViewed = useMemo(
-    () => products.filter((p) => p.slug !== product.slug && p.id !== product.id).slice(3, 6),
-    [products, product]
+    () => effectiveProducts.filter((p) => p.slug !== product.slug && p.id !== product.id).slice(3, 6),
+    [effectiveProducts, product]
   );
 
   const whatsappEnquiryUrl = useMemo(() => {
     const productUrl =
       typeof window !== 'undefined' && window.location?.href
         ? window.location.href
-        : `https://www.zimorindia.com/product/${product.slug}`;
+        : `https://www.zimorworld.com/product/${product.slug}`;
     return getWhatsAppUrl({
       product: {
         name: product.name,
@@ -555,7 +578,7 @@ export function ProductDetailView({ product }: { product: Product }) {
                           'Returns, exchanges, or replacements are accepted for unused items within 7 days of delivery. (Items must have original tags, dust bags, and packaging intact.)',
                           'Customised or promotional items are not eligible for return/exchange.',
                           'In case of any damage, defective item, missing item, empty parcel, or any other issue, please contact us within 24 hours of delivery. Kindly share a proper unboxing video along with a few clear pictures of the bag and box from all sides.',
-                          'For any assistance, write to us at Zimorindia@gmail.com or call us at +91 89536 96928 from Monday to Saturday 10:00 am to 7:00 pm',
+                          'For any assistance, write to us at care@zimorworld.com or call us at +91 89536 96928 from Monday to Saturday 10:00 am to 7:00 pm',
                           'Pick-up and delivery will be handled by Zimor.',
                           'For returns on Cash on Delivery orders, the refund will be credited to your bank account within 5–7 working days, as per standard banking timelines.',
                         ]).map((item, idx) => (
@@ -912,15 +935,17 @@ export function ProductDetailView({ product }: { product: Product }) {
         </div>
       </div>
 
-      {/* Review Lightbox & Write Form Modal */}
-      <ReviewModal
-        selectedReview={selectedReview}
-        onClose={() => setSelectedReview(null)}
-        onWriteReview={isWriteReviewOpen}
-        onCloseWriteReview={() => setIsWriteReviewOpen(false)}
-        onSubmitReview={handleAddReview}
-        productName={product.name}
-      />
+      {/* Review Lightbox & Write Form Modal — loaded dynamically on demand */}
+      {(selectedReview !== null || isWriteReviewOpen) && (
+        <ReviewModal
+          selectedReview={selectedReview}
+          onClose={() => setSelectedReview(null)}
+          onWriteReview={isWriteReviewOpen}
+          onCloseWriteReview={() => setIsWriteReviewOpen(false)}
+          onSubmitReview={handleAddReview}
+          productName={product.name}
+        />
+      )}
     </div>
   );
 }

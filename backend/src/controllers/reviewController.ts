@@ -1,11 +1,13 @@
 import { Request, Response } from 'express';
 import { getDatabaseProvider } from '../db/index.js';
+import { setPublicCacheHeaders } from '../utils/cacheHeaders.js';
 
 export async function getReviews(req: Request, res: Response) {
   try {
     const slug = (req.query.slug as string) || '';
     const db = await getDatabaseProvider();
     const reviews = await db.getReviewsBySlug(slug);
+    setPublicCacheHeaders(req, res, 30, 120);
     return res.json({ reviews });
   } catch (err: any) {
     return res.status(500).json({ error: err.message || 'Failed to fetch reviews' });

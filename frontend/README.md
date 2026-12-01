@@ -146,7 +146,7 @@ frontend/
 
 ### 4.4 Luxury Dark Admin Dashboard (`/admin`)
 - Built specifically for non-technical administrators to manage the store without modifying source code.
-- **Access URL**: `/admin` (Default development login: `admin@zimor.in` / `zimor_admin_2024`).
+- **Access URL**: `/admin` (Default development login: `admin@zimorworld.com` / `zimor_admin_2024`).
 - **Features**:
   - Live revenue, order count, and low-stock alerts.
   - Full product creation and editing (prices, compare prices, stock, color variations, images).

@@ -98,8 +98,8 @@ export default function AdminContentPolicyPage() {
                 <h3 className="text-xs font-bold uppercase tracking-wider text-[#5146E5]">
                   Protected Legal Documents (Editing Disabled)
                 </h3>
-                <span className="text-[10px] px-2 py-0.5 rounded font-mono bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 font-medium">
-                  Immutable in MongoDB Atlas
+                <span className="text-[10px] px-2 py-0.5 rounded font-medium bg-emerald-500/15 text-emerald-600 dark:text-emerald-400">
+                  Read-only
                 </span>
               </div>
               <p className={`text-xs mt-1 leading-relaxed ${isDark ? 'text-[#8A837C]' : 'text-[#6E6760]'}`}>

@@ -79,18 +79,26 @@ export const HeroBanner: React.FC<HeroBannerProps> = ({ initialSlides }) => {
 
   const [currentSlide, setCurrentSlide] = useState(0);
   const [prevSlide, setPrevSlide] = useState(0);
+  // Defer offscreen hero slide mounts well past initial load so Slide 0 LCP wins 100% of bandwidth
+  const [mountedSlides, setMountedSlides] = useState<boolean>(false);
   const touchStartX = useRef<number | null>(null);
+
+  useEffect(() => {
+    const id = setTimeout(() => setMountedSlides(true), 3500);
+    return () => clearTimeout(id);
+  }, []);
 
   // Auto-advance slide every 5 seconds
   const SLIDE_DURATION = 5000;
 
-  // Hydrate dynamic slides from backend API without blocking initial render
+  // Hydrate dynamic slides only if SSR did not supply initial slides
   useEffect(() => {
+    if (initialSlides && initialSlides.length > 0) return;
     let isMounted = true;
 
     async function loadLiveBanners() {
       try {
-        const res = await apiFetch('/api/content/homepage', { cache: 'no-store' });
+        const res = await apiFetch('/api/content/homepage');
         if (!res.ok) return;
         const json = await res.json();
         const rawSlides = json.content?.data?.heroSlides || json.content?.data?.slides;
@@ -107,7 +115,7 @@ export const HeroBanner: React.FC<HeroBannerProps> = ({ initialSlides }) => {
     return () => {
       isMounted = false;
     };
-  }, []);
+  }, [initialSlides]);
 
   // ==========================================================================
   // HYBRID CONTENT MERGING
@@ -228,15 +236,16 @@ export const HeroBanner: React.FC<HeroBannerProps> = ({ initialSlides }) => {
             >
               {/* Background Editorial Image or Neutral Luxury Fallback */}
               <div className="absolute inset-0 overflow-hidden bg-[#141312]">
-                {hasImage ? (
+                {hasImage && (index === 0 || isCurrent || isPrevious || mountedSlides) ? (
                   <Image
                     src={imageUrl}
-                    alt={titleText || 'Zimor India Editorial Campaign'}
+                    alt={titleText || 'Zimor World Editorial Campaign'}
                     fill
                     priority={index === 0}
-                    loading={index === 0 ? undefined : 'lazy'}
+                    fetchPriority={index === 0 ? 'high' : 'low'}
+                    loading={index === 0 ? 'eager' : 'lazy'}
                     decoding="async"
-                    sizes="100vw"
+                    sizes="(max-width: 768px) 100vw, (max-width: 1440px) 100vw, 1440px"
                     className="object-cover object-center scale-100 transition-transform duration-[5000ms] ease-out"
                     style={{
                       transform: isCurrent ? 'scale(1.035)' : 'scale(1.0)',

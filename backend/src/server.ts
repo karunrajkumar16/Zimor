@@ -2,6 +2,7 @@
 import './utils/networkDiagnostic.js';
 import { diagnoseGoogleOAuthConnectivity } from './utils/networkDiagnostic.js';
 import express from 'express';
+import compression from 'compression';
 import cors from 'cors';
 import cookieParser from 'cookie-parser';
 import path from 'path';
@@ -14,6 +15,19 @@ const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
 const app = express();
+
+// Enable HTTP compression for JSON/text responses while keeping SSE streams unbuffered
+app.use(
+  compression({
+    threshold: 512,
+    filter: (req, res) => {
+      if (req.headers.accept === 'text/event-stream' || req.path.includes('/stream')) {
+        return false;
+      }
+      return compression.filter(req, res);
+    },
+  })
+);
 
 // Middleware
 app.use((req, _res, next) => {

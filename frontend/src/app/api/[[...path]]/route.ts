@@ -1,4 +1,28 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { revalidatePath } from 'next/cache';
+
+const REVALIDATABLE_PREFIXES = [
+  'products',
+  'categories',
+  'content',
+  'about-media',
+  'visual-media',
+  'homepage-media',
+  'reviews',
+];
+
+function triggerStorefrontRevalidation(subpath: string) {
+  try {
+    const clean = subpath.toLowerCase();
+    if (!REVALIDATABLE_PREFIXES.some((prefix) => clean.startsWith(prefix))) return;
+    revalidatePath('/');
+    revalidatePath('/shop');
+    revalidatePath('/about');
+    revalidatePath('/product/[slug]', 'page');
+  } catch {
+    // Best-effort ISR revalidation
+  }
+}
 
 const HOP_BY_HOP_HEADERS = new Set([
   'connection',
@@ -94,6 +118,10 @@ async function handleProxy(
           responseHeaders.append('set-cookie', cookie);
         }
       }
+    }
+
+    if (method !== 'GET' && method !== 'HEAD' && upstreamRes.ok) {
+      triggerStorefrontRevalidation(subpath);
     }
 
     return new NextResponse(upstreamRes.body, {

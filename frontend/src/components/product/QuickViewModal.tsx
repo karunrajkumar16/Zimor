@@ -54,6 +54,7 @@ export const QuickViewModal: React.FC<QuickViewModalProps> = ({ product, onClose
                 fill
                 loading="lazy"
                 decoding="async"
+                sizes="(max-width: 768px) 92vw, 380px"
                 className={`object-cover ${product.isComingSoon ? 'filter blur-[7px] scale-105' : ''}`}
               />
               {product.isComingSoon && (
@@ -73,7 +74,7 @@ export const QuickViewModal: React.FC<QuickViewModalProps> = ({ product, onClose
                   className={`relative w-14 h-14 rounded border shrink-0 overflow-hidden transition-all ${selectedImage === idx ? 'ring-2 ring-black border-transparent' : 'border-line opacity-75 hover:opacity-100'
                     }`}
                 >
-                  <Image src={img.url} alt={img.alt} fill loading="lazy" decoding="async" className="object-cover" />
+                  <Image src={img.url} alt={img.alt} fill loading="lazy" decoding="async" sizes="56px" className="object-cover" />
                 </button>
               ))}
             </div>

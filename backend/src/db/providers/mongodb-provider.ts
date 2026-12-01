@@ -13,6 +13,7 @@ import { MediaItemModel } from '../models/MediaItem.js';
 import { AdminUserModel } from '../models/AdminUser.js';
 import { ReviewModel } from '../models/Review.js';
 import { Product, Order, CustomerReview } from '../../types/index.js';
+import { readCache } from '../../utils/readCache.js';
 import {
   DatabaseProvider,
   AdminUser,
@@ -31,6 +32,10 @@ export class MongoDatabaseProvider implements DatabaseProvider {
     isPublished?: boolean;
     search?: string;
   }): Promise<Product[]> {
+    const cacheKey = `products:${JSON.stringify(filters || {})}`;
+    const cached = readCache.get<Product[]>(cacheKey);
+    if (cached) return cached;
+
     await connectToDatabase();
     const query: Record<string, unknown> = {};
 
@@ -57,17 +62,24 @@ export class MongoDatabaseProvider implements DatabaseProvider {
     }
 
     const docs = await ProductModel.find(query).sort({ createdAt: -1 }).lean();
-    return docs.map((d: any) => ({
+    const result = docs.map((d: any) => ({
       ...d,
       id: d._id ? d._id.toString() : d.id,
     })) as Product[];
+    readCache.set(cacheKey, result);
+    return result;
   }
 
   async getProductBySlug(slug: string): Promise<Product | null> {
+    const cacheKey = `product:slug:${slug}`;
+    const cached = readCache.get<Product | null>(cacheKey);
+    if (cached !== undefined) return cached;
+
     await connectToDatabase();
     const doc = await ProductModel.findOne({ slug }).lean();
-    if (!doc) return null;
-    return { ...doc, id: (doc as any)._id?.toString() || (doc as any).id } as Product;
+    const result = doc ? ({ ...doc, id: (doc as any)._id?.toString() || (doc as any).id } as Product) : null;
+    if (result) readCache.set(cacheKey, result);
+    return result;
   }
 
   async getProductById(id: string): Promise<Product | null> {
@@ -86,6 +98,8 @@ export class MongoDatabaseProvider implements DatabaseProvider {
   async createProduct(data: Omit<Product, 'id'>): Promise<Product> {
     await connectToDatabase();
     const created = await ProductModel.create(data);
+    readCache.invalidatePrefix('products:');
+    readCache.invalidatePrefix('product:');
     const json = created.toJSON();
     return json as Product;
   }
@@ -99,6 +113,8 @@ export class MongoDatabaseProvider implements DatabaseProvider {
     if (!updated) {
       updated = await ProductModel.findOneAndUpdate({ $or: [{ slug: id }, { id }] }, data, { new: true }).lean();
     }
+    readCache.invalidatePrefix('products:');
+    readCache.invalidatePrefix('product:');
     if (!updated) return null;
     return { ...updated, id: (updated as any)._id?.toString() || (updated as any).id } as Product;
   }
@@ -112,6 +128,8 @@ export class MongoDatabaseProvider implements DatabaseProvider {
     if (!res) {
       res = await ProductModel.findOneAndDelete({ $or: [{ slug: id }, { id }] });
     }
+    readCache.invalidatePrefix('products:');
+    readCache.invalidatePrefix('product:');
     return !!res;
   }
 
@@ -121,6 +139,9 @@ export class MongoDatabaseProvider implements DatabaseProvider {
     const query: Record<string, unknown> = {};
     if (filters?.status && filters.status !== 'all') {
       query.status = filters.status;
+    }
+    if (filters?.customerId) {
+      query.customerId = filters.customerId;
     }
     const docs = await OrderModel.find(query).sort({ createdAt: -1 }).lean();
     return docs.map((d: any) => ({
@@ -265,12 +286,18 @@ export class MongoDatabaseProvider implements DatabaseProvider {
 
   // CATEGORIES
   async getCategories(): Promise<Category[]> {
+    const cacheKey = 'categories:all';
+    const cached = readCache.get<Category[]>(cacheKey);
+    if (cached) return cached;
+
     await connectToDatabase();
     const docs = await CategoryModel.find().lean();
-    return docs.map((d: any) => ({
+    const result = docs.map((d: any) => ({
       ...d,
       id: d._id ? d._id.toString() : d.id,
     })) as Category[];
+    readCache.set(cacheKey, result);
+    return result;
   }
 
   async getCategoryBySlug(slug: string): Promise<Category | null> {
@@ -283,12 +310,14 @@ export class MongoDatabaseProvider implements DatabaseProvider {
   async createCategory(data: Omit<Category, 'id' | 'createdAt'>): Promise<Category> {
     await connectToDatabase();
     const created = await CategoryModel.create(data);
+    readCache.invalidatePrefix('categories:');
     return created.toJSON() as Category;
   }
 
   async updateCategory(id: string, data: Partial<Category>): Promise<Category | null> {
     await connectToDatabase();
     const doc = await CategoryModel.findByIdAndUpdate(id, data, { new: true }).lean();
+    readCache.invalidatePrefix('categories:');
     if (!doc) return null;
     return { ...doc, id: (doc as any)._id?.toString() || (doc as any).id } as Category;
   }
@@ -296,6 +325,7 @@ export class MongoDatabaseProvider implements DatabaseProvider {
   async deleteCategory(id: string): Promise<boolean> {
     await connectToDatabase();
     const res = await CategoryModel.findByIdAndDelete(id);
+    readCache.invalidatePrefix('categories:');
     return !!res;
   }
 
@@ -309,18 +339,25 @@ export class MongoDatabaseProvider implements DatabaseProvider {
 
   // REVIEWS
   async getReviewsBySlug(slug: string): Promise<CustomerReview[]> {
+    const cacheKey = `reviews:slug:${slug || 'all'}`;
+    const cached = readCache.get<CustomerReview[]>(cacheKey);
+    if (cached) return cached;
+
     await connectToDatabase();
     const query = slug ? { productSlug: slug } : {};
     const docs = await ReviewModel.find(query).sort({ createdAt: -1 }).lean();
-    return docs.map((d: any) => ({
+    const result = docs.map((d: any) => ({
       ...d,
       id: d._id ? d._id.toString() : d.id,
     })) as CustomerReview[];
+    readCache.set(cacheKey, result);
+    return result;
   }
 
   async createReview(data: Omit<CustomerReview, 'id'>): Promise<CustomerReview> {
     await connectToDatabase();
     const created = await ReviewModel.create(data);
+    readCache.invalidatePrefix('reviews:');
     return created.toJSON() as CustomerReview;
   }
 
@@ -349,16 +386,22 @@ export class MongoDatabaseProvider implements DatabaseProvider {
 
   // CONTENT
   async getContent(page: string, section?: string): Promise<SiteContent[]> {
+    const cacheKey = `content:${page}:${section || 'all'}`;
+    const cached = readCache.get<SiteContent[]>(cacheKey);
+    if (cached) return cached;
+
     await connectToDatabase();
     const query: Record<string, unknown> = { page };
     if (section) query.section = section;
     const docs = await SiteContentModel.find(query).lean();
-    return docs.map((d: any) => ({
+    const result = docs.map((d: any) => ({
       page: d.page,
       section: d.section,
       data: d.data,
       updatedAt: d.updatedAt,
     })) as SiteContent[];
+    readCache.set(cacheKey, result);
+    return result;
   }
 
   async upsertContent(
@@ -374,6 +417,8 @@ export class MongoDatabaseProvider implements DatabaseProvider {
       { data: mergedData, updatedAt: new Date().toISOString() },
       { upsert: true, new: true }
     ).lean();
+
+    readCache.invalidatePrefix(`content:${page}:`);
 
     return {
       page: doc.page,

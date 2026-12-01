@@ -181,7 +181,7 @@ export default function AdminDashboardPage() {
       })
       .catch((err) => {
         console.error('Failed fetching stats', err);
-        setError(err.message || 'Error connecting to backend database');
+        setError(err.message || 'Unable to load analytics.');
       })
       .finally(() => setLoading(false));
   };
@@ -362,11 +362,11 @@ export default function AdminDashboardPage() {
             Executive Analytics & Intelligence
           </h1>
           <p className="text-xs text-[#64748B] dark:text-[#94A3B8] mt-1">
-            Live transaction telemetry, multi-product sales performance & user metrics.
+            Store revenue, sales performance, and customer overview.
           </p>
         </div>
 
-        {/* Global Date Filter & Sync Button */}
+        {/* Global Date Filter & Refresh Button */}
         <div className="flex flex-wrap items-center gap-2.5 w-full md:w-auto">
           {/* Segmented Date Range Picker */}
           <div
@@ -398,7 +398,7 @@ export default function AdminDashboardPage() {
             ))}
           </div>
 
-          {/* Sync Button */}
+          {/* Refresh Button */}
           <button
             type="button"
             onClick={() => fetchStats(dateRange)}
@@ -408,8 +408,8 @@ export default function AdminDashboardPage() {
                 ? 'bg-[#191715] border-[#36312C] text-[#94A3B8] hover:text-white hover:border-[#4A4540]'
                 : 'bg-white border-[#E2E8F0] text-[#64748B] hover:text-[#1C2434] hover:border-[#CBD5E1]'
             }`}
-            title="Refresh analytics telemetry"
-            aria-label="Refresh analytics telemetry"
+            title="Refresh analytics"
+            aria-label="Refresh analytics"
           >
             <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin text-[#5146E5]' : ''}`} />
           </button>
@@ -427,7 +427,7 @@ export default function AdminDashboardPage() {
             onClick={() => fetchStats(dateRange)}
             className="px-3 py-1 bg-red-600 text-white rounded font-medium text-xs hover:bg-red-700 transition-colors"
           >
-            Retry Connection
+            Retry
           </button>
         </div>
       )}
@@ -1687,7 +1687,7 @@ export default function AdminDashboardPage() {
               Recent Verified Transactions
             </h3>
             <p className="text-xs text-[#64748B] dark:text-[#94A3B8] mt-0.5">
-              Live order feed persisted in MongoDB Atlas production cluster.
+              Latest store orders and payment statuses.
             </p>
           </div>
           <Link

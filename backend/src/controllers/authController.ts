@@ -31,6 +31,7 @@ import { AuthenticatedRequest } from '../middleware/auth.js';
 import { getDatabaseProvider } from '../db/index.js';
 import { config } from '../config/index.js';
 import { CustomerModel } from '../db/models/Customer.js';
+import { OrderModel } from '../db/models/Order.js';
 import { connectToDatabase } from '../db/mongodb.js';
 
 // ==================== ADMIN AUTHENTICATION ====================
@@ -528,6 +529,7 @@ export async function googleVerifyCredential(req: Request, res: Response) {
  * Returns the currently authenticated customer profile
  */
 export async function customerMe(req: Request, res: Response) {
+  res.setHeader('Cache-Control', 'private, no-cache');
   try {
     let token = req.cookies?.[CUSTOMER_COOKIE_NAME];
     if (!token && req.headers.authorization?.startsWith('Bearer ')) {
@@ -549,13 +551,33 @@ export async function customerMe(req: Request, res: Response) {
       return res.status(401).json({ authenticated: false });
     }
 
-    const allOrders = await db.getOrders();
-    const customerOrders = allOrders.filter(
-      (o: any) =>
-        o.customerId === customer.id ||
-        (o.shippingAddress?.email && o.shippingAddress.email.toLowerCase() === customer.email.toLowerCase()) ||
-        (o.customerEmail && o.customerEmail.toLowerCase() === customer.email.toLowerCase())
-    );
+    const emailLower = customer.email.toLowerCase().trim();
+    let customerOrders: any[] = [];
+    if (!config.useMockDb) {
+      await connectToDatabase();
+      const docs = await OrderModel.find({
+        $or: [
+          { customerId: customer.id },
+          { customerEmail: emailLower },
+          { 'shippingAddress.email': emailLower },
+        ],
+      })
+        .select('-auditLogs')
+        .sort({ createdAt: -1 })
+        .lean();
+      customerOrders = docs.map((d: any) => ({
+        ...d,
+        id: d._id ? d._id.toString() : d.id,
+      }));
+    } else {
+      const allOrders = await db.getOrders();
+      customerOrders = allOrders.filter(
+        (o: any) =>
+          o.customerId === customer.id ||
+          (o.shippingAddress?.email && o.shippingAddress.email.toLowerCase() === emailLower) ||
+          (o.customerEmail && o.customerEmail.toLowerCase() === emailLower)
+      );
+    }
 
     return res.json({
       authenticated: true,

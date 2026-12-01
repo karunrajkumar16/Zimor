@@ -157,10 +157,10 @@ function ShippingPolicyContent() {
           <p>
             <strong>Email:</strong>{' '}
             <a
-              href="mailto:care@zimorindia.com"
+              href="mailto:care@zimorworld.com"
               className="text-black font-medium underline underline-offset-4 hover:text-black transition-colors"
             >
-              care@zimorindia.com
+              care@zimorworld.com
             </a>
           </p>
           <p>
@@ -259,10 +259,10 @@ function CancellationPolicyContent() {
           <li>
             <strong>Email:</strong>{' '}
             <a
-              href="mailto:care@zimorindia.com"
+              href="mailto:care@zimorworld.com"
               className="text-black font-medium underline underline-offset-4 hover:text-black transition-colors"
             >
-              care@zimorindia.com
+              care@zimorworld.com
             </a>
           </li>
           <li>
@@ -393,10 +393,10 @@ function ReturnsPolicyContent() {
             <p>
               Please email these details to{' '}
               <a
-                href="mailto:zimorindia@gmail.com"
+                href="mailto:care@zimorworld.com"
                 className="text-black font-medium underline underline-offset-4 hover:text-black transition-colors"
               >
-                zimorindia@gmail.com
+                care@zimorworld.com
               </a>{' '}
               within 24 hours of delivery.
             </p>
@@ -1044,7 +1044,7 @@ export default function PolicyPage() {
               <ArrowRight className="w-3.5 h-3.5" />
             </Link>
             <a
-              href="mailto:care@zimorindia.com"
+              href="mailto:care@zimorworld.com"
               className="inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-full border border-line text-black hover:border-black transition-colors font-primary text-xs font-medium uppercase tracking-[0.14em]"
             >
               <Mail className="w-3.5 h-3.5" />

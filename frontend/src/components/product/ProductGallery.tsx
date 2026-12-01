@@ -93,7 +93,8 @@ export const ProductGallery: React.FC<ProductGalleryProps> = ({ images, productN
                 alt={img.alt || `${productName} view ${idx + 1}`}
                 fill
                 priority={idx === 0}
-                loading={idx === 0 ? undefined : 'lazy'}
+                fetchPriority={idx === 0 ? 'high' : 'low'}
+                loading={idx === 0 ? 'eager' : 'lazy'}
                 decoding="async"
                 sizes="(max-width: 1024px) 100vw, 50vw"
                 className={`object-cover ${isComingSoon ? 'filter blur-[7px] scale-105' : ''}`}
@@ -179,10 +180,10 @@ export const ProductGallery: React.FC<ProductGalleryProps> = ({ images, productN
               src={img.url}
               alt={img.alt || `${productName} view ${idx + 1}`}
               fill
-              priority={idx < 2}
-              loading={idx < 2 ? undefined : 'lazy'}
+              loading="lazy"
+              fetchPriority={idx === 0 ? 'high' : undefined}
               decoding="async"
-              sizes="(max-width: 1200px) 50vw, 600px"
+              sizes="(max-width: 1200px) 48vw, 560px"
               className={`object-contain p-4 sm:p-5 xl:p-6 ${
                 isComingSoon ? 'filter blur-[7px] scale-105' : ''
               }`}
@@ -282,6 +283,7 @@ export const ProductGallery: React.FC<ProductGalleryProps> = ({ images, productN
                   fill
                   loading="lazy"
                   decoding="async"
+                  sizes="56px"
                   className="object-cover"
                 />
               </button>

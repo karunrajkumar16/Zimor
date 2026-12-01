@@ -121,8 +121,9 @@ export const AboutZimor: React.FC<AboutZimorProps> = ({
     initialSpotlight || null
   );
 
-  // Hydrate dynamic data from backend API without blocking initial static render
+  // Hydrate dynamic data only if SSR props were not supplied
   useEffect(() => {
+    if (initialSpotlight) return;
     let isMounted = true;
     apiFetch('/api/content/homepage')
       .then((res) => {
@@ -140,7 +141,7 @@ export const AboutZimor: React.FC<AboutZimorProps> = ({
     return () => {
       isMounted = false;
     };
-  }, []);
+  }, [initialSpotlight]);
 
   // ==========================================================================
   // HYBRID CONTENT MERGING
@@ -184,19 +185,23 @@ export const AboutZimor: React.FC<AboutZimorProps> = ({
     .filter((f) => f.isPublished !== false)
     .sort((a, b) => (a.order || 0) - (b.order || 0));
 
-  // Multi-speed parallax calculation per masonry frame
+  // Multi-speed parallax calculation strictly on desktop fine-pointer devices (frames are hidden below md)
   useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const isFinePointer = window.matchMedia('(pointer: fine)').matches;
+    const prefersReducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (!isFinePointer || prefersReducedMotion || window.innerWidth < 768) return;
+
     let isTicking = false;
 
     const updateParallax = () => {
-      if (typeof window === 'undefined' || !isVisibleRef.current) return;
+      if (!isVisibleRef.current || window.innerWidth < 768) return;
       const windowHeight = window.innerHeight;
-      const isDesktop = window.innerWidth >= 768;
 
       imgRefs.current.forEach((imgEl, idx) => {
         if (!imgEl) return;
         const parentCard = imgEl.parentElement;
-        if (!parentCard || parentCard.offsetParent === null) return;
+        if (!parentCard) return;
 
         const rect = parentCard.getBoundingClientRect();
         const elementCenter = rect.top + rect.height / 2;
@@ -205,7 +210,7 @@ export const AboutZimor: React.FC<AboutZimorProps> = ({
         const rawProgress = (viewportCenter - elementCenter) / (totalSpan || 1);
         const p = Math.max(-1.15, Math.min(1.15, rawProgress));
 
-        const speeds = isDesktop ? [65, 80, 70, 85] : [40, 50, 45, 55];
+        const speeds = [65, 80, 70, 85];
         const offset = p * (speeds[idx % speeds.length] || 70);
         imgEl.style.transform = `translate3d(0, ${offset.toFixed(1)}px, 0)`;
       });

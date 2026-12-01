@@ -1,16 +1,20 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import Link from 'next/link';
 import Image from 'next/image';
+import dynamic from 'next/dynamic';
 import { usePathname } from 'next/navigation';
 import { Menu, Search, Heart, ShoppingBag, User, X, ChevronDown, Mail, MessageSquare } from 'lucide-react';
 import { useCart } from '@/context/CartContext';
 import { useWishlist } from '@/context/WishlistContext';
 import { useProducts } from '@/context/ProductContext';
-import { MobileNav } from './MobileNav';
 import { useLenisScroll } from './SmoothScroll';
 import { useWhatsAppUrl } from '@/lib/whatsapp';
+
+const MobileNav = dynamic(() => import('./MobileNav').then((m) => m.MobileNav), {
+  ssr: false,
+});
 
 export const Header: React.FC = () => {
   const pathname = usePathname();
@@ -50,14 +54,16 @@ export const Header: React.FC = () => {
     };
   }, []);
 
-  // Intelligent active section observer for /shop
+  // Intelligent active section observer for /shop (RAF-throttled)
   useEffect(() => {
     if (pathname !== '/shop') {
       setIsProfessionActive(false);
       return;
     }
 
+    let rafPending = false;
     const checkActiveSection = () => {
+      rafPending = false;
       if (typeof window === 'undefined') return;
       const hash = window.location.hash;
       if (
@@ -80,7 +86,6 @@ export const Header: React.FC = () => {
         const header = document.querySelector('header');
         const headerHeight = header ? header.offsetHeight : 80;
         const rect = el.getBoundingClientRect();
-        // If the top of the profession section is touching or past the header
         if (rect.top <= headerHeight + 10 && rect.bottom >= headerHeight) {
           setIsProfessionActive(true);
           return;
@@ -89,11 +94,17 @@ export const Header: React.FC = () => {
       setIsProfessionActive(false);
     };
 
+    const onScroll = () => {
+      if (rafPending) return;
+      rafPending = true;
+      requestAnimationFrame(checkActiveSection);
+    };
+
     checkActiveSection();
-    window.addEventListener('scroll', checkActiveSection, { passive: true });
+    window.addEventListener('scroll', onScroll, { passive: true });
     window.addEventListener('hashchange', checkActiveSection);
     return () => {
-      window.removeEventListener('scroll', checkActiveSection);
+      window.removeEventListener('scroll', onScroll);
       window.removeEventListener('hashchange', checkActiveSection);
     };
   }, [pathname]);
@@ -182,15 +193,18 @@ export const Header: React.FC = () => {
 
   const isTransparent = isHome && !isScrolled;
 
-  const filteredSearch = searchQuery.trim()
-    ? products.filter(
+  const filteredSearch = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    if (!isSearchOpen || !q) return [];
+    return products.filter(
       (p) =>
-        p.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
-        (p.categoryLabel && p.categoryLabel.toLowerCase().includes(searchQuery.toLowerCase())) ||
-        (p.category && p.category.toLowerCase().includes(searchQuery.toLowerCase())) ||
-        (Array.isArray(p.suitableProfessions) && p.suitableProfessions.some((pr) => pr.toLowerCase().includes(searchQuery.toLowerCase())))
-    )
-    : [];
+        p.name.toLowerCase().includes(q) ||
+        (p.categoryLabel && p.categoryLabel.toLowerCase().includes(q)) ||
+        (p.category && p.category.toLowerCase().includes(q)) ||
+        (Array.isArray(p.suitableProfessions) &&
+          p.suitableProfessions.some((pr) => pr.toLowerCase().includes(q)))
+    );
+  }, [isSearchOpen, searchQuery, products]);
 
   return (
     <>
@@ -343,14 +357,15 @@ export const Header: React.FC = () => {
               <Link
                 href="/"
                 className="inline-flex items-center justify-center py-1 transition-opacity hover:opacity-85"
-                aria-label="Zimor India Home"
+                aria-label="Zimor World Home"
               >
                 <Image
                   src="/logo.png"
-                  alt="Zimor India"
+                  alt="Zimor World"
                   width={1019}
                   height={231}
-                  priority
+                  loading="eager"
+                  decoding="async"
                   className={`h-7 sm:h-8 md:h-9 lg:h-10 w-auto object-contain transition-all duration-300 ${isTransparent ? 'brightness-0 invert' : ''
                     }`}
                 />
@@ -462,7 +477,7 @@ export const Header: React.FC = () => {
                         <div className="space-y-1.5 text-left normal-case">
                           {/* 1. Direct Email */}
                           <a
-                            href="mailto:zimorindia@gmail.com"
+                            href="mailto:care@zimorworld.com"
                             onClick={() => setIsContactHovered(false)}
                             className="flex items-center gap-3 p-2 rounded-xs hover:bg-[#f5f5f5] transition-colors group"
                           >
@@ -473,7 +488,7 @@ export const Header: React.FC = () => {
                               <p className="font-primary text-[13px] font-medium text-ink group-hover:text-[#EA4335] transition-colors">
                                 Send an Email
                               </p>
-                              <p className="text-[11px] text-ink-muted truncate">zimorindia@gmail.com</p>
+                              <p className="text-[11px] text-ink-muted truncate">care@zimorworld.com</p>
                             </div>
                           </a>
 
@@ -623,6 +638,7 @@ export const Header: React.FC = () => {
                               fill
                               loading="lazy"
                               decoding="async"
+                              sizes="48px"
                               className="object-cover"
                             />
                           </div>
@@ -652,8 +668,10 @@ export const Header: React.FC = () => {
         )}
       </header>
 
-      {/* Mobile Nav Slide-over */}
-      <MobileNav isOpen={isMobileNavOpen} onClose={() => setIsMobileNavOpen(false)} />
+      {/* Mobile Nav Slide-over — dynamically loaded only when opened */}
+      {isMobileNavOpen && (
+        <MobileNav isOpen={isMobileNavOpen} onClose={() => setIsMobileNavOpen(false)} />
+      )}
     </>
   );
 };

@@ -3,6 +3,7 @@ import { Request, Response } from 'express';
 import { getDatabaseProvider } from '../db/index.js';
 import { getMediaProvider } from '../media/index.js';
 import { AboutMediaSection, AboutMediaMapping } from '../types/index.js';
+import { setPublicCacheHeaders } from '../utils/cacheHeaders.js';
 
 export const DEFAULT_ABOUT_MEDIA: AboutMediaMapping = {
   brandOverview: {
@@ -86,7 +87,7 @@ export function isWebPBuffer(buffer: Buffer): boolean {
  */
 export async function getAboutMedia(req: Request, res: Response) {
   try {
-    res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
+    setPublicCacheHeaders(req, res, 60, 300);
     const db = await getDatabaseProvider();
     const items = await db.getContent('about', 'media');
     let currentData = items.length > 0 && items[0].data ? (items[0].data as AboutMediaMapping) : null;
@@ -190,7 +191,7 @@ export async function uploadAboutMedia(req: Request, res: Response) {
       width: uploaded.width,
       height: uploaded.height,
       updatedAt: new Date().toISOString(),
-      updatedBy: (req as any).admin?.email || 'admin@zimor.com',
+      updatedBy: (req as any).admin?.email || 'admin@zimorworld.com',
     };
 
     const newMapping: AboutMediaMapping = {
@@ -251,7 +252,7 @@ export async function updateAboutMedia(req: Request, res: Response) {
       ...(typeof width === 'number' ? { width } : {}),
       ...(typeof height === 'number' ? { height } : {}),
       updatedAt: new Date().toISOString(),
-      updatedBy: (req as any).admin?.email || 'admin@zimor.com',
+      updatedBy: (req as any).admin?.email || 'admin@zimorworld.com',
     };
 
     // If new asset was uploaded (url + publicId provided), record in MediaItem collection
@@ -308,7 +309,7 @@ export async function resetAboutMedia(req: Request, res: Response) {
         [section]: {
           ...DEFAULT_ABOUT_MEDIA[section],
           updatedAt: new Date().toISOString(),
-          updatedBy: (req as any).admin?.email || 'admin@zimor.com',
+          updatedBy: (req as any).admin?.email || 'admin@zimorworld.com',
         },
       };
     } else {

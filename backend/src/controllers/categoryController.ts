@@ -1,10 +1,12 @@
 import { Request, Response } from 'express';
 import { getDatabaseProvider } from '../db/index.js';
+import { setPublicCacheHeaders } from '../utils/cacheHeaders.js';
 
 export async function getCategories(req: Request, res: Response) {
   try {
     const db = await getDatabaseProvider();
     const categories = await db.getCategories();
+    setPublicCacheHeaders(req, res, 60, 300);
     return res.json({ categories });
   } catch (err: any) {
     return res.status(500).json({ error: err.message || 'Failed to fetch categories' });

@@ -101,6 +101,7 @@ export const CartDrawer: React.FC = () => {
                         src={item.product.images[0]?.url || 'https://res.cloudinary.com/kbeyfu3d/image/upload/v1794917827/zimor/products/delo-1.webp'}
                         alt={item.product.name}
                         fill
+                        sizes="80px"
                         className="object-cover"
                       />
                     </div>

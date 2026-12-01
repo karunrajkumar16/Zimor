@@ -3,6 +3,14 @@
 import React, { useEffect, useState, useRef } from 'react';
 import Link from 'next/link';
 import Image from 'next/image';
+import localFont from 'next/font/local';
+
+const inter = localFont({
+  src: '../fonts/inter.woff2',
+  weight: '400 700',
+  display: 'swap',
+  variable: '--font-inter',
+});
 import { usePathname, useRouter } from 'next/navigation';
 import {
   LayoutDashboard,
@@ -492,7 +500,7 @@ function AdminLayoutInner({ children }: { children: React.ReactNode }) {
 
   return (
     <div
-      className={`min-h-screen flex flex-col lg:flex-row admin-panel-theme transition-colors duration-150 ${isDark ? 'bg-[#121824] text-[#E2E8F0]' : 'bg-[#F1F5F9] text-[#1C2434]'
+      className={`min-h-screen flex flex-col lg:flex-row admin-panel-theme ${inter.variable} transition-colors duration-150 ${isDark ? 'bg-[#121824] text-[#E2E8F0]' : 'bg-[#F1F5F9] text-[#1C2434]'
         }`}
     >
       {/* Mobile Sidebar Overlay */}
@@ -537,7 +545,7 @@ function AdminLayoutInner({ children }: { children: React.ReactNode }) {
               <div className="w-9 h-9 flex items-center justify-center shrink-0">
                 <Image
                   src="/favicon.svg"
-                  alt="ZIMOR"
+                  alt="Zimor World"
                   width={36}
                   height={36}
                   className="w-9 h-9 object-contain rounded-lg shadow-xs"
@@ -557,7 +565,7 @@ function AdminLayoutInner({ children }: { children: React.ReactNode }) {
               <div className="relative flex items-center justify-center h-7 max-w-[170px] w-auto">
                 <Image
                   src={isDark ? '/logo-white.png' : '/logo.png'}
-                  alt="ZIMOR"
+                  alt="Zimor World"
                   width={1019}
                   height={231}
                   className="h-7 w-auto max-w-full object-contain"
@@ -661,42 +669,29 @@ function AdminLayoutInner({ children }: { children: React.ReactNode }) {
             </div>
           ))}
 
-          {/* SLA & Live System Status Badge */}
+          {/* Storefront Link */}
           <div className="pt-2">
             {isExpanded || isSidebarOpen ? (
-              <div
-                className={`p-3.5 rounded-xl border space-y-1.5 transition-all duration-200 ${isDark ? 'bg-[#252E3E]/60 border-[#2E3A47]' : 'bg-[#F8FAFC] border-[#E2E8F0]'
-                  }`}
+              <a
+                href="/"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="w-full py-2 px-3 bg-white dark:bg-[#1E1C1A] border border-[#E2E8F0] dark:border-[#2E3A47] hover:border-[#5146E5] text-[#1C2434] dark:text-white rounded-lg text-xs font-medium flex items-center justify-center gap-1.5 transition-colors"
               >
-                <div className="flex items-center justify-between">
-                  <span className="text-xs font-semibold text-[#1C2434] dark:text-white">
-                    System Status
-                  </span>
-                  <span className="flex items-center gap-1.5 text-xs font-medium text-emerald-600 dark:text-emerald-400">
-                    <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
-                    Live 99.9%
-                  </span>
-                </div>
-                <p className="text-xs text-[#64748B] dark:text-[#94A3B8] leading-relaxed">
-                  MongoDB Atlas stream &amp; Cloudinary CDN integration verified.
-                </p>
-                <a
-                  href="/"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="mt-2 w-full py-1.5 px-3 bg-white dark:bg-[#1E1C1A] border border-[#E2E8F0] dark:border-[#2E3A47] hover:border-[#5146E5] text-[#1C2434] dark:text-white rounded-lg text-xs font-medium flex items-center justify-center gap-1.5 transition-colors"
-                >
-                  <ExternalLink className="w-3.5 h-3.5" />
-                  <span>View Live Storefront</span>
-                </a>
-              </div>
+                <ExternalLink className="w-3.5 h-3.5" />
+                <span>View Live Storefront</span>
+              </a>
             ) : (
-              <div
-                className="w-10 h-10 mx-auto rounded-lg flex items-center justify-center border border-emerald-500/20 bg-emerald-500/10 cursor-pointer"
-                title="System Status: Live 99.9% • MongoDB Atlas Verified"
+              <a
+                href="/"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="w-10 h-10 mx-auto rounded-lg flex items-center justify-center border border-[#E2E8F0] dark:border-[#2E3A47] hover:border-[#5146E5] text-[#64748B] dark:text-[#94A3B8] hover:text-[#1C2434] dark:hover:text-white transition-colors"
+                title="View Live Storefront"
+                aria-label="View Live Storefront"
               >
-                <span className="w-2.5 h-2.5 rounded-full bg-emerald-500 animate-pulse" />
-              </div>
+                <ExternalLink className="w-4 h-4" />
+              </a>
             )}
           </div>
         </div>
@@ -720,7 +715,7 @@ function AdminLayoutInner({ children }: { children: React.ReactNode }) {
                     {adminUser?.name || 'Administrator'}
                   </p>
                   <p className="text-xs text-[#64748B] dark:text-[#94A3B8] truncate leading-tight mt-0.5">
-                    {adminUser?.email || 'admin@zimor.in'}
+                    {adminUser?.email || 'admin@zimorworld.com'}
                   </p>
                 </div>
               </div>
@@ -736,7 +731,7 @@ function AdminLayoutInner({ children }: { children: React.ReactNode }) {
           ) : (
             <div
               className="w-9 h-9 mx-auto rounded-full bg-[#5146E5] text-white flex items-center justify-center font-bold text-xs cursor-pointer shadow-xs"
-              title={`${adminUser?.name || 'Administrator'} (${adminUser?.email || 'admin@zimor.in'})`}
+              title={`${adminUser?.name || 'Administrator'} (${adminUser?.email || 'admin@zimorworld.com'})`}
             >
               {adminUser?.email ? adminUser.email[0].toUpperCase() : 'Z'}
             </div>
@@ -880,11 +875,6 @@ function AdminLayoutInner({ children }: { children: React.ReactNode }) {
                             <p className="text-[11px] text-[#64748B] dark:text-[#94A3B8] line-clamp-2 mt-0.5 leading-relaxed">
                               {notif.message}
                             </p>
-                            {notif.isDemo && (
-                              <span className="inline-block mt-1 px-1.5 py-0.2 rounded text-[9px] font-mono bg-amber-500/10 text-amber-600 dark:text-amber-400">
-                                Demo Mode
-                              </span>
-                            )}
                           </div>
 
                           {!notif.read && (

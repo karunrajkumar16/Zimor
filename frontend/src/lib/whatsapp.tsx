@@ -44,7 +44,7 @@ export function buildWhatsAppMessage(
       if (typeof window !== 'undefined' && window.location?.origin) {
         productUrl = `${window.location.origin}/product/${product.slug}`;
       } else {
-        productUrl = `https://www.zimorindia.com/product/${product.slug}`;
+        productUrl = `https://www.zimorworld.com/product/${product.slug}`;
       }
     }
 
@@ -112,7 +112,7 @@ export function useWhatsAppUrl(options?: {
       const productUrl =
         typeof window !== 'undefined' && window.location?.href
           ? window.location.href
-          : `https://www.zimorindia.com/product/${slug}`;
+          : `https://www.zimorworld.com/product/${slug}`;
 
       return getWhatsAppUrl({
         phone,

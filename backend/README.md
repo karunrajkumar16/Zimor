@@ -248,7 +248,7 @@ USE_MOCK_PAYMENT=false
 
 # 4. Production Security
 NODE_ENV=production
-ADMIN_EMAIL=your_secure_admin_email@zimor.in
+ADMIN_EMAIL=your_secure_admin_email@zimorworld.com
 ADMIN_PASSWORD=your_strong_admin_password
 ADMIN_JWT_SECRET=generate_a_random_32_character_secret_string
 ```

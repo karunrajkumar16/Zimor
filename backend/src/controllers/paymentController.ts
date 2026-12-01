@@ -817,7 +817,7 @@ export async function getPayments(req: Request, res: Response) {
         id: isDemo ? `DEMO-PAY-${shortId}` : (isTestMode ? `TEST-PAY-${shortId}` : `PAY-${shortId}`),
         orderId: order.orderNumber || (order._id ? order._id.toString() : ''),
         customerName: order.shippingAddress?.fullName || 'Valued Client',
-        customerEmail: order.customerEmail || 'client@zimor.in',
+        customerEmail: order.customerEmail || 'client@zimorworld.com',
         amount: order.total || order.totalAmount || 0,
         amountPaid: order.amountPaid || (order.paymentStatus === 'Paid' ? order.total : 0),
         amountRefunded: order.amountRefunded || 0,

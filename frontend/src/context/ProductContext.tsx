@@ -1,6 +1,6 @@
 'use client';
 
-import React, { createContext, useContext, useState, useEffect, useCallback, useMemo } from 'react';
+import React, { createContext, useContext, useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { Product, Category } from '@/types';
 import { apiFetch } from '@/lib/api';
 
@@ -13,61 +13,100 @@ interface ProductContextType {
   getProductBySlug: (slug: string) => Product | undefined;
   getProductById: (id: string) => Product | undefined;
   refreshProducts: () => Promise<void>;
+  hydrateCatalog: (products: Product[], categories?: Category[]) => void;
 }
 
 const ProductContext = createContext<ProductContextType | undefined>(undefined);
+
+function normalizeClientProduct(p: any): Product {
+  return {
+    ...p,
+    id: p.id || p._id?.toString() || p.slug,
+    categoryLabel:
+      p.categoryLabel ||
+      (p.category === 'tote-bags'
+        ? 'Tote Bags'
+        : p.category === 'laptop-bags'
+          ? 'Laptop Bags'
+          : 'Shoulder Bags'),
+    images: Array.isArray(p.images) ? p.images : [],
+    suitableProfessions: p.suitableProfessions || [],
+    isPublished: p.isPublished !== false,
+    isFeatured: Boolean(p.isFeatured),
+  };
+}
 
 export const ProductProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [allProducts, setAllProducts] = useState<Product[]>([]);
   const [categories, setCategories] = useState<Category[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const hasHydratedRef = useRef(false);
+  const inFlightRef = useRef<Promise<void> | null>(null);
+
+  const hydrateCatalog = useCallback((initialProducts: Product[], initialCategories?: Category[]) => {
+    if (!Array.isArray(initialProducts) || initialProducts.length === 0) return;
+    hasHydratedRef.current = true;
+    setAllProducts((prev) => (prev.length > 0 ? prev : initialProducts.map(normalizeClientProduct)));
+    if (Array.isArray(initialCategories) && initialCategories.length > 0) {
+      setCategories((prev) => (prev.length > 0 ? prev : initialCategories));
+    }
+    setIsLoading(false);
+    setError(null);
+  }, []);
 
   const fetchCatalog = useCallback(async () => {
-    setIsLoading(true);
-    try {
-      const [prodRes, catRes] = await Promise.allSettled([
-        apiFetch('/api/products', { cache: 'no-store' }),
-        apiFetch('/api/categories', { cache: 'no-store' }),
-      ]);
+    if (inFlightRef.current) return inFlightRef.current;
 
-      if (prodRes.status === 'fulfilled' && prodRes.value.ok) {
-        const data = await prodRes.value.json();
-        if (Array.isArray(data.products)) {
-          // Normalize IDs, booleans, and image structure
-          const normalized: Product[] = data.products.map((p: any) => ({
-            ...p,
-            id: p.id || p._id?.toString() || p.slug,
-            categoryLabel: p.categoryLabel || (p.category === 'tote-bags' ? 'Tote Bags' : p.category === 'laptop-bags' ? 'Laptop Bags' : 'Shoulder Bags'),
-            images: Array.isArray(p.images) ? p.images : [],
-            suitableProfessions: p.suitableProfessions || [],
-            isPublished: p.isPublished !== false,
-            isFeatured: Boolean(p.isFeatured),
-          }));
-          setAllProducts(normalized);
-          setError(null);
-        }
-      } else {
-        throw new Error('Failed to load product catalog');
-      }
+    const promise = (async () => {
+      try {
+        const [prodRes, catRes] = await Promise.allSettled([
+          apiFetch('/api/products'),
+          apiFetch('/api/categories'),
+        ]);
 
-      if (catRes.status === 'fulfilled' && catRes.value.ok) {
-        const catData = await catRes.value.json();
-        if (Array.isArray(catData.categories)) {
-          setCategories(catData.categories);
+        if (prodRes.status === 'fulfilled' && prodRes.value.ok) {
+          const data = await prodRes.value.json();
+          if (Array.isArray(data.products)) {
+            setAllProducts(data.products.map(normalizeClientProduct));
+            setError(null);
+            hasHydratedRef.current = true;
+          }
+        } else if (!hasHydratedRef.current) {
+          throw new Error('Failed to load product catalog');
         }
+
+        if (catRes.status === 'fulfilled' && catRes.value.ok) {
+          const catData = await catRes.value.json();
+          if (Array.isArray(catData.categories)) {
+            setCategories(catData.categories);
+          }
+        }
+      } catch (err: any) {
+        console.error('[ProductContext] Live catalog fetch error:', err);
+        if (!hasHydratedRef.current) {
+          setError(err.message || 'Unable to connect to database');
+          setAllProducts([]);
+        }
+      } finally {
+        setIsLoading(false);
+        inFlightRef.current = null;
       }
-    } catch (err: any) {
-      console.error('[ProductContext] Live catalog fetch error:', err);
-      setError(err.message || 'Unable to connect to database');
-      setAllProducts([]);
-    } finally {
-      setIsLoading(false);
-    }
+    })();
+
+    inFlightRef.current = promise;
+    return promise;
   }, []);
 
   useEffect(() => {
-    fetchCatalog();
+    // Allow SSR-hydrated routes (/, /shop, /product/[slug]) to populate context on mount
+    // before falling back to a network fetch.
+    const timer = setTimeout(() => {
+      if (!hasHydratedRef.current) {
+        fetchCatalog();
+      }
+    }, 0);
+    return () => clearTimeout(timer);
   }, [fetchCatalog]);
 
   // Storefront products: strictly visible and published (isPublished !== false)
@@ -105,8 +144,9 @@ export const ProductProvider: React.FC<{ children: React.ReactNode }> = ({ child
       getProductBySlug,
       getProductById,
       refreshProducts: fetchCatalog,
+      hydrateCatalog,
     }),
-    [products, allProducts, categories, isLoading, error, getProductBySlug, getProductById, fetchCatalog]
+    [products, allProducts, categories, isLoading, error, getProductBySlug, getProductById, fetchCatalog, hydrateCatalog]
   );
 
   return <ProductContext.Provider value={value}>{children}</ProductContext.Provider>;

@@ -2,6 +2,7 @@ import { Request, Response } from 'express';
 import { getDatabaseProvider } from '../db/index.js';
 import { ProductModel } from '../db/models/Product.js';
 import { createNotification } from '../services/notificationService.js';
+import { setPublicCacheHeaders } from '../utils/cacheHeaders.js';
 
 function isSkuDuplicateError(err: any): boolean {
   return (
@@ -29,7 +30,7 @@ export async function getProducts(req: Request, res: Response) {
       search: search as string,
     });
 
-    res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
+    setPublicCacheHeaders(req, res, 30, 120);
     return res.json({ products });
   } catch (err: any) {
     return res.status(500).json({ error: err.message || 'Failed to fetch products' });
@@ -43,6 +44,7 @@ export async function getProductBySlug(req: Request, res: Response) {
     if (!product) {
       return res.status(404).json({ error: 'Product not found' });
     }
+    setPublicCacheHeaders(req, res, 30, 120);
     return res.json({ product });
   } catch (err: any) {
     return res.status(500).json({ error: err.message || 'Failed to fetch product' });
@@ -56,6 +58,7 @@ export async function getProductById(req: Request, res: Response) {
     if (!product) {
       return res.status(404).json({ error: 'Product not found' });
     }
+    setPublicCacheHeaders(req, res, 30, 120);
     return res.json({ product });
   } catch (err: any) {
     return res.status(500).json({ error: err.message || 'Failed to fetch product' });

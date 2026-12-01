@@ -1,15 +1,15 @@
 # Zimor — Luxury Carry E-Commerce Prototype
 
-A premium, responsive full-featured luxury e-commerce prototype for **Zimor India**, structured into clean `frontend` and `backend` modules. Built with **Next.js 15 (App Router)**, **TypeScript**, and **Tailwind CSS**.
+A premium, responsive full-featured luxury e-commerce prototype for **Zimor World**, structured into clean `frontend` and `backend` modules. Built with **Next.js 15 (App Router)**, **TypeScript**, and **Tailwind CSS**.
 
-Website Reference: [https://www.zimorindia.com/](https://www.zimorindia.com/)
+Website Reference: [https://www.zimorworld.com/](https://www.zimorworld.com/)
 
 ---
 
 ## 🌟 Key Highlights & Architectural Features
 
 ### 1. Curated 6-Product Catalogue
-Built entirely around Zimor’s signature registered silhouettes and authentic data extracted from the live Zimor India store:
+Built entirely around Zimor’s signature registered silhouettes and authentic data extracted from the live Zimor World store:
 - **ZIMOR Delo Tote — Rust Edition** (15.6" Laptop, Detachable Wristlet Pouch, ₹2,999)
 - **ZIMOR Delo Tote — Noir Edition** (Matte Black Leather, Padded Sleeve, ₹2,999)
 - **ZIMOR Rabota Tote — Cognac Brown** (15" Laptop, Grab Handles + Crossbody Sling, ₹2,999)

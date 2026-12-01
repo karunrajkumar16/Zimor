@@ -296,7 +296,7 @@ Orders are dispatched through certified express logistics partners. Delivery tim
 We offer a 7-day inspection window from the date of delivery. Returned items must be unwashed, unused, in original packaging with intact security tags.
 
 ## 5. INTELLECTUAL PROPERTY
-All trademarks, product names, designs, logos, and editorial imagery on this website are the exclusive intellectual property of ZIMOR India.
+All trademarks, product names, designs, logos, and editorial imagery on this website are the exclusive intellectual property of ZIMOR World.
 `;
 
 function createBackup(): string {
@@ -427,7 +427,7 @@ export async function runMigration(options: { dryRun?: boolean } = {}) {
           returnPolicy: Array.isArray(prod.returnPolicy) ? prod.returnPolicy : [],
           moreInformation: prod.moreInformation || {
             importedAndMarketedBy: 'ZIMOR Luxury Carry Private Limited',
-            customerCare: 'support@zimorindia.com',
+            customerCare: 'support@zimorworld.com',
             countryOfOrigin: 'India',
           },
         };

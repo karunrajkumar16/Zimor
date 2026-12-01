@@ -4,9 +4,9 @@ export const EXACT_PRIVACY_POLICY_TEXT = `# PRIVACY POLICY
 
 Last Updated: 17 November 2026
 
-At ZIMOR, we value your privacy and are committed to protecting your personal information. This Privacy Policy explains how we collect, use, store and disclose your personal information when you visit our website, browse our products, place an order, contact us or otherwise interact with our services.
+At ZIMOR WORLD, we value your privacy and are committed to protecting your personal information. This Privacy Policy explains how we collect, use, store and disclose your personal information when you visit our website, browse our products, place an order, contact us or otherwise interact with our services.
 
-By accessing or using the ZIMOR website and services, you acknowledge that you have read and understood this Privacy Policy.
+By accessing or using the ZIMOR WORLD website and services, you acknowledge that you have read and understood this Privacy Policy.
 
 ## PERSONAL INFORMATION
 
@@ -25,7 +25,7 @@ This may include:
 
 ## HOW WE COLLECT PERSONAL INFORMATION
 
-ZIMOR may collect personal information in the following ways:
+ZIMOR WORLD may collect personal information in the following ways:
 
 Through Our Website: When you create an account, place an order, subscribe to our newsletter, contact customer support or interact with our website.
 
@@ -33,7 +33,7 @@ Through Direct Communication: When you contact us through email, telephone, What
 
 From Third Parties: We may receive relevant information from payment providers, delivery partners, advertising partners, social media platforms and other service providers.
 
-Through Transactions: When you purchase products from ZIMOR, certain information is required to process payments, confirm orders and deliver your purchases.
+Through Transactions: When you purchase products from ZIMOR WORLD, certain information is required to process payments, confirm orders and deliver your purchases.
 
 Payment information may be processed directly by third-party payment service providers and will be subject to their respective privacy policies.
 
@@ -54,7 +54,7 @@ We may use your personal information for the following purposes:
 
 ## DISCLOSURE OF PERSONAL INFORMATION
 
-ZIMOR does not sell your personal information.
+ZIMOR WORLD does not sell your personal information.
 
 However, we may share relevant information with trusted third parties when necessary to operate our business and provide our services, including:
 
@@ -86,7 +86,7 @@ You can manage or disable cookies through your browser settings. Please note tha
 
 Our website may contain links to third-party websites, payment gateways, social media platforms and other external services.
 
-ZIMOR is not responsible for the privacy practices, policies or content of these third-party services.
+ZIMOR WORLD is not responsible for the privacy practices, policies or content of these third-party services.
 
 We encourage you to review their respective privacy policies before sharing personal information with them.
 
@@ -100,7 +100,7 @@ You may manage certain advertising preferences through your browser, device sett
 
 ## DATA SECURITY
 
-ZIMOR takes reasonable technical, organizational and administrative measures to protect your personal information against unauthorized access, misuse, loss, alteration or disclosure.
+ZIMOR WORLD takes reasonable technical, organizational and administrative measures to protect your personal information against unauthorized access, misuse, loss, alteration or disclosure.
 
 Although we make reasonable efforts to safeguard your information, no method of electronic transmission or storage is completely secure. Therefore, we cannot guarantee absolute security.
 
@@ -131,7 +131,7 @@ When personal information is no longer required, we will take reasonable steps t
 
 Our website and services are not intended for individuals under the age of 18.
 
-ZIMOR does not knowingly collect personal information from children under 18 without appropriate consent where required by applicable law.
+ZIMOR WORLD does not knowingly collect personal information from children under 18 without appropriate consent where required by applicable law.
 
 If we become aware that such information has been collected improperly, we will take reasonable steps to address the matter.
 
@@ -139,7 +139,7 @@ If we become aware that such information has been collected improperly, we will 
 
 Your personal information may be processed or stored by our service providers in locations outside your state or country of residence.
 
-Where such transfers occur, ZIMOR will take reasonable steps to ensure that your personal information receives appropriate protection in accordance with applicable data protection laws.
+Where such transfers occur, ZIMOR WORLD will take reasonable steps to ensure that your personal information receives appropriate protection in accordance with applicable data protection laws.
 
 ## SENSITIVE PERSONAL INFORMATION
 
@@ -147,7 +147,7 @@ We request that you do not share sensitive personal information, such as financi
 
 ## UPDATES TO THIS PRIVACY POLICY
 
-ZIMOR reserves the right to modify or update this Privacy Policy from time to time to reflect changes in our business practices, website functionality or applicable laws.
+ZIMOR WORLD reserves the right to modify or update this Privacy Policy from time to time to reflect changes in our business practices, website functionality or applicable laws.
 
 Any updates will be published on this page along with the revised "Last Updated" date.
 
@@ -157,21 +157,21 @@ We encourage you to review this page periodically to stay informed about how we 
 
 If you have any questions, concerns or requests regarding this Privacy Policy or the handling of your personal information, please contact us:
 
-Brand: ZIMOR
+Brand: ZIMOR WORLD
 
-Email: [Your official customer support email]
+Email: care@zimorworld.com
 
-Phone: [Your official contact number]
+Phone: +91 86046 47888
 
-Business Address: [Your registered business address]
+Business Address: Shivdaspur, Manduadih, Varanasi, Uttar Pradesh - 221103
 
-Privacy Contact: ZIMOR Customer Support
+Privacy Contact: ZIMOR WORLD Customer Support
 
 We will make reasonable efforts to respond to your requests within the timeframes required by applicable law.
 
 ---
 
-Thank you for trusting ZIMOR.
+Thank you for trusting ZIMOR WORLD.
 
 Your privacy matters to us, and we are committed to providing you with a safe and secure shopping experience.`;
 

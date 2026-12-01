@@ -119,14 +119,14 @@ export const Footer: React.FC = () => {
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-8 sm:gap-10 lg:gap-8">
           {/* Column 1: Zimor Brand Logo, Slogan & Socials */}
           <div className="lg:col-span-3 space-y-4 sm:space-y-5">
-            <Link href="/" className="inline-block py-0.5" aria-label="Zimor India Home">
+            <Link href="/" className="inline-block py-0.5" aria-label="Zimor World Home">
               <Image
                 src="/logo-white.png"
-                alt="Zimor India"
+                alt="Zimor World"
                 width={1019}
                 height={231}
+                loading="lazy"
                 className="h-7 sm:h-8 w-auto object-contain"
-                priority
               />
             </Link>
             <p className="font-secondary text-xs sm:text-[13.5px] text-[#b4b4b4] leading-relaxed">
@@ -339,10 +339,10 @@ export const Footer: React.FC = () => {
               <div className="flex items-center gap-2.5">
                 <Mail className="w-4 h-4 text-[#b4b4b4] shrink-0" />
                 <a
-                  href="mailto:Zimorindia@gmail.com"
+                  href="mailto:care@zimorworld.com"
                   className="hover:text-white transition-colors"
                 >
-                  Zimorindia@gmail.com
+                  care@zimorworld.com
                 </a>
               </div>
             </div>
@@ -351,7 +351,7 @@ export const Footer: React.FC = () => {
 
         {/* Bottom Bar */}
         <div className="mt-12 pt-7 border-t border-[#b4b4b4]/20 flex flex-col sm:flex-row items-center justify-between gap-4 font-secondary text-[11px] sm:text-xs text-[#b4b4b4]">
-          <p>© 2026 Zimor India. All rights reserved. Thoughtfully Designed &amp; Crafted in India.</p>
+          <p>© 2026 Zimor World. All rights reserved. Thoughtfully Designed &amp; Crafted in India.</p>
           <div className="flex flex-wrap items-center gap-3 text-[#b4b4b4]/80">
             <Link href="/privacy-policy" className="hover:text-white transition-colors">
               Privacy Policy

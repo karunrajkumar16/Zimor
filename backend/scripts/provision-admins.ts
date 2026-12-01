@@ -52,7 +52,7 @@ async function main() {
 
   const email = (args[0] || process.env.ADMIN_EMAIL || '').trim().toLowerCase();
   const password = args[1] || process.env.ADMIN_PASSWORD || '';
-  const name = args[2] || process.env.ADMIN_NAME || (email.startsWith('karun') ? 'Karun Rajkumar Singh' : 'Zimor India Admin');
+  const name = args[2] || process.env.ADMIN_NAME || (email.startsWith('karun') ? 'Karun Rajkumar Singh' : 'Zimor World Admin');
 
   if (!email || !password) {
     console.error('Error: Email and password are required.');

@@ -73,7 +73,7 @@ function AdminLoginForm() {
           <div className="w-12 h-12 rounded-full bg-[#EEF0FF] dark:bg-[#5146E5]/20 border border-[#5146E5]/35 flex items-center justify-center mx-auto text-[#5146E5] dark:text-[#818CF8]">
             <ShieldCheck className="w-6 h-6 stroke-[1.8]" />
           </div>
-          <h1 className="font-primary text-2xl font-bold tracking-widest text-[#E8E1DA]">ZIMOR</h1>
+          <h1 className="font-primary text-2xl font-bold tracking-widest text-[#E8E1DA]">ZIMOR WORLD</h1>
           <p className="text-[11px] font-mono uppercase tracking-widest text-[#B4B4B4]">Atelier Control Portal</p>
         </div>
 
@@ -138,7 +138,7 @@ function AdminLoginForm() {
                 required
                 autoComplete="email"
                 className="w-full pl-10 pr-4 py-2 bg-[#1E1C1A] border border-[#36312C] rounded text-xs text-[#E8E1DA] placeholder-[#78726C] focus:outline-none focus:border-[#5146E5] transition-colors"
-                placeholder="admin@zimor.com"
+                placeholder="admin@zimorworld.com"
               />
             </div>
           </div>

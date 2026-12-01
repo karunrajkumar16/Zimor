@@ -86,11 +86,11 @@ export default function AdminMediaPage() {
       });
 
       if (uploaded.secureUrl) {
-        setMessage({ type: 'success', text: `Media asset "${file.name}" uploaded successfully to Cloudinary!` });
+        setMessage({ type: 'success', text: `Media asset "${file.name}" uploaded successfully.` });
         fetchMedia();
       }
     } catch (err: any) {
-      setMessage({ type: 'error', text: err.message || 'Error uploading file to Cloudinary.' });
+      setMessage({ type: 'error', text: err.message || 'Error uploading file.' });
     } finally {
       setUploading(false);
       setUploadProgress(null);
@@ -128,7 +128,7 @@ export default function AdminMediaPage() {
         <div>
           <h1 className="text-xl sm:text-2xl font-bold tracking-tight">Media Asset Vault</h1>
           <p className={`text-xs mt-1 ${isDark ? 'text-[#B4B4B4]' : 'text-[#5A534E]'}`}>
-            Centralized Cloudinary & Local development media repository for products, banners, and campaign reels.
+            Media library for products, banners, and campaign assets.
           </p>
         </div>
         <div>
@@ -175,7 +175,7 @@ export default function AdminMediaPage() {
         <p className={`text-[10px] uppercase tracking-wider font-semibold mb-3 flex items-center gap-1.5 ${isDark ? 'text-[#8A837C]' : 'text-[#8C837A]'
           }`}>
           <Folder className="w-3.5 h-3.5 text-[#5146E5]" />
-          <span>Cloudinary Storage Hierarchy</span>
+          <span>Media Folders</span>
         </p>
         <div className="flex flex-wrap gap-2">
           {FOLDERS.map((folder) => {

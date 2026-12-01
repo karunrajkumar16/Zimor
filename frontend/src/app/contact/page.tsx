@@ -126,6 +126,8 @@ export default function ContactPage() {
               alt="Zimor Client Support"
               fill
               priority
+              fetchPriority="high"
+              sizes="100vw"
               className="object-cover object-center opacity-65 scale-105"
             />
           ) : (
@@ -227,7 +229,7 @@ export default function ContactPage() {
                   By Email
                 </h3>
                 <p className="text-[15px] font-medium text-black mb-3">
-                  zimorindia@gmail.com
+                  care@zimorworld.com
                 </p>
 
                 {/* Informative Guidance */}
@@ -246,7 +248,7 @@ export default function ContactPage() {
 
               {/* Action Link Button */}
               <a
-                href="mailto:zimorindia@gmail.com"
+                href="mailto:care@zimorworld.com"
                 className="w-full py-3 px-4 bg-black text-white hover:bg-[#EA4335] font-primary text-[12.5px] font-medium rounded-xs transition-all duration-200 flex items-center justify-center gap-2 text-center shadow-xs"
               >
                 <span>Send An Email</span>

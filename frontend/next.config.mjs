@@ -5,6 +5,9 @@ const nextConfig = {
   reactStrictMode: true,
   devIndicators: false,
   allowedDevOrigins: ['192.168.0.103', '192.168.0.104', 'localhost:3000'],
+  experimental: {
+    optimizePackageImports: ['lucide-react'],
+  },
   async redirects() {
     return [
       {
@@ -15,10 +18,11 @@ const nextConfig = {
     ];
   },
   images: {
-    unoptimized: true,
+    loader: 'custom',
+    loaderFile: './src/lib/imageLoader.ts',
     formats: ['image/avif', 'image/webp'],
-    deviceSizes: [640, 750, 828, 1080, 1200, 1920],
-    imageSizes: [16, 32, 48, 64, 96, 128, 256, 384],
+    deviceSizes: [390, 640, 768, 1080, 1280, 1920],
+    imageSizes: [32, 48, 64, 96, 128, 256, 384],
     minimumCacheTTL: 2592000, // 30 days
     remotePatterns: [
       {

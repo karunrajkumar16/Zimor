@@ -139,7 +139,7 @@ export const MobileNav: React.FC<MobileNavProps> = ({ isOpen, onClose }) => {
       subItems: [
         { label: 'Contact Page & Inquiries', href: '/contact', isFeatured: true },
         { label: 'WhatsApp (+91 86046 47888)', href: whatsappUrl },
-        { label: 'Send Email', href: 'mailto:zimorindia@gmail.com' },
+        { label: 'Send Email', href: 'mailto:care@zimorworld.com' },
         { label: 'Track Your Order', href: '/account/orders' },
         { label: 'Policy & Customer Guidelines', href: '/policy' },
         { label: 'Frequently Asked Questions (FAQ)', href: '/faq' },
@@ -164,7 +164,7 @@ export const MobileNav: React.FC<MobileNavProps> = ({ isOpen, onClose }) => {
           {/* Header Bar */}
           <div className="flex items-center justify-between px-5 py-4 border-b border-[#b4b4b4]/30">
             <Link href="/" onClick={onClose} className="relative w-28 h-7">
-              <Image src="/logo.png" alt="Zimor India" fill className="object-contain" priority />
+              <Image src="/logo.png" alt="Zimor World" fill className="object-contain" priority />
             </Link>
             <button
               type="button"
@@ -328,9 +328,9 @@ export const MobileNav: React.FC<MobileNavProps> = ({ isOpen, onClose }) => {
             </a>
           </div>
           <div className="pt-2 border-t border-[#b4b4b4]/25 flex items-center justify-between text-[10px] text-[#555555]">
-            <span>© Zimor India</span>
-            <a href="mailto:zimorindia@gmail.com" className="hover:text-[#000000] transition-colors">
-              zimorindia@gmail.com
+            <span>© Zimor World</span>
+            <a href="mailto:care@zimorworld.com" className="hover:text-[#000000] transition-colors">
+              care@zimorworld.com
             </a>
           </div>
         </div>

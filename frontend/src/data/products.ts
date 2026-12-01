@@ -2,7 +2,7 @@ import { Product } from '@/types';
 
 export const PRODUCTS: Product[] = [
   // =========================================================================
-  // 1. ZIMOR DELO TOTE (Available — Extracted from zimorindia.com)
+  // 1. ZIMOR DELO TOTE (Available — Extracted from zimorworld.com)
   // =========================================================================
   {
     id: 'zimor-delo-tote-rust',
@@ -132,13 +132,13 @@ export const PRODUCTS: Product[] = [
       'Returns, exchanges, or replacements are accepted for unused items within 7 days of delivery. (Items must have original tags, dust bags, and boxes intact.)',
       'Customised or promotional items are not eligible for return/exchange.',
       'In case of any damage, defective item, missing item, empty parcel, or any other issue, please contact us within 24 hours of delivery. Kindly share a proper unboxing video along with a few clear pictures of the bag and box from all sides.',
-      'For any assistance, write to us at Zimorindia@gmail.com or call us at +91 89536 96928 from Monday to Saturday 10:00 am to 7:00 pm',
+      'For any assistance, write to us at care@zimorworld.com or call us at +91 89536 96928 from Monday to Saturday 10:00 am to 7:00 pm',
       'Pick-up and delivery will be handled by Zimor.',
       'For returns on Cash on Delivery orders, the refund will be credited to your bank account within 5–7 working days, as per standard banking timelines.',
     ],
     moreInformation: {
-      importedAndMarketedBy: 'Zimor India, Shivdaspur, manduadih, varanasi, uttar pradesh- 221103',
-      customerCare: 'Reach out to us at Zimorindia@gmail.com or call us at +91 89536 96928',
+      importedAndMarketedBy: 'Zimor World, Shivdaspur, manduadih, varanasi, uttar pradesh- 221103',
+      customerCare: 'Reach out to us at care@zimorworld.com or call us at +91 89536 96928',
       countryOfOrigin: 'India',
     },
     suitableProfessions: ['legal-finance', 'corporate-executive', 'tech-founder'],
@@ -146,7 +146,7 @@ export const PRODUCTS: Product[] = [
   },
 
   // =========================================================================
-  // 3. ZIMOR RABOTA TOTE (Available — Extracted from zimorindia.com)
+  // 3. ZIMOR RABOTA TOTE (Available — Extracted from zimorworld.com)
   // =========================================================================
   {
     id: 'zimor-rabota-tote-cognac',
@@ -278,7 +278,7 @@ export const PRODUCTS: Product[] = [
   },
 
   // =========================================================================
-  // 5. ZIMOR CLASSIC SHOULDER BAG (Available — Extracted from zimorindia.com)
+  // 5. ZIMOR CLASSIC SHOULDER BAG (Available — Extracted from zimorworld.com)
   // =========================================================================
   {
     id: 'zimor-classic-shoulder-bag-cream',

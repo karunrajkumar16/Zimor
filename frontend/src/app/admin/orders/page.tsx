@@ -44,12 +44,6 @@ export default function AdminOrdersPage() {
   const [selectedOrder, setSelectedOrder] = useState<Order | null>(null);
   const [syncingTracking, setSyncingTracking] = useState(false);
   const [shippingFeedback, setShippingFeedback] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
-  const [shippingStatus, setShippingStatus] = useState<{
-    connected: boolean;
-    environment: string;
-    accountEmail: string;
-    primaryPickupLocation?: string;
-  } | null>(null);
   const [handlingReturnAction, setHandlingReturnAction] = useState(false);
   const [returnRejectReason, setReturnRejectReason] = useState('');
   const [showRejectPrompt, setShowRejectPrompt] = useState(false);
@@ -75,24 +69,11 @@ export default function AdminOrdersPage() {
     }
   };
 
-  const fetchShippingStatus = async () => {
-    try {
-      const res = await apiFetch('/api/shipping/status');
-      const data = await res.json();
-      if (data) {
-        setShippingStatus(data);
-      }
-    } catch (err) {
-      console.error('Failed to load Shiprocket status', err);
-    }
-  };
-
   useEffect(() => {
     fetchOrders();
-    fetchShippingStatus();
   }, []);
 
-  // Sync Live Tracking from Shiprocket API
+  // Refresh live tracking for a shipment
   const handleLiveTrackSync = async (orderId: string) => {
     setSyncingTracking(true);
     setShippingFeedback(null);
@@ -106,16 +87,16 @@ export default function AdminOrdersPage() {
         setSelectedOrder(data.order);
         setShippingFeedback({
           type: 'success',
-          message: `Live tracking synchronized: ${data.order.status}.`,
+          message: `Tracking updated: ${data.order.status}.`,
         });
       } else {
         setShippingFeedback({
           type: 'error',
-          message: data.error || 'Failed to sync live tracking from Shiprocket.',
+          message: data.error || 'Unable to refresh tracking details.',
         });
       }
     } catch (err: any) {
-      setShippingFeedback({ type: 'error', message: err.message || 'Tracking sync network error.' });
+      setShippingFeedback({ type: 'error', message: err.message || 'Unable to refresh tracking.' });
     } finally {
       setSyncingTracking(false);
     }
@@ -443,34 +424,16 @@ export default function AdminOrdersPage() {
             Orders Pipeline
           </h1>
           <p className={`text-sm mt-1 ${isDark ? 'text-[#94A3B8]' : 'text-[#64748B]'}`}>
-            Four primary shipment stages automated via verified Razorpay &amp; Shiprocket sync.
+            Manage order fulfillment, tracking, and returns across all stages.
           </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          {shippingStatus && (
-            <div
-              className={`flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold border ${
-                shippingStatus.connected
-                  ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-700 dark:text-emerald-300'
-                  : 'bg-amber-500/10 border-amber-500/30 text-amber-700 dark:text-amber-300'
-              }`}
-            >
-              <span
-                className={`w-2 h-2 rounded-full ${
-                  shippingStatus.connected ? 'bg-emerald-500' : 'bg-amber-500 animate-pulse'
-                }`}
-              />
-              <span>Shiprocket: {shippingStatus.connected ? 'Connected' : 'Auth Required'}</span>
-            </div>
-          )}
-
           <button
             onClick={() => {
               fetchOrders();
-              fetchShippingStatus();
             }}
-            title="Refresh orders pipeline"
+            title="Refresh orders"
             className="p-2 rounded-lg border border-[#E2E8F0] dark:border-[#2E3A47] bg-white dark:bg-[#1E1C1A] text-[#64748B] dark:text-[#94A3B8] hover:text-[#1C2434] dark:hover:text-white transition-colors cursor-pointer"
           >
             <RefreshCw className="w-4 h-4" />
@@ -1104,7 +1067,7 @@ export default function AdminOrdersPage() {
                     <div className="sm:col-span-2 pt-1 border-t border-[#E5DFD7]/60 dark:border-[#36312C]/60">
                       <span className="text-[10px] text-[#8C837A] dark:text-[#8A837C] uppercase font-semibold block">Email Address</span>
                       <span className="font-mono text-xs block text-[#24211F] dark:text-[#E8E1DA] mt-0.5">
-                        {selectedOrder.customerEmail || 'client@zimor.in'}
+                        {selectedOrder.customerEmail || 'client@zimorworld.com'}
                       </span>
                     </div>
                   </div>

@@ -161,7 +161,7 @@ export default function AdminContentHomePage() {
       });
 
       if (res.ok) {
-        setMessage({ type: 'success', text: 'All homepage sections successfully updated in MongoDB Atlas!' });
+        setMessage({ type: 'success', text: 'All homepage sections updated and published to the storefront.' });
       } else {
         const errJson = await res.json().catch(() => ({}));
         setMessage({ type: 'error', text: errJson.error || 'Failed to update homepage content.' });
@@ -185,7 +185,7 @@ export default function AdminContentHomePage() {
       const updated = [...heroSlides];
       updated[idx].image = uploaded.secureUrl;
       setHeroSlides(updated);
-      setMessage({ type: 'success', text: `Hero slide ${idx + 1} image uploaded to Cloudinary!` });
+      setMessage({ type: 'success', text: `Hero slide ${idx + 1} image uploaded.` });
     } catch (err: any) {
       setMessage({ type: 'error', text: err.message || 'Failed to upload hero image.' });
     } finally {
@@ -228,7 +228,7 @@ export default function AdminContentHomePage() {
       } else {
         setCraftedInIndia((prev) => ({ ...prev, supportingImage: uploaded.secureUrl }));
       }
-      setMessage({ type: 'success', text: `Crafted in India ${field} uploaded to Cloudinary!` });
+      setMessage({ type: 'success', text: `Crafted in India ${field} uploaded.` });
     } catch (err: any) {
       setMessage({ type: 'error', text: err.message || `Failed to upload craft ${field}.` });
     } finally {
@@ -247,7 +247,7 @@ export default function AdminContentHomePage() {
       const updatedFrames = [...spotlight.frames];
       updatedFrames[idx].image = uploaded.secureUrl;
       setSpotlight({ ...spotlight, frames: updatedFrames });
-      setMessage({ type: 'success', text: `Spotlight frame ${idx + 1} image uploaded to Cloudinary!` });
+      setMessage({ type: 'success', text: `Spotlight frame ${idx + 1} image uploaded.` });
     } catch (err: any) {
       setMessage({ type: 'error', text: err.message || 'Failed to upload frame image.' });
     } finally {
@@ -271,7 +271,7 @@ export default function AdminContentHomePage() {
         updated[idx].posterUrl = uploaded.secureUrl;
       }
       setReels(updated);
-      setMessage({ type: 'success', text: `Reel 0${idx + 1} ${field} uploaded directly to Cloudinary!` });
+      setMessage({ type: 'success', text: `Reel 0${idx + 1} ${field} uploaded.` });
     } catch (err: any) {
       setMessage({ type: 'error', text: err.message || `Failed to upload reel ${field}.` });
     } finally {
@@ -364,7 +364,7 @@ export default function AdminContentHomePage() {
         <div>
           <h1 className="text-xl sm:text-2xl font-bold tracking-tight">Homepage Dynamic Content CMS</h1>
           <p className={`text-xs mt-1 ${isDark ? 'text-[#B4B4B4]' : 'text-[#5A534E]'}`}>
-            Manage Hero Banners, Shop by Lifestyle, Crafted in India, In the Spotlight, and Shoppable Video Reels with direct Cloudinary uploads.
+            Manage Hero Banners, Shop by Lifestyle, Crafted in India, In the Spotlight, and Shoppable Video Reels.
           </p>
         </div>
         <button
@@ -373,7 +373,7 @@ export default function AdminContentHomePage() {
           className="inline-flex items-center gap-2 px-5 py-2.5 bg-[#5146E5] hover:bg-[#4338CA] text-[#F7F5F2] text-xs font-semibold uppercase tracking-wider rounded-md shadow-xs transition-colors cursor-pointer"
         >
           <Save className="w-4 h-4" />
-          <span>{saving ? 'Saving to MongoDB...' : 'Save All Changes'}</span>
+          <span>{saving ? 'Saving...' : 'Save All Changes'}</span>
         </button>
       </div>
 
@@ -395,7 +395,7 @@ export default function AdminContentHomePage() {
 
       {loading ? (
         <div className={`p-20 text-center text-sm ${isDark ? 'text-[#8A837C]' : 'text-[#8C837A]'}`}>
-          Loading homepage content configuration from MongoDB Atlas...
+          Loading homepage content...
         </div>
       ) : (
         <div className="space-y-10">
@@ -792,7 +792,7 @@ export default function AdminContentHomePage() {
 
                       <div>
                         <label className={`block mb-1 font-medium ${isDark ? 'text-[#B4B4B4]' : 'text-[#5A534E]'}`}>
-                          Cloudinary Image URL
+                          Image URL
                         </label>
                         <input
                           type="text"
@@ -1302,7 +1302,7 @@ export default function AdminContentHomePage() {
 
                       <div>
                         <label className={`block mb-1 font-medium ${isDark ? 'text-[#B4B4B4]' : 'text-[#5A534E]'}`}>
-                          Cloudinary Image URL
+                          Image URL
                         </label>
                         <input
                           type="text"
@@ -1333,7 +1333,7 @@ export default function AdminContentHomePage() {
                   <span>5. Shoppable Video Reels (Shop by Video)</span>
                 </h2>
                 <p className={`text-xs mt-0.5 ${isDark ? 'text-[#B4B4B4]' : 'text-[#5A534E]'}`}>
-                  5 High-performance Instagram Reels hosted on Cloudinary, complete with video stream, poster image, title, and assigned shoppable product.
+                  5 Shoppable Reels with video, poster image, title, and assigned product.
                 </p>
               </div>
               <span className="text-xs px-2.5 py-1 rounded bg-[#EEF0FF] dark:bg-[#5146E5]/20 text-[#5146E5] font-semibold">
@@ -1398,7 +1398,7 @@ export default function AdminContentHomePage() {
                         <div>
                           <div className="flex items-center justify-between mb-1">
                             <label className={`font-medium ${isDark ? 'text-[#B4B4B4]' : 'text-[#5A534E]'}`}>
-                              Cloudinary Video Stream URL (.mp4)
+                              Video URL (.mp4)
                             </label>
                             <label className="text-[10px] text-[#5146E5] dark:text-[#818CF8] hover:underline cursor-pointer flex items-center gap-1 font-semibold">
                               <Upload className="w-3 h-3" />
@@ -1430,7 +1430,7 @@ export default function AdminContentHomePage() {
                         <div>
                           <div className="flex items-center justify-between mb-1">
                             <label className={`font-medium ${isDark ? 'text-[#B4B4B4]' : 'text-[#5A534E]'}`}>
-                              Cloudinary Poster Image URL (.webp)
+                              Poster Image URL (.webp)
                             </label>
                             <label className="text-[10px] text-[#5146E5] dark:text-[#818CF8] hover:underline cursor-pointer flex items-center gap-1 font-semibold">
                               <Upload className="w-3 h-3" />

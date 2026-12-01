@@ -5,7 +5,7 @@ import { FAQAccordion } from '@/components/faq/FAQAccordion';
 import { FAQ_TITLE, FAQS } from '@/data/faqs';
 
 export const metadata: Metadata = {
-  title: 'Frequently Asked Questions (FAQ) — Zimor India',
+  title: 'Frequently Asked Questions (FAQ) — Zimor World',
   description:
     'Find answers to frequently asked questions about ZIMOR orders, shipping, returns, refunds, warranty, and bag care.',
 };
@@ -122,7 +122,7 @@ export default function FAQPage() {
               <ArrowRight className="w-3.5 h-3.5" />
             </Link>
             <a
-              href="mailto:care@zimorindia.com"
+              href="mailto:care@zimorworld.com"
               className="inline-flex items-center justify-center gap-2 px-6 py-3 rounded-full border border-line text-black hover:border-black transition-colors font-primary text-xs font-medium uppercase tracking-[0.14em]"
             >
               <Mail className="w-3.5 h-3.5" />

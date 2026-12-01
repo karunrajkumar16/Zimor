@@ -5,6 +5,7 @@ import Link from 'next/link';
 import Image from 'next/image';
 import { ArrowRight, Sparkles, Video, Image as ImageIcon } from 'lucide-react';
 import { apiFetch } from '@/lib/api';
+import { optimizeCloudinaryVideoUrl } from '@/lib/cloudinaryUrl';
 
 export interface LifestyleCardItem {
   id: string;
@@ -111,10 +112,12 @@ export const LifestyleDiscovery: React.FC<LifestyleDiscoveryProps> = ({
 }) => {
   const sectionRef = useRef<HTMLElement>(null);
   const trackRef = useRef<HTMLDivElement>(null);
+  const craftContainerRef = useRef<HTMLDivElement>(null);
   const craftVideoRef = useRef<HTMLVideoElement>(null);
   const isVisibleRef = useRef(false);
   const imgRefs = useRef<(HTMLDivElement | null)[]>([]);
   const [activeMobileIndex, setActiveMobileIndex] = useState(0);
+  const [shouldLoadCraftVideo, setShouldLoadCraftVideo] = useState(false);
 
   // Dynamic CMS state initialized with SSR props or null
   const [dynamicLifestyle, setDynamicLifestyle] = useState<LifestyleSectionData | null>(
@@ -124,8 +127,9 @@ export const LifestyleDiscovery: React.FC<LifestyleDiscoveryProps> = ({
     initialCrafted || null
   );
 
-  // Hydrate dynamic data from backend API without blocking initial static render
+  // Hydrate dynamic data only if SSR props were not provided
   useEffect(() => {
+    if (initialLifestyle || initialCrafted) return;
     let isMounted = true;
     apiFetch('/api/content/homepage')
       .then((res) => {
@@ -149,6 +153,27 @@ export const LifestyleDiscovery: React.FC<LifestyleDiscoveryProps> = ({
     return () => {
       isMounted = false;
     };
+  }, [initialLifestyle, initialCrafted]);
+
+  // Defer downloading the below-the-fold craftsmanship video until near the viewport
+  useEffect(() => {
+    const target = craftContainerRef.current;
+    if (!target || typeof IntersectionObserver === 'undefined') return;
+
+    const observer = new IntersectionObserver(
+      ([entry]) => {
+        if (entry.isIntersecting) {
+          setShouldLoadCraftVideo(true);
+          craftVideoRef.current?.play().catch(() => {});
+        } else {
+          craftVideoRef.current?.pause();
+        }
+      },
+      { rootMargin: '250px 0px' }
+    );
+
+    observer.observe(target);
+    return () => observer.disconnect();
   }, []);
 
   // ==========================================================================
@@ -218,14 +243,20 @@ export const LifestyleDiscovery: React.FC<LifestyleDiscoveryProps> = ({
     }
   };
 
-  // Parallax animation: preserves exact travel speeds and responsive offsets
+  // Parallax animation on desktop fine-pointer devices only; keeps mobile touch scrolling native
   useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const isFinePointer = window.matchMedia('(pointer: fine)').matches;
+    const prefersReducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (!isFinePointer || prefersReducedMotion) return;
+
     let isTicking = false;
 
     const updateParallax = () => {
-      if (typeof window === 'undefined' || !isVisibleRef.current) return;
+      if (!isVisibleRef.current) return;
       const windowHeight = window.innerHeight;
       const isDesktop = window.innerWidth >= 768;
+      if (!isDesktop) return;
 
       imgRefs.current.forEach((imgEl, idx) => {
         if (!imgEl) return;
@@ -239,7 +270,7 @@ export const LifestyleDiscovery: React.FC<LifestyleDiscoveryProps> = ({
         const rawProgress = (viewportCenter - elementCenter) / (totalSpan || 1);
         const p = Math.max(-1.15, Math.min(1.15, rawProgress));
 
-        const speeds = isDesktop ? [85, 110, 90] : [55, 70, 60];
+        const speeds = [85, 110, 90];
         const offset = p * (speeds[idx % speeds.length] || 85);
         imgEl.style.transform = `translate3d(0, ${offset.toFixed(1)}px, 0)`;
       });
@@ -261,9 +292,6 @@ export const LifestyleDiscovery: React.FC<LifestyleDiscoveryProps> = ({
         isVisibleRef.current = entry.isIntersecting;
         if (entry.isIntersecting) {
           updateParallax();
-          craftVideoRef.current?.play().catch(() => {});
-        } else {
-          craftVideoRef.current?.pause();
         }
       },
       { rootMargin: '150px 0px' }
@@ -361,9 +389,10 @@ export const LifestyleDiscovery: React.FC<LifestyleDiscoveryProps> = ({
                         src={pillar.editorialImage!}
                         alt={pillar.name || 'Lifestyle Silhouette'}
                         fill
-                        sizes="(max-width: 768px) 70vw, 33vw"
+                        loading="lazy"
+                        decoding="async"
+                        sizes="(max-width: 768px) 68vw, 33vw"
                         className="object-cover object-center transition-transform duration-700 ease-out group-hover:scale-105"
-                        priority={idx === 0}
                       />
                     ) : (
                       /* Neutral Media Fallback: Preserves container & parallax without crashing */
@@ -446,9 +475,20 @@ export const LifestyleDiscovery: React.FC<LifestyleDiscoveryProps> = ({
       {isCraftedPublished && (
         <div className="w-full">
           <div className="grid grid-cols-1 lg:grid-cols-2 w-full min-h-[520px] lg:min-h-[640px]">
-            {/* Left 50%: Full Bleed Craftsmanship Video Container (Dimensions strictly preserved) */}
-            <div className="relative w-full h-[360px] sm:h-[480px] lg:h-full min-h-[360px] lg:min-h-[640px] bg-[#1A1816] overflow-hidden">
-              {craftedVideoUrl && craftedVideoUrl.trim() ? (
+            {/* Left 50%: Full Bleed Craftsmanship Video Container (Deferred until near viewport) */}
+            <div ref={craftContainerRef} className="relative w-full h-[360px] sm:h-[480px] lg:h-full min-h-[360px] lg:min-h-[640px] bg-[#1A1816] overflow-hidden">
+              {craftedPosterUrl && craftedPosterUrl.trim() && (
+                <Image
+                  src={craftedPosterUrl}
+                  alt={craftedHeading || 'Crafted in India'}
+                  fill
+                  loading="lazy"
+                  decoding="async"
+                  sizes="(max-width: 1024px) 100vw, 50vw"
+                  className="object-cover object-center"
+                />
+              )}
+              {craftedVideoUrl && craftedVideoUrl.trim() && shouldLoadCraftVideo ? (
                 <video
                   ref={craftVideoRef}
                   autoPlay
@@ -457,21 +497,13 @@ export const LifestyleDiscovery: React.FC<LifestyleDiscoveryProps> = ({
                   playsInline
                   preload="metadata"
                   poster={craftedPosterUrl && craftedPosterUrl.trim() ? craftedPosterUrl : undefined}
-                  className="w-full h-full object-cover object-center"
+                  className="relative z-10 w-full h-full object-cover object-center"
                   aria-label={craftedHeading || 'Crafted in India video'}
                 >
-                  <source src={craftedVideoUrl} type="video/mp4" />
+                  <source src={optimizeCloudinaryVideoUrl(craftedVideoUrl)} type="video/mp4" />
                   Your browser does not support the video tag.
                 </video>
-              ) : craftedPosterUrl && craftedPosterUrl.trim() ? (
-                <Image
-                  src={craftedPosterUrl}
-                  alt={craftedHeading || 'Crafted in India'}
-                  fill
-                  sizes="(max-width: 1024px) 100vw, 50vw"
-                  className="object-cover object-center"
-                />
-              ) : (
+              ) : !(craftedPosterUrl && craftedPosterUrl.trim()) ? (
                 /* Neutral Video Placeholder: Preserves 50% split dimensions when video is empty */
                 <div
                   className="w-full h-full bg-[#161412] flex flex-col items-center justify-center p-8 text-center select-none"
@@ -484,7 +516,7 @@ export const LifestyleDiscovery: React.FC<LifestyleDiscoveryProps> = ({
                     Atelier Craftsmanship
                   </p>
                 </div>
-              )}
+              ) : null}
             </div>
 
             {/* Right 50%: Seamless Continuous Clean Editorial Panel */}
@@ -501,9 +533,10 @@ export const LifestyleDiscovery: React.FC<LifestyleDiscoveryProps> = ({
                     src={craftedSupportingImage}
                     alt={craftedSupportingAlt || 'Crafted in India artisan heritage'}
                     fill
-                    sizes="(max-width: 768px) 100vw, 460px"
+                    loading="lazy"
+                    decoding="async"
+                    sizes="(max-width: 768px) 92vw, 460px"
                     className="object-cover object-center"
-                    priority
                   />
                 ) : (
                   /* Neutral Image Placeholder: Preserves aspect-[3/2] and margins */

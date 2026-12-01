@@ -13,7 +13,7 @@ export async function generateInvoicePdf(order: Order): Promise<Buffer> {
         size: 'A4',
         info: {
           Title: `ZIMOR Tax Invoice - ${order.orderNumber}`,
-          Author: 'ZIMOR INDIA (VS Creation)',
+          Author: 'ZIMOR WORLD (VS Creation)',
           Subject: `Tax Invoice for Order #${order.orderNumber}`,
           Keywords: 'Zimor, Tax Invoice, Handbags, Luxury Carry',
         },
@@ -45,7 +45,7 @@ export async function generateInvoicePdf(order: Order): Promise<Buffer> {
         .font('Helvetica')
         .fontSize(8.5)
         .fillColor(mutedColor)
-        .text('INDIA • ARCHITECTURAL LUXURY CARRY', pageMargin, pageMargin + 38, { characterSpacing: 1.5 });
+        .text('WORLD • ARCHITECTURAL LUXURY CARRY', pageMargin, pageMargin + 38, { characterSpacing: 1.5 });
 
       // Invoice Badge on Top Right
       const badgeX = contentWidth + pageMargin - 180;
@@ -91,7 +91,7 @@ export async function generateInvoicePdf(order: Order): Promise<Buffer> {
         .font('Helvetica-Bold')
         .fontSize(10)
         .fillColor(primaryColor)
-        .text('ZIMOR INDIA', pageMargin, detailsTop + 14);
+        .text('ZIMOR WORLD', pageMargin, detailsTop + 14);
 
       doc
         .font('Helvetica')
@@ -99,7 +99,7 @@ export async function generateInvoicePdf(order: Order): Promise<Buffer> {
         .fillColor(mutedColor)
         .text('Marketed & Managed by VS Creation', pageMargin, detailsTop + 27)
         .text('Registered Atelier & Fulfillment Center', pageMargin, detailsTop + 39)
-        .text('Email: care@zimorindia.com | zimorindia@gmail.com', pageMargin, detailsTop + 51)
+        .text('Email: care@zimorworld.com', pageMargin, detailsTop + 51)
         .text('Support WhatsApp: +91 89536 96928', pageMargin, detailsTop + 63)
         .text('GST Status: Registered Taxable Person', pageMargin, detailsTop + 75);
 
@@ -357,19 +357,19 @@ export async function generateInvoicePdf(order: Order): Promise<Buffer> {
         .font('Helvetica-Bold')
         .fontSize(8)
         .fillColor(primaryColor)
-        .text('FOR ZIMOR INDIA (VS CREATION)', pageMargin, footerY + 10);
+        .text('FOR ZIMOR WORLD (VS CREATION)', pageMargin, footerY + 10);
 
       doc
         .font('Helvetica')
         .fontSize(7.5)
         .fillColor(mutedColor)
-        .text('Authorized Signatory • Handcrafted in India • zimorindia.com', pageMargin, footerY + 22);
+        .text('Authorized Signatory • Handcrafted in India • zimorworld.com', pageMargin, footerY + 22);
 
       doc
         .font('Helvetica')
         .fontSize(7.5)
         .fillColor(mutedColor)
-        .text('Customer Support: care@zimorindia.com | +91 89536 96928', pageMargin, footerY + 10, {
+        .text('Customer Support: care@zimorworld.com | +91 89536 96928', pageMargin, footerY + 10, {
           align: 'right',
           width: contentWidth,
         });

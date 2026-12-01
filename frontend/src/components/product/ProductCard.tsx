@@ -10,10 +10,12 @@ import { useWishlist } from '@/context/WishlistContext';
 interface ProductCardProps {
   product: Product;
   onQuickView?: (product: Product) => void;
+  priority?: boolean;
 }
 
 export const ProductCard: React.FC<ProductCardProps> = ({
   product,
+  priority = false,
 }) => {
   const { isInWishlist, toggleWishlist } = useWishlist();
   const [selectedImageIndex, setSelectedImageIndex] = useState(0);
@@ -49,9 +51,11 @@ export const ProductCard: React.FC<ProductCardProps> = ({
             src={product.images[selectedImageIndex]?.url || product.images[0]?.url}
             alt={product.images[selectedImageIndex]?.alt || product.name}
             fill
-            loading="lazy"
+            priority={priority}
+            fetchPriority={priority ? 'high' : undefined}
+            loading={priority ? 'eager' : 'lazy'}
             decoding="async"
-            sizes="(max-width: 640px) 50vw, (max-width: 1024px) 33vw, 25vw"
+            sizes="(max-width: 640px) 48vw, (max-width: 1024px) 33vw, 25vw"
             className={`object-contain p-3.5 sm:p-5 lg:p-6 ${product.isComingSoon ? 'filter blur-[7px] scale-105' : ''
               }`}
           />
