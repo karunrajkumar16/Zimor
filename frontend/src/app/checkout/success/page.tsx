@@ -45,16 +45,16 @@ function SuccessContent() {
                 <div className="w-6 h-6 mx-auto rounded-full bg-black text-white flex items-center justify-center text-[10px] font-bold">
                   ✓
                 </div>
-                <p className="font-semibold text-ink text-[11px]">Confirmed</p>
-                <p className="text-[10px] text-ink-muted">Today</p>
+                <p className="font-semibold text-ink text-[11px]">Order Received</p>
+                <p className="text-[10px] text-ink-muted">Payment verified</p>
               </div>
 
               <div className="space-y-1">
                 <div className="w-6 h-6 mx-auto rounded-full bg-neutral-100 border border-[#b4b4b4] text-black flex items-center justify-center text-[10px] font-bold">
                   2
                 </div>
-                <p className="font-medium text-ink text-[11px]">Handcraft Check</p>
-                <p className="text-[10px] text-ink-muted">Next 24h</p>
+                <p className="font-medium text-ink text-[11px]">Picked Up</p>
+                <p className="text-[10px] text-ink-muted">Courier pickup</p>
               </div>
 
               <div className="space-y-1">
@@ -62,7 +62,7 @@ function SuccessContent() {
                   3
                 </div>
                 <p className="text-ink-muted text-[11px]">In Transit</p>
-                <p className="text-[10px] text-ink-muted">BlueDart</p>
+                <p className="text-[10px] text-ink-muted">Shiprocket live updates</p>
               </div>
 
               <div className="space-y-1">
@@ -70,7 +70,7 @@ function SuccessContent() {
                   4
                 </div>
                 <p className="text-ink-muted text-[11px]">Delivered</p>
-                <p className="text-[10px] text-ink-muted">5–7 days</p>
+                <p className="text-[10px] text-ink-muted">Tracking in account</p>
               </div>
             </div>
           </div>
@@ -85,9 +85,13 @@ function SuccessContent() {
                 <p className="text-sm font-bold text-ink">{currentOrder.orderNumber}</p>
               </div>
               <div>
-                <p className="text-xs text-ink-muted">Courier Tracking</p>
+                <p className="text-xs text-ink-muted">Order Status</p>
                 <p className="text-sm font-bold text-black">
-                  {currentOrder.courierName}: {currentOrder.trackingNumber}
+                  {currentOrder.awbCode || currentOrder.trackingNumber
+                    ? `${currentOrder.courierPartner || currentOrder.courierName || 'Courier'}: ${currentOrder.awbCode || currentOrder.trackingNumber}`
+                    : currentOrder.status === 'Confirmed'
+                      ? 'Order Received'
+                      : currentOrder.status}
                 </p>
               </div>
               <div>

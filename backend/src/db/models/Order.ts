@@ -138,8 +138,8 @@ const OrderSchema = new Schema(
     total: { type: Number, required: true },
     status: {
       type: String,
-      enum: ['Pending', 'Paid', 'Processing', 'Confirmed', 'Dispatched', 'In Transit', 'Shipped', 'Picked Up', 'Out for Delivery', 'Delivered', 'Cancelled', 'Failed', 'Delayed', 'RTO', 'Returned'],
-      default: 'Confirmed',
+      enum: ['Order Received', 'Pending', 'Paid', 'Processing', 'Confirmed', 'Dispatched', 'In Transit', 'Shipped', 'Picked Up', 'Out for Delivery', 'Delivered', 'Cancelled', 'Failed', 'Delayed', 'RTO', 'Returned'],
+      default: 'Order Received',
       index: true,
     },
     fulfillmentStatus: {
@@ -154,6 +154,12 @@ const OrderSchema = new Schema(
       default: 'Pending',
       index: true,
     },
+    refundStatus: {
+      type: String,
+      enum: ['None', 'Refund Pending', 'Refund Processing', 'Refund Completed'],
+      default: 'None',
+      index: true,
+    },
     paymentMode: {
       type: String,
       enum: ['test', 'live'],
@@ -163,6 +169,9 @@ const OrderSchema = new Schema(
     amountPaid: { type: Number, default: 0 },
     amountRefunded: { type: Number, default: 0 },
     refundId: { type: String },
+    cancelledAt: { type: Date },
+    cancelledBy: { type: String },
+    cancellationReason: { type: String },
     webhookEventsProcessed: [{ type: String }],
     inventoryDeducted: { type: Boolean, default: false },
     inventoryRestored: { type: Boolean, default: false },

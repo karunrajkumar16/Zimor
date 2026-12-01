@@ -30,19 +30,36 @@ import { downloadOrderTaxInvoice } from '@/lib/invoiceDownload';
 import { useAdminTheme } from '@/context/AdminThemeContext';
 import type { Order } from '@/types';
 
-// Exactly four primary shipment stages as specified
-type PrimaryTab = 'Confirmed' | 'Dispatched' | 'In Transit' | 'Delivered';
-const PRIMARY_TABS: PrimaryTab[] = ['Confirmed', 'Dispatched', 'In Transit', 'Delivered'];
+// Four simple primary ZIMOR admin order statuses
+type PrimaryTab = 'Order Received' | 'Delivered' | 'Returned' | 'Cancelled';
+const PRIMARY_TABS: PrimaryTab[] = ['Order Received', 'Delivered', 'Returned', 'Cancelled'];
+
+function getRefundBadgeStyle(refundStatus?: string) {
+  if (refundStatus === 'Refund Completed') {
+    return 'bg-purple-500/15 text-purple-800 dark:text-purple-300 border-purple-500/30';
+  }
+  if (refundStatus === 'Refund Processing') {
+    return 'bg-indigo-500/15 text-indigo-800 dark:text-indigo-300 border-indigo-500/30';
+  }
+  if (refundStatus === 'Refund Pending') {
+    return 'bg-amber-500/15 text-amber-800 dark:text-amber-300 border-amber-500/30';
+  }
+  return 'bg-neutral-500/10 text-neutral-600 dark:text-neutral-400 border-neutral-500/20';
+}
 
 export default function AdminOrdersPage() {
   const { isDark } = useAdminTheme();
   const [orders, setOrders] = useState<Order[]>([]);
   const [loading, setLoading] = useState(true);
-  const [activeTab, setActiveTab] = useState<PrimaryTab>('Confirmed');
-  const [showReturns, setShowReturns] = useState(false);
+  const [activeTab, setActiveTab] = useState<PrimaryTab>('Order Received');
   const [search, setSearch] = useState('');
   const [selectedOrder, setSelectedOrder] = useState<Order | null>(null);
   const [syncingTracking, setSyncingTracking] = useState(false);
+  const [retryingShiprocket, setRetryingShiprocket] = useState(false);
+  const [cancellingOrder, setCancellingOrder] = useState(false);
+  const [showCancelPrompt, setShowCancelPrompt] = useState(false);
+  const [cancelReason, setCancelReason] = useState('');
+  const [cancelWithRefund, setCancelWithRefund] = useState(false);
   const [shippingFeedback, setShippingFeedback] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
   const [handlingReturnAction, setHandlingReturnAction] = useState(false);
   const [returnRejectReason, setReturnRejectReason] = useState('');
@@ -151,9 +168,81 @@ export default function AdminOrdersPage() {
     }
   };
 
+  const handleRetryShiprocketSync = async (orderId: string) => {
+    setRetryingShiprocket(true);
+    setShippingFeedback(null);
+    try {
+      const res = await apiFetch(`/api/shipping/orders/${encodeURIComponent(orderId)}/retry-fulfillment`, {
+        method: 'POST',
+      });
+      const data = await res.json();
+      if (res.ok && data.order) {
+        setOrders((prev) =>
+          prev.map((o) => (o.id === data.order.id || o.orderNumber === data.order.orderNumber ? data.order : o))
+        );
+        setSelectedOrder(data.order);
+      }
+      if (!res.ok || !data.success) {
+        setShippingFeedback({
+          type: 'error',
+          message: data.result?.message || data.error || 'Shiprocket synchronization failed.',
+        });
+      } else {
+        setShippingFeedback({
+          type: 'success',
+          message: data.result?.message || 'Order synchronized to Shiprocket New Orders.',
+        });
+      }
+    } catch (err: any) {
+      setShippingFeedback({ type: 'error', message: err.message || 'Retry failed.' });
+    } finally {
+      setRetryingShiprocket(false);
+    }
+  };
+
+  const handleCancelOrder = async () => {
+    if (!selectedOrder) return;
+    setCancellingOrder(true);
+    setShippingFeedback(null);
+    try {
+      const res = await apiFetch(`/api/orders/${encodeURIComponent(selectedOrder.orderNumber)}/cancel`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          reason: cancelReason.trim() || 'Cancelled by administrator',
+          initiateRefund: cancelWithRefund,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        throw new Error(data.error || 'Failed to cancel order.');
+      }
+      setSelectedOrder(data.order);
+      setOrders((prev) =>
+        prev.map((o) => (o.orderNumber === data.order.orderNumber ? data.order : o))
+      );
+      setShowCancelPrompt(false);
+      setCancelReason('');
+      setCancelWithRefund(false);
+      setShippingFeedback({
+        type: 'success',
+        message: data.refundOutcome?.refundId
+          ? `${data.message} Refund initiated (${data.refundOutcome.refundId}).`
+          : data.refundOutcome?.error
+            ? `${data.message} Refund notice: ${data.refundOutcome.error}`
+            : data.message || 'Order cancelled successfully.',
+      });
+    } catch (err: any) {
+      setShippingFeedback({ type: 'error', message: err.message || 'Order cancellation failed.' });
+    } finally {
+      setCancellingOrder(false);
+    }
+  };
+
   const handleExecuteRefund = async () => {
     if (!selectedOrder) return;
-    const confirmMsg = `Confirm Razorpay Refund of ₹${(selectedOrder.total || 0).toLocaleString('en-IN')} for Order #${selectedOrder.orderNumber}?\n\nThis will initiate an authentic refund through Razorpay Test Mode and mark the order as Returned.`;
+    const isCancelled = selectedOrder.status === 'Cancelled';
+    const confirmMsg = `Confirm Razorpay Refund of ₹${(selectedOrder.total || 0).toLocaleString('en-IN')} for Order #${selectedOrder.orderNumber}?\n\nThis initiates a refund through Razorpay and updates refund tracking separately from order status.`;
     if (!window.confirm(confirmMsg)) return;
 
     setHandlingReturnAction(true);
@@ -164,7 +253,7 @@ export default function AdminOrdersPage() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           amount: selectedOrder.total,
-          reason: 'Customer Return Approved Refund',
+          reason: isCancelled ? 'Cancelled Order Refund' : 'Customer Return Approved Refund',
         }),
       });
       const data = await res.json();
@@ -174,7 +263,7 @@ export default function AdminOrdersPage() {
       setOrders((prev) => prev.map((o) => (o.orderNumber === data.order.orderNumber ? data.order : o)));
       setShippingFeedback({
         type: 'success',
-        message: `Refund of ₹${(selectedOrder.total || 0).toLocaleString('en-IN')} processed successfully (Refund ID: ${data.refundId}).`,
+        message: `Razorpay refund initiated (${data.refundId} • ${data.refundStatus}).`,
       });
     } catch (err: any) {
       setShippingFeedback({ type: 'error', message: err.message || 'Refund execution failed.' });
@@ -259,69 +348,28 @@ export default function AdminOrdersPage() {
     }
   };
 
-  // Helper to match order against automated primary tabs
-  const isOrderInTab = (ord: Order, tab: PrimaryTab): boolean => {
+  const getPrimaryStage = (ord: Order): PrimaryTab => {
     const st = (ord.status || '').toLowerCase();
-    const shipSt = (ord.shiprocketStatus || '').toLowerCase();
-
-    if (tab === 'Confirmed') {
-      return (
-        st === 'confirmed' ||
-        st === 'processing' ||
-        st === 'paid' ||
-        st === 'pending' ||
-        (ord.paymentStatus === 'Paid' &&
-          !st.includes('dispatch') &&
-          !st.includes('pick') &&
-          !st.includes('transit') &&
-          !st.includes('shipped') &&
-          !st.includes('deliver'))
-      );
+    const shipSt = (ord.shiprocketStatus || '').toUpperCase();
+    if (st === 'cancelled') return 'Cancelled';
+    if (st === 'returned' || st === 'rto' || shipSt.includes('RTO') || shipSt.includes('RETURN')) {
+      return 'Returned';
     }
-    if (tab === 'Dispatched') {
-      return (
-        st === 'dispatched' ||
-        st === 'picked up' ||
-        shipSt.includes('picked up') ||
-        shipSt.includes('pickup') ||
-        shipSt.includes('manifest')
-      );
+    if (st === 'delivered' || shipSt.includes('DELIVERED')) {
+      return 'Delivered';
     }
-    if (tab === 'In Transit') {
-      return (
-        st === 'in transit' ||
-        st === 'shipped' ||
-        st === 'out for delivery' ||
-        st === 'delayed' ||
-        shipSt.includes('transit') ||
-        shipSt.includes('out for delivery') ||
-        shipSt.includes('hub')
-      );
-    }
-    if (tab === 'Delivered') {
-      return st === 'delivered' || shipSt.includes('delivered');
-    }
-    return false;
+    return 'Order Received';
   };
 
-  const isOrderReturned = (ord: Order): boolean => {
-    const st = (ord.status || '').toLowerCase();
-    const shipSt = (ord.shiprocketStatus || '').toLowerCase();
-    return st === 'returned' || st === 'rto' || shipSt.includes('rto') || shipSt.includes('return');
-  };
-
-  // Counts for tabs & return outcome filter
-  const countConfirmed = orders.filter((o) => isOrderInTab(o, 'Confirmed') && !isOrderReturned(o)).length;
-  const countDispatched = orders.filter((o) => isOrderInTab(o, 'Dispatched') && !isOrderReturned(o)).length;
-  const countInTransit = orders.filter((o) => isOrderInTab(o, 'In Transit') && !isOrderReturned(o)).length;
-  const countDelivered = orders.filter((o) => isOrderInTab(o, 'Delivered') && !isOrderReturned(o)).length;
-  const countReturned = orders.filter((o) => isOrderReturned(o)).length;
+  // Counts for the 4 clean primary stages
+  const countOrderReceived = orders.filter((o) => getPrimaryStage(o) === 'Order Received').length;
+  const countDelivered = orders.filter((o) => getPrimaryStage(o) === 'Delivered').length;
+  const countReturned = orders.filter((o) => getPrimaryStage(o) === 'Returned').length;
+  const countCancelled = orders.filter((o) => getPrimaryStage(o) === 'Cancelled').length;
 
   // Filtered orders list
   const filteredOrders = orders.filter((o) => {
-    const matchesStatus = showReturns
-      ? isOrderReturned(o)
-      : isOrderInTab(o, activeTab) && !isOrderReturned(o);
+    const matchesStatus = getPrimaryStage(o) === activeTab;
 
     const q = search.toLowerCase().trim();
     if (!q) return matchesStatus;
@@ -337,77 +385,74 @@ export default function AdminOrdersPage() {
   });
 
   const getOrderStatusBadge = (ord: Order) => {
-    if (isOrderReturned(ord)) {
+    const stage = getPrimaryStage(ord);
+    if (stage === 'Cancelled') {
       return {
-        label: 'Returned',
+        label: 'Cancelled',
         style: 'bg-rose-500/10 text-rose-800 dark:text-rose-300 border-rose-500/30',
       };
     }
-    if (ord.status === 'Delivered') {
+    if (stage === 'Returned') {
+      return {
+        label: 'Returned',
+        style: 'bg-purple-500/10 text-purple-800 dark:text-purple-300 border-purple-500/30',
+      };
+    }
+    if (stage === 'Delivered') {
       return {
         label: 'Delivered',
         style: 'bg-emerald-500/10 text-emerald-800 dark:text-emerald-300 border-emerald-500/30',
       };
     }
-    if (isOrderInTab(ord, 'In Transit')) {
-      return {
-        label: 'In Transit',
-        style: 'bg-indigo-500/10 text-indigo-800 dark:text-indigo-300 border-indigo-500/30',
-      };
-    }
-    if (isOrderInTab(ord, 'Dispatched')) {
-      return {
-        label: 'Dispatched',
-        style: 'bg-[#C86D48]/10 text-[#9B4D2C] dark:text-[#E28965] border-[#C86D48]/30',
-      };
-    }
     return {
-      label: 'Confirmed',
+      label: 'Order Received',
       style: 'bg-[#C07D2B]/10 text-[#9C611B] dark:text-[#F0B265] border-[#C07D2B]/30',
     };
   };
 
-  // Determine active stage & progress for the Flowchart Timeline
+  // Determine active stage & Shiprocket sync milestone progress for the Flowchart Timeline
   const getTimelineProgress = (ord: Order) => {
-    const isReturned = isOrderReturned(ord);
-    const st = (ord.status || '').toLowerCase();
-    const shipSt = (ord.shiprocketStatus || '').toLowerCase();
+    const stage = getPrimaryStage(ord);
+    const isCancelled = stage === 'Cancelled';
+    const isReturned = stage === 'Returned';
+    const isDelivered = stage === 'Delivered';
+    const shipSt = (ord.shiprocketStatus || '').toUpperCase();
 
-    const isDelivered = st === 'delivered' || shipSt.includes('delivered');
-    const isInTransit =
-      st === 'in transit' ||
-      st === 'shipped' ||
-      st === 'out for delivery' ||
-      shipSt.includes('transit') ||
-      shipSt.includes('out for delivery');
-    const isDispatched =
-      st === 'dispatched' ||
-      st === 'picked up' ||
-      shipSt.includes('picked up') ||
-      shipSt.includes('pickup') ||
-      shipSt.includes('manifest');
+    const hasInTransit =
+      isDelivered ||
+      shipSt.includes('TRANSIT') ||
+      shipSt.includes('OUT FOR DELIVERY') ||
+      shipSt.includes('SHIPPED') ||
+      shipSt.includes('HUB');
+    const hasPickup =
+      hasInTransit ||
+      Boolean(ord.awbCode) ||
+      shipSt.includes('PICKED UP') ||
+      shipSt.includes('PICKUP') ||
+      shipSt.includes('DISPATCHED') ||
+      shipSt.includes('AWB') ||
+      shipSt.includes('MANIFEST');
 
-    let currentStage: 'Confirmed' | 'Dispatched' | 'In Transit' | 'Delivered' | 'Returned' = 'Confirmed';
-
-    if (isReturned) {
-      currentStage = 'Returned';
-    } else if (isDelivered) {
-      currentStage = 'Delivered';
-    } else if (isInTransit) {
-      currentStage = 'In Transit';
-    } else if (isDispatched) {
-      currentStage = 'Dispatched';
-    } else {
-      currentStage = 'Confirmed';
-    }
+    const currentStage = isCancelled
+      ? 'Cancelled'
+      : isReturned
+        ? 'Returned'
+        : isDelivered
+          ? 'Delivered'
+          : hasInTransit
+            ? 'In Transit'
+            : hasPickup
+              ? 'Dispatched'
+              : 'Order Received';
 
     return {
       currentStage,
+      isCancelled,
       isReturned,
       confirmedPassed: true,
-      dispatchedPassed: isDispatched || isInTransit || isDelivered || (isReturned && (isDispatched || isInTransit || Boolean(ord.awbCode))),
-      inTransitPassed: isInTransit || isDelivered || (isReturned && (isInTransit || st.includes('transit'))),
-      deliveredPassed: isDelivered && !isReturned,
+      dispatchedPassed: hasPickup || (isReturned && Boolean(ord.awbCode)),
+      inTransitPassed: hasInTransit || (isReturned && shipSt.includes('TRANSIT')),
+      deliveredPassed: isDelivered && !isReturned && !isCancelled,
     };
   };
 
@@ -450,27 +495,24 @@ export default function AdminOrdersPage() {
           }`}
         >
           <div className="flex flex-wrap items-center gap-2">
-            {/* Exactly Four Primary Status Tabs */}
-            <div className="inline-flex rounded-lg p-1 bg-[#F1F5F9] dark:bg-[#25221F] border border-transparent dark:border-[#2E3A47]">
+            {/* Exactly Four Simple Order Status Tabs */}
+            <div className="inline-flex flex-wrap rounded-lg p-1 bg-[#F1F5F9] dark:bg-[#25221F] border border-transparent dark:border-[#2E3A47]">
               {PRIMARY_TABS.map((tab) => {
                 const count =
-                  tab === 'Confirmed'
-                    ? countConfirmed
-                    : tab === 'Dispatched'
-                    ? countDispatched
-                    : tab === 'In Transit'
-                    ? countInTransit
-                    : countDelivered;
+                  tab === 'Order Received'
+                    ? countOrderReceived
+                    : tab === 'Delivered'
+                    ? countDelivered
+                    : tab === 'Returned'
+                    ? countReturned
+                    : countCancelled;
 
-                const isActive = activeTab === tab && !showReturns;
+                const isActive = activeTab === tab;
 
                 return (
                   <button
                     key={tab}
-                    onClick={() => {
-                      setActiveTab(tab);
-                      setShowReturns(false);
-                    }}
+                    onClick={() => setActiveTab(tab)}
                     className={`px-3 py-1.5 rounded-md text-xs font-semibold transition-all cursor-pointer ${
                       isActive
                         ? 'bg-[#5146E5] text-[#F7F5F2] shadow-xs'
@@ -484,22 +526,6 @@ export default function AdminOrdersPage() {
                 );
               })}
             </div>
-
-            {/* Separate Returned Outcome Filter (Not a 5th Primary Tab) */}
-            <button
-              onClick={() => setShowReturns(!showReturns)}
-              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold border transition-all cursor-pointer ${
-                showReturns
-                  ? 'bg-rose-500/15 border-rose-500/40 text-rose-800 dark:text-rose-300 font-bold shadow-xs'
-                  : isDark
-                  ? 'bg-[#1E1C1A] border-[#36312C] text-[#8C837A] hover:text-[#E8E1DA] hover:border-neutral-600'
-                  : 'bg-[#FAF7F2] border-[#E5DFD7] text-[#5A534E] hover:text-[#24211F] hover:border-neutral-400'
-              }`}
-            >
-              <RotateCcw className="w-3.5 h-3.5" />
-              <span>Returned</span>
-              <span className="opacity-80 text-[11px]">({countReturned})</span>
-            </button>
           </div>
 
           {/* Search Input */}
@@ -545,9 +571,7 @@ export default function AdminOrdersPage() {
               ) : filteredOrders.length === 0 ? (
                 <tr>
                   <td colSpan={7} className="py-12 text-center text-sm text-[#64748B]">
-                    {showReturns
-                      ? 'No returned or RTO orders found.'
-                      : `No orders currently in "${activeTab}" stage.`}
+                    No orders currently in &quot;{activeTab}&quot; status.
                   </td>
                 </tr>
               ) : (
@@ -627,12 +651,22 @@ export default function AdminOrdersPage() {
                         </span>
                       </td>
 
-                      {/* 6. Status */}
+                      {/* 6. Status & Independent Shiprocket/Refund Sub-badges */}
                       <td className="py-3.5 px-4 whitespace-nowrap">
                         <div className="flex flex-col gap-1 items-start">
                           <span className={`inline-block px-2.5 py-0.5 rounded text-[11px] font-semibold border ${badge.style}`}>
                             {badge.label}
                           </span>
+                          {ord.shiprocketStatus && (
+                            <span className="inline-block px-2 py-0.5 rounded text-[9px] font-medium bg-indigo-500/10 text-indigo-800 dark:text-indigo-300 border border-indigo-500/20">
+                              Shiprocket: {ord.shiprocketStatus}
+                            </span>
+                          )}
+                          {ord.refundStatus && ord.refundStatus !== 'None' && (
+                            <span className={`inline-block px-2 py-0.5 rounded text-[10px] font-bold border ${getRefundBadgeStyle(ord.refundStatus)}`}>
+                              {ord.refundStatus}
+                            </span>
+                          )}
                           {ord.returnRequest && ord.returnRequest.status !== 'none' && (
                             <span
                               className={`inline-block px-2 py-0.5 rounded text-[10px] font-bold border ${
@@ -647,7 +681,7 @@ export default function AdminOrdersPage() {
                             >
                               {ord.returnRequest.status === 'requested' && 'Return Pending'}
                               {ord.returnRequest.status === 'approved' && 'Return Approved'}
-                              {ord.returnRequest.status === 'completed' && 'Refunded'}
+                              {ord.returnRequest.status === 'completed' && 'Return Completed'}
                               {ord.returnRequest.status === 'rejected' && 'Return Declined'}
                             </span>
                           )}
@@ -792,18 +826,18 @@ export default function AdminOrdersPage() {
                   <div className="hidden md:block space-y-4 pt-1">
                     {/* Primary Forward Pipeline */}
                     <div className="grid grid-cols-4 gap-2 relative">
-                      {/* 1. Confirmed */}
+                      {/* 1. Order Received */}
                       <div className="flex flex-col items-center text-center relative z-10">
                         <div
                           className={`w-9 h-9 rounded-full flex items-center justify-center text-xs font-bold transition-all shadow-xs ${
-                            progress.currentStage === 'Confirmed'
+                            progress.currentStage === 'Order Received'
                               ? 'bg-[#5146E5] text-white ring-4 ring-[#5146E5]/25 scale-105'
                               : 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-400 border border-emerald-500/40'
                           }`}
                         >
                           <CheckCircle2 className="w-4 h-4" />
                         </div>
-                        <span className="font-bold text-[11px] mt-1.5 text-[#24211F] dark:text-[#E8E1DA]">Confirmed</span>
+                        <span className="font-bold text-[11px] mt-1.5 text-[#24211F] dark:text-[#E8E1DA]">Order Received</span>
                         <span className="text-[9px] text-[#8C837A] dark:text-[#8A837C]">Payment Verified</span>
                       </div>
 
@@ -946,13 +980,13 @@ export default function AdminOrdersPage() {
                   {/* MOBILE FLOWCHART (< md): Connected vertical timeline with dedicated branch outcome */}
                   <div className="block md:hidden space-y-3 pt-1">
                     <div className="relative pl-6 space-y-4 border-l-2 border-[#E5DFD7] dark:border-[#36312C] ml-3">
-                      {/* Confirmed */}
+                      {/* Order Received */}
                       <div className="relative">
                         <span className="absolute -left-[31px] top-0.5 w-6 h-6 rounded-full flex items-center justify-center text-[10px] bg-emerald-500 text-white">
                           ✓
                         </span>
                         <div className="text-xs">
-                          <span className="font-bold">1. Confirmed</span>
+                          <span className="font-bold">1. Order Received</span>
                           <span className="block text-[10px] text-[#8C837A]">Payment verified</span>
                         </div>
                       </div>
@@ -1021,7 +1055,7 @@ export default function AdminOrdersPage() {
                     <div
                       className={`p-3 rounded-lg border mt-2 flex items-center justify-between gap-2 ${
                         progress.isReturned
-                          ? 'bg-rose-500/15 border-rose-500/40 text-rose-800 dark:text-rose-300'
+                          ? 'bg-rose-500/15 border-rose-500/50 text-rose-800 dark:text-rose-300'
                           : 'bg-white/60 dark:bg-[#1E1C1A]/60 border-[#E5DFD7] dark:border-[#36312C] text-[#8C837A] dark:text-[#8A837C] opacity-75'
                       }`}
                     >
@@ -1041,6 +1075,147 @@ export default function AdminOrdersPage() {
                       )}
                     </div>
                   </div>
+                </div>
+
+                {/* 1B. Shiprocket Sync Summary & Admin Order Cancellation (External Shiprocket Fulfilment) */}
+                <div className="p-4 rounded-lg bg-[#FAF7F2] dark:bg-[#24211F] border border-[#E5DFD7] dark:border-[#36312C] space-y-3 text-xs">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="text-[11px] font-bold uppercase tracking-wider text-[#8C837A] dark:text-[#8A837C] flex items-center gap-1.5">
+                      <Truck className="w-3.5 h-3.5 text-[#5146E5]" />
+                      <span>Shiprocket Fulfillment & Order Actions</span>
+                    </span>
+                    {selectedOrder.shiprocketShipmentId ? (
+                      <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border border-emerald-500/30">
+                        Synced to Shiprocket #{selectedOrder.shiprocketOrderId || selectedOrder.shiprocketShipmentId}
+                      </span>
+                    ) : (
+                      <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-amber-500/10 text-amber-700 dark:text-amber-300 border border-amber-500/30">
+                        {selectedOrder.fulfillmentStatus === 'held'
+                          ? 'Sync Held'
+                          : selectedOrder.fulfillmentStatus === 'failed'
+                            ? 'Sync Failed'
+                            : 'Not Synced'}
+                      </span>
+                    )}
+                  </div>
+
+                  {selectedOrder.shiprocketShipmentId ? (
+                    <div className="space-y-1 text-[11px] text-[#5A534E] dark:text-[#B4B4B4]">
+                      <p>
+                        Shiprocket Status:{' '}
+                        <strong className="text-[#24211F] dark:text-[#E8E1DA]">
+                          {selectedOrder.shiprocketStatus || 'NEW'}
+                        </strong>
+                        {selectedOrder.awbCode && (
+                          <>
+                            {' '}• AWB: <span className="font-mono font-semibold">{selectedOrder.awbCode}</span>
+                          </>
+                        )}
+                        {(selectedOrder.courierPartner || selectedOrder.courierName) && (
+                          <> ({selectedOrder.courierPartner || selectedOrder.courierName})</>
+                        )}
+                      </p>
+                      <p className="text-[10px] opacity-80">
+                        Dispatch and pickup are managed directly via the Shiprocket Dashboard (Ship Now).
+                      </p>
+                    </div>
+                  ) : (
+                    <div className="space-y-1 text-[11px] text-[#5A534E] dark:text-[#B4B4B4]">
+                      {selectedOrder.shiprocketError && (
+                        <p className="text-rose-700 dark:text-rose-400">
+                          Error: {selectedOrder.shiprocketError}
+                        </p>
+                      )}
+                      {getPrimaryStage(selectedOrder) === 'Order Received' && (
+                        <p className="text-[10px] opacity-85">
+                          Order has not been registered in Shiprocket New Orders yet.
+                        </p>
+                      )}
+                    </div>
+                  )}
+
+                  {selectedOrder.status === 'Cancelled' && (
+                    <div className="p-2.5 rounded bg-rose-500/10 border border-rose-500/30 text-rose-900 dark:text-rose-300 space-y-1">
+                      <p className="font-bold">Order Cancelled</p>
+                      <p className="text-[11px]">
+                        Reason: {selectedOrder.cancellationReason || 'Cancelled by administrator'}
+                        {selectedOrder.cancelledBy ? ` • By ${selectedOrder.cancelledBy}` : ''}
+                      </p>
+                    </div>
+                  )}
+
+                  {!showCancelPrompt ? (
+                    <div className="flex flex-wrap items-center gap-2 pt-1">
+                      {!selectedOrder.shiprocketShipmentId &&
+                        getPrimaryStage(selectedOrder) === 'Order Received' && (
+                          <button
+                            type="button"
+                            onClick={() => handleRetryShiprocketSync(selectedOrder.orderNumber)}
+                            disabled={retryingShiprocket}
+                            className="px-3 py-1.5 rounded bg-[#5146E5] hover:bg-[#4338CA] text-white font-semibold text-xs transition-colors disabled:opacity-50 cursor-pointer"
+                          >
+                            {retryingShiprocket ? 'Syncing to Shiprocket...' : 'Retry Shiprocket Sync'}
+                          </button>
+                        )}
+
+                      {getPrimaryStage(selectedOrder) === 'Order Received' && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setShowCancelPrompt(true);
+                            setCancelReason('');
+                            setCancelWithRefund(false);
+                          }}
+                          className="px-3 py-1.5 rounded border border-rose-500/40 bg-rose-500/10 hover:bg-rose-500/20 text-rose-700 dark:text-rose-300 font-semibold text-xs transition-colors cursor-pointer"
+                        >
+                          Cancel Order
+                        </button>
+                      )}
+                    </div>
+                  ) : (
+                    <div className="p-3 rounded border border-rose-300 dark:border-rose-800 bg-rose-50/80 dark:bg-rose-950/30 space-y-2.5">
+                      <p className="font-bold text-rose-900 dark:text-rose-200">
+                        Confirm Order Cancellation (#{selectedOrder.orderNumber})
+                      </p>
+                      <input
+                        type="text"
+                        placeholder="Cancellation reason (optional)"
+                        value={cancelReason}
+                        onChange={(e) => setCancelReason(e.target.value)}
+                        className="w-full p-2 text-xs rounded border border-rose-300 dark:border-rose-700 bg-white dark:bg-[#1E1C1A]"
+                      />
+                      {selectedOrder.paymentStatus === 'Paid' && Boolean(selectedOrder.razorpayPaymentId) && (
+                        <label className="flex items-center gap-2 text-[11px] text-rose-900 dark:text-rose-200 cursor-pointer">
+                          <input
+                            type="checkbox"
+                            checked={cancelWithRefund}
+                            onChange={(e) => setCancelWithRefund(e.target.checked)}
+                          />
+                          <span>
+                            Also initiate Razorpay refund (₹{selectedOrder.total?.toLocaleString('en-IN')}) now
+                          </span>
+                        </label>
+                      )}
+                      <div className="flex items-center justify-end gap-2">
+                        <button
+                          type="button"
+                          disabled={cancellingOrder}
+                          onClick={() => setShowCancelPrompt(false)}
+                          className="px-3 py-1 text-xs text-neutral-600 dark:text-neutral-400"
+                        >
+                          Keep Order
+                        </button>
+                        <button
+                          type="button"
+                          disabled={cancellingOrder}
+                          onClick={handleCancelOrder}
+                          className="px-3 py-1.5 rounded bg-rose-600 hover:bg-rose-700 text-white text-xs font-semibold disabled:opacity-50"
+                        >
+                          {cancellingOrder ? 'Cancelling...' : 'Confirm Cancel Order'}
+                        </button>
+                      </div>
+                    </div>
+                  )}
                 </div>
 
                 {/* 2. Customer Details & Contact Information */}
@@ -1189,6 +1364,54 @@ export default function AdminOrdersPage() {
                         {selectedOrder.paymentStatus || 'Paid'}
                       </span>
                     </div>
+
+                    <div className="flex justify-between items-center">
+                      <span className="text-[#8C837A] dark:text-[#8A837C]">Refund Status:</span>
+                      <span
+                        className={`px-2 py-0.5 rounded text-[10px] font-bold uppercase border ${getRefundBadgeStyle(
+                          selectedOrder.refundStatus
+                        )}`}
+                      >
+                        {selectedOrder.refundStatus && selectedOrder.refundStatus !== 'None'
+                          ? selectedOrder.refundStatus
+                          : 'No Refund Requested'}
+                      </span>
+                    </div>
+
+                    {selectedOrder.refundId && (
+                      <div className="flex justify-between items-center font-mono">
+                        <span className="text-[#8C837A] dark:text-[#8A837C]">Refund ID:</span>
+                        <span className="text-xs text-[#24211F] dark:text-[#E8E1DA]">
+                          {selectedOrder.refundId}
+                          {selectedOrder.amountRefunded ? ` (₹${selectedOrder.amountRefunded.toLocaleString('en-IN')})` : ''}
+                        </span>
+                      </div>
+                    )}
+
+                    {(getPrimaryStage(selectedOrder) === 'Cancelled' ||
+                      getPrimaryStage(selectedOrder) === 'Returned' ||
+                      selectedOrder.returnRequest?.status === 'approved') &&
+                      selectedOrder.paymentStatus === 'Paid' &&
+                      (!selectedOrder.refundStatus ||
+                        selectedOrder.refundStatus === 'None' ||
+                        selectedOrder.refundStatus === 'Refund Pending') &&
+                      Boolean(selectedOrder.razorpayPaymentId) && (
+                        <div className="pt-1">
+                          <button
+                            type="button"
+                            onClick={handleExecuteRefund}
+                            disabled={handlingReturnAction}
+                            className="w-full py-2 px-3 rounded bg-[#5146E5] hover:bg-[#4338CA] text-white font-semibold text-xs transition-colors disabled:opacity-50 flex items-center justify-center gap-1.5 cursor-pointer"
+                          >
+                            <CreditCard className="w-3.5 h-3.5" />
+                            <span>
+                              {handlingReturnAction
+                                ? 'Initiating Razorpay Refund...'
+                                : `Issue Razorpay Refund (₹${selectedOrder.total?.toLocaleString('en-IN')})`}
+                            </span>
+                          </button>
+                        </div>
+                      )}
 
                     <div className="pt-2 border-t border-[#E5DFD7]/60 dark:border-[#36312C]/60 space-y-1">
                       <div className="flex justify-between text-xs">

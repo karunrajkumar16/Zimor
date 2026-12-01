@@ -172,17 +172,32 @@ export const OrdersTab: React.FC<OrdersTabProps> = ({ orders }) => {
                         className={`inline-block px-2.5 py-0.5 text-[10px] uppercase tracking-wider font-semibold ${
                           order.status === 'Delivered'
                             ? 'bg-emerald-100 text-emerald-800'
-                            : order.status === 'Returned'
+                            : order.status === 'Returned' || order.status === 'RTO'
                             ? 'bg-purple-100 text-purple-800'
+                            : order.status === 'Cancelled'
+                            ? 'bg-rose-100 text-rose-800'
                             : order.status === 'Delayed'
                             ? 'bg-amber-100 text-amber-800'
-                            : order.status === 'RTO'
-                            ? 'bg-rose-100 text-rose-800'
                             : 'bg-neutral-200 text-[#000000]'
                         }`}
                       >
-                        {order.status}
+                        {order.status === 'Confirmed' || order.status === 'Processing'
+                          ? 'Order Received'
+                          : order.status}
                       </span>
+                      {order.refundStatus && order.refundStatus !== 'None' && (
+                        <span
+                          className={`inline-block px-2 py-0.5 text-[9px] uppercase font-bold tracking-wider rounded border ${
+                            order.refundStatus === 'Refund Completed'
+                              ? 'bg-purple-50 text-purple-900 border-purple-300'
+                              : order.refundStatus === 'Refund Processing'
+                              ? 'bg-indigo-50 text-indigo-900 border-indigo-300'
+                              : 'bg-amber-50 text-amber-900 border-amber-300'
+                          }`}
+                        >
+                          {order.refundStatus}
+                        </span>
+                      )}
                       {order.returnRequest && order.returnRequest.status !== 'none' && (
                         <span
                           className={`inline-block px-2 py-0.5 text-[9px] uppercase font-bold tracking-wider rounded border ${

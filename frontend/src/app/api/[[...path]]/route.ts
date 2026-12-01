@@ -21,6 +21,9 @@ const STOCK_MUTATION_PREFIXES = [
 function triggerStorefrontRevalidation(subpath: string, mutatedSlug?: string | null) {
   try {
     const clean = subpath.toLowerCase();
+    if (clean === 'reviews/upload-photo' || clean === 'reviews/cleanup-photos') {
+      return;
+    }
     const isContentMutation = REVALIDATABLE_PREFIXES.some((prefix) => clean.startsWith(prefix));
     const isStockMutation = STOCK_MUTATION_PREFIXES.some((prefix) => clean.startsWith(prefix));
     if (!isContentMutation && !isStockMutation) return;

@@ -88,7 +88,11 @@ export class RazorpayProvider implements PaymentProvider {
     if (params.amount) refundData.amount = params.amount;
     if (params.notes) refundData.notes = params.notes;
     const refund = await rz.payments.refund(params.paymentId, refundData);
-    return { success: true, refundId: refund.id };
+    return {
+      success: true,
+      refundId: refund.id,
+      status: (refund as any).status,
+    };
   }
   
   async getOrder(providerOrderId: string): Promise<PaymentOrder | null> {

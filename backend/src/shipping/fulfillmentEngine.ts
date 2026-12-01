@@ -139,12 +139,34 @@ export async function processOrderFulfillment(
     };
   }
 
+  // Atomic concurrency guard: prevent simultaneous webhook + checkout callback from pushing twice
+  if (!options?.force && order._id) {
+    const claimed = await OrderModel.findOneAndUpdate(
+      {
+        _id: order._id,
+        shiprocketShipmentId: null,
+        fulfillmentStatus: { $ne: 'processing' },
+      },
+      { $set: { fulfillmentStatus: 'processing' } },
+      { new: true }
+    );
+    if (!claimed) {
+      return {
+        success: true,
+        status: 'already_fulfilled',
+        message: 'Shiprocket synchronization is already in progress or completed for this order.',
+        orderNumber: order.orderNumber,
+      };
+    }
+    order = claimed;
+  }
+
   // 3. Mark as Fulfillment Eligible
   addOrderAuditLog(
     order,
     actor,
     'FULFILLMENT_ELIGIBILITY_CONFIRMED',
-    `Verified payment received (Status: ${order.paymentStatus}, Method: ${order.paymentMethod}). Order confirmed eligible for logistics dispatch.`
+    `Verified payment received (Status: ${order.paymentStatus}, Method: ${order.paymentMethod}). Order confirmed eligible for Shiprocket New Orders sync.`
   );
 
   // 4. Order Creation Permission Check
@@ -171,7 +193,7 @@ export async function processOrderFulfillment(
     order,
     actor,
     'FULFILLMENT_PROCESSING',
-    'Executing automated logistics synchronization: pushing order details to Shiprocket production account.'
+    'Executing automated logistics synchronization: pushing order details to Shiprocket New Orders.'
   );
   await order.save();
 
@@ -259,7 +281,9 @@ export async function processOrderFulfillment(
     order.shiprocketStatus = shipmentResult.status || 'NEW';
     order.shiprocketStatusCode = shipmentResult.statusCode || 1;
     order.pickupLocation = selectedPickupLocation;
-    order.status = 'Confirmed';
+    if (!['Delivered', 'Returned', 'Cancelled'].includes(order.status)) {
+      order.status = 'Order Received';
+    }
     order.fulfillmentStatus = 'processing';
     order.isDemoLogistics = false;
     order.shiprocketError = '';

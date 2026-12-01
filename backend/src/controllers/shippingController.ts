@@ -8,11 +8,110 @@ import { shiprocket } from '../shipping/shiprocketService.js';
 import { mockShiprocket } from '../shipping/mockShiprocketProvider.js';
 import { addOrderAuditLog, processOrderFulfillment } from '../shipping/fulfillmentEngine.js';
 import { createNotification } from '../services/notificationService.js';
+import { AuthenticatedRequest } from '../middleware/auth.js';
 
 function getOrderQuery(orderId: string) {
   return mongoose.Types.ObjectId.isValid(orderId)
     ? { $or: [{ _id: orderId }, { orderNumber: orderId }] }
     : { orderNumber: orderId };
+}
+
+function applyShiprocketTrackingSync(
+  order: any,
+  syncData: {
+    currentStatus?: string;
+    currentStatusCode?: number;
+    awb?: string;
+    courierName?: string;
+    etd?: string;
+    scans?: Array<{ date?: string; status?: string; activity?: string; location?: string }>;
+  }
+): { previousStatus: string; terminalBlocked: boolean } {
+  const previousStatus = String(order.status || 'Order Received');
+  const currentStatus = syncData.currentStatus?.trim();
+
+  if (currentStatus) {
+    order.shiprocketStatus = currentStatus;
+  }
+  if (syncData.currentStatusCode) {
+    order.shiprocketStatusCode = syncData.currentStatusCode;
+  }
+  if (syncData.awb && String(syncData.awb).trim()) {
+    const cleanAwb = String(syncData.awb).trim();
+    if (!order.awbCode) order.awbCode = cleanAwb;
+    if (!order.trackingNumber) order.trackingNumber = cleanAwb;
+  }
+  if (syncData.courierName && String(syncData.courierName).trim()) {
+    const cleanCourier = String(syncData.courierName).trim();
+    if (!order.courierPartner) order.courierPartner = cleanCourier;
+    if (!order.courierName) order.courierName = cleanCourier;
+  }
+  if (syncData.etd) {
+    order.estimatedDelivery = syncData.etd;
+  }
+
+  // Merge courier scans idempotently (works cleanly even when duplicate/out-of-order updates arrive)
+  if (Array.isArray(syncData.scans) && syncData.scans.length > 0) {
+    const existingScans = order.trackingHistory || [];
+    const existingKeys = new Set(existingScans.map((s: any) => `${s.date}_${s.activity}`));
+    const incomingScans = syncData.scans
+      .filter((s) => !existingKeys.has(`${s.date || ''}_${s.activity || s.location || ''}`))
+      .map((s) => ({
+        date: s.date || new Date().toISOString(),
+        status: s.status || currentStatus || 'UPDATE',
+        activity: s.activity || s.location || 'Shipment update',
+        location: s.location || '',
+      }));
+    if (incomingScans.length > 0) {
+      order.trackingHistory = [...incomingScans, ...existingScans];
+    }
+  }
+
+  const upperStatus = (currentStatus || '').toUpperCase();
+  const isAlreadyDelivered = previousStatus === 'Delivered';
+  const isAlreadyReturned = previousStatus === 'Returned' || previousStatus === 'RTO';
+  const isAlreadyCancelled = previousStatus === 'Cancelled';
+  let terminalBlocked = false;
+
+  if (upperStatus.includes('RTO') || upperStatus.includes('RETURN')) {
+    if (isAlreadyCancelled) {
+      terminalBlocked = true;
+    } else {
+      order.status = 'Returned';
+      order.fulfillmentStatus = 'failed';
+    }
+  } else if (upperStatus.includes('DELIVERED') || upperStatus.includes('DELIVERY DONE')) {
+    if (isAlreadyReturned || isAlreadyCancelled) {
+      terminalBlocked = true;
+    } else {
+      order.status = 'Delivered';
+      order.fulfillmentStatus = 'fulfilled';
+    }
+  } else if (upperStatus.includes('CANCEL')) {
+    if (isAlreadyDelivered || isAlreadyReturned) {
+      terminalBlocked = true;
+    } else {
+      order.status = 'Cancelled';
+      order.fulfillmentStatus = 'cancelled';
+      if (order.paymentStatus === 'Paid' && (!order.refundStatus || order.refundStatus === 'None')) {
+        order.refundStatus = 'Refund Pending';
+      }
+    }
+  } else if (upperStatus) {
+    // Pickup / manifest / in-transit / out-for-delivery events keep primary status simple ('Order Received')
+    // while never overwriting terminal Delivered/Returned/Cancelled states if webhooks arrive out of order.
+    if (isAlreadyDelivered || isAlreadyReturned || isAlreadyCancelled) {
+      terminalBlocked = true;
+    } else {
+      if (!['Order Received'].includes(order.status)) {
+        order.status = 'Order Received';
+      }
+      order.fulfillmentStatus = 'partially_fulfilled';
+    }
+  }
+
+  order.lastSyncedAt = new Date();
+  return { previousStatus, terminalBlocked };
 }
 
 /**
@@ -543,7 +642,7 @@ export async function generateLabelForOrder(req: Request, res: Response) {
 /**
  * Track shipment live & synchronize with database
  */
-export async function trackOrderShipment(req: Request, res: Response) {
+export async function trackOrderShipment(req: AuthenticatedRequest, res: Response) {
   try {
     await connectToDatabase();
     const { orderId } = req.params;
@@ -552,6 +651,18 @@ export async function trackOrderShipment(req: Request, res: Response) {
 
     if (!order) {
       return res.status(404).json({ success: false, error: 'Order not found' });
+    }
+
+    if (req.userType !== 'admin') {
+      const customer = req.customer;
+      const isOwner =
+        Boolean(customer) &&
+        (order.customerId === customer!.id ||
+          (Boolean(order.customerEmail) &&
+            order.customerEmail!.toLowerCase() === customer!.email.toLowerCase()));
+      if (!isOwner) {
+        return res.status(403).json({ success: false, error: 'Access denied for this order.' });
+      }
     }
 
     // Demo Mode Tracking: return database scans directly
@@ -587,65 +698,26 @@ export async function trackOrderShipment(req: Request, res: Response) {
     }
 
     if (tracking) {
-      order.shiprocketStatus = tracking.currentStatus || order.shiprocketStatus;
-      if (tracking.currentStatusCode) {
-        order.shiprocketStatusCode = tracking.currentStatusCode;
-      }
-      if (tracking.courierName && !order.courierPartner) {
-        order.courierPartner = tracking.courierName;
-        order.courierName = tracking.courierName;
-      }
-      if (tracking.etd) {
-        order.estimatedDelivery = tracking.etd;
-      }
-
-      if (tracking.scans && Array.isArray(tracking.scans) && tracking.scans.length > 0) {
-        order.trackingHistory = tracking.scans;
-      }
-
-      const upperStatus = (tracking.currentStatus || '').toUpperCase();
-      if (upperStatus.includes('RTO') || upperStatus.includes('RETURN')) {
-        order.status = 'Returned';
-        order.fulfillmentStatus = 'failed';
-      } else if (upperStatus.includes('DELIVERED') || upperStatus.includes('DELIVERY DONE')) {
-        order.status = 'Delivered';
-        order.fulfillmentStatus = 'fulfilled';
-      } else if (
-        upperStatus.includes('IN TRANSIT') ||
-        upperStatus.includes('OUT FOR DELIVERY') ||
-        upperStatus.includes('SHIPPED') ||
-        upperStatus.includes('REACHED AT HUB') ||
-        upperStatus.includes('OUT FOR HUB')
-      ) {
-        order.status = 'In Transit';
-        order.fulfillmentStatus = 'partially_fulfilled';
-      } else if (
-        upperStatus.includes('PICKED UP') ||
-        upperStatus.includes('PICKUP DONE') ||
-        upperStatus.includes('PICKUP COMPLETED') ||
-        upperStatus.includes('DISPATCHED') ||
-        upperStatus.includes('MANIFEST GENERATED')
-      ) {
-        order.status = 'Dispatched';
-        order.fulfillmentStatus = 'partially_fulfilled';
-      } else if (upperStatus.includes('CANCEL')) {
-        order.status = 'Cancelled';
-        order.fulfillmentStatus = 'cancelled';
-      }
-
-      order.lastSyncedAt = new Date();
+      const { previousStatus, terminalBlocked } = applyShiprocketTrackingSync(order, {
+        currentStatus: tracking.currentStatus,
+        currentStatusCode: tracking.currentStatusCode,
+        awb: tracking.awb || order.awbCode || order.trackingNumber,
+        courierName: tracking.courierName,
+        etd: tracking.etd,
+        scans: tracking.scans,
+      });
 
       addOrderAuditLog(
         order,
         'ADMIN (Manual)',
         'TRACKING_SYNCED_MANUAL',
-        `Live tracking synchronized: ${order.status} (${tracking.currentStatus}). Total scans: ${tracking.scans?.length || 0}.`
+        `Live tracking synchronized: ${order.status} (Shiprocket: ${tracking.currentStatus}). Scans: ${tracking.scans?.length || 0}.${terminalBlocked ? ' [Terminal status preserved]' : ''}`
       );
 
       await order.save();
 
       // Notify Admin on status milestone updates
-      if (order.status === 'Delivered') {
+      if (order.status === 'Delivered' && previousStatus !== 'Delivered') {
         createNotification({
           type: 'shipping_delivered',
           title: 'Order Delivered',
@@ -656,7 +728,7 @@ export async function trackOrderShipment(req: Request, res: Response) {
           dedupKey: `ship_delivered_${order.orderNumber}`,
           isDemo: Boolean(order.isDemo || order.isDemoLogistics),
         }).catch((err) => console.error('[Notification Trigger Error]', err.message));
-      } else if (order.status === 'Returned') {
+      } else if (order.status === 'Returned' && previousStatus !== 'Returned') {
         createNotification({
           type: 'order_returned',
           title: 'Order Returned / RTO',
@@ -665,17 +737,6 @@ export async function trackOrderShipment(req: Request, res: Response) {
           entityType: 'order',
           metadata: { orderNumber: order.orderNumber, status: order.status },
           dedupKey: `ship_returned_${order.orderNumber}`,
-          isDemo: Boolean(order.isDemo || order.isDemoLogistics),
-        }).catch((err) => console.error('[Notification Trigger Error]', err.message));
-      } else if (order.status === 'Dispatched') {
-        createNotification({
-          type: 'shipping_dispatched',
-          title: 'Order Dispatched',
-          message: `Order ${order.orderNumber} dispatched via ${order.courierPartner || 'Courier'} (AWB: ${order.awbCode || order.trackingNumber || 'N/A'})`,
-          entityId: order._id.toString(),
-          entityType: 'order',
-          metadata: { orderNumber: order.orderNumber, status: order.status },
-          dedupKey: `ship_dispatched_${order.orderNumber}_${order.awbCode || 'assigned'}`,
           isDemo: Boolean(order.isDemo || order.isDemoLogistics),
         }).catch((err) => console.error('[Notification Trigger Error]', err.message));
       }
@@ -987,11 +1048,20 @@ export async function handleShiprocketWebhook(req: Request, res: Response) {
       matchingConditions.push({ shiprocketShipmentId: Number(shipmentId) });
     }
     if (orderNumber) {
-      matchingConditions.push({ shiprocketOrderId: String(orderNumber).trim() });
+      const cleanOrderNum = String(orderNumber).trim();
+      const strippedOrderNum = cleanOrderNum.replace(/^TEST-/i, '');
+      matchingConditions.push({ shiprocketOrderId: cleanOrderNum });
       matchingConditions.push({
-        orderNumber: String(orderNumber).trim(),
+        orderNumber: cleanOrderNum,
         shiprocketShipmentId: { $exists: true, $ne: null },
       });
+      if (strippedOrderNum && strippedOrderNum !== cleanOrderNum) {
+        matchingConditions.push({ shiprocketOrderId: strippedOrderNum });
+        matchingConditions.push({
+          orderNumber: strippedOrderNum,
+          shiprocketShipmentId: { $exists: true, $ne: null },
+        });
+      }
     }
 
     const order = await OrderModel.findOne({ $or: matchingConditions });
@@ -1002,7 +1072,11 @@ export async function handleShiprocketWebhook(req: Request, res: Response) {
     }
 
     // Security: Test/Demo isolation
-    const isPayloadTest = Boolean(payload?.is_test || payload?.test || (orderNumber && String(orderNumber).startsWith('DEMO-')));
+    const isPayloadTest = Boolean(
+      payload?.is_test ||
+        payload?.test ||
+        (orderNumber && /^TEST-|^DEMO-/i.test(String(orderNumber).trim()))
+    );
     if (isPayloadTest && !order.isDemo && order.paymentMode !== 'test' && !order.isDemoLogistics) {
       console.warn('[Shiprocket Webhook] Prevented test payload from mutating genuine production order:', order.orderNumber);
       return;
@@ -1025,78 +1099,26 @@ export async function handleShiprocketWebhook(req: Request, res: Response) {
     }
     order.shiprocketWebhookEventsProcessed.push(String(eventId));
 
-    if (currentStatus) {
-      order.shiprocketStatus = currentStatus;
-    }
-
-    if (payload?.courier_name && !order.courierPartner) {
-      order.courierPartner = payload.courier_name;
-      order.courierName = payload.courier_name;
-    }
-
-    // Idempotent scan merging
-    if (scans && Array.isArray(scans) && scans.length > 0) {
-      const existingScans = order.trackingHistory || [];
-      const existingKeys = new Set(existingScans.map((s) => `${s.date}_${s.activity}`));
-
-      const newScans = scans
-        .filter((s: any) => !existingKeys.has(`${s.date}_${s.activity || s.location}`))
-        .map((s: any) => ({
-          date: s.date || new Date().toISOString(),
-          status: s.status || currentStatus || 'UPDATE',
-          activity: s.activity || s.location || 'In transit',
-          location: s.location || '',
-        }));
-
-      if (newScans.length > 0) {
-        order.trackingHistory = [...newScans, ...existingScans];
-      }
-    }
-
-    const statusUpper = (currentStatus || '').toUpperCase();
-    const previousStatus = order.status;
-
-    if (statusUpper.includes('RTO') || statusUpper.includes('RETURN')) {
-      order.status = 'Returned';
-      order.fulfillmentStatus = 'failed';
-    } else if (statusUpper.includes('DELIVERED') || statusUpper.includes('DELIVERY DONE')) {
-      order.status = 'Delivered';
-      order.fulfillmentStatus = 'fulfilled';
-    } else if (
-      statusUpper.includes('IN TRANSIT') ||
-      statusUpper.includes('OUT FOR DELIVERY') ||
-      statusUpper.includes('SHIPPED') ||
-      statusUpper.includes('REACHED AT HUB') ||
-      statusUpper.includes('OUT FOR HUB')
-    ) {
-      order.status = 'In Transit';
-      order.fulfillmentStatus = 'partially_fulfilled';
-    } else if (
-      statusUpper.includes('PICKED UP') ||
-      statusUpper.includes('PICKUP DONE') ||
-      statusUpper.includes('PICKUP COMPLETED') ||
-      statusUpper.includes('DISPATCHED') ||
-      statusUpper.includes('MANIFEST GENERATED')
-    ) {
-      order.status = 'Dispatched';
-      order.fulfillmentStatus = 'partially_fulfilled';
-    } else if (statusUpper.includes('CANCEL')) {
-      order.status = 'Cancelled';
-      order.fulfillmentStatus = 'cancelled';
-    }
-
-    order.lastSyncedAt = new Date();
+    const { previousStatus, terminalBlocked } = applyShiprocketTrackingSync(order, {
+      currentStatus,
+      currentStatusCode: payload?.current_status_id ? Number(payload.current_status_id) : undefined,
+      awb: awb ? String(awb) : undefined,
+      courierName: payload?.courier_name ? String(payload.courier_name) : undefined,
+      etd: payload?.etd ? String(payload.etd) : undefined,
+      scans,
+    });
 
     addOrderAuditLog(
       order,
       'SHIPROCKET_WEBHOOK',
       'STATUS_SYNC_WEBHOOK',
-      `Shiprocket webhook event received: status updated from "${previousStatus}" to "${order.status}" (${currentStatus}). Courier: ${order.courierPartner || payload?.courier_name || 'N/A'}. Event ID: ${eventId}.`
+      `Shiprocket webhook event received: status "${previousStatus}" -> "${order.status}" (Shiprocket: ${currentStatus}). Courier: ${order.courierPartner || payload?.courier_name || 'N/A'}. Event ID: ${eventId}.${terminalBlocked ? ' [Out-of-order terminal status preserved]' : ''}`
     );
 
     await order.save();
 
     // Trigger Admin Notification based on verified status transition
+    const upperCurrent = String(currentStatus || '').toUpperCase();
     if (order.status === 'Delivered' && previousStatus !== 'Delivered') {
       createNotification({
         type: 'shipping_delivered',
@@ -1119,11 +1141,17 @@ export async function handleShiprocketWebhook(req: Request, res: Response) {
         dedupKey: `ship_returned_${order.orderNumber}`,
         isDemo: Boolean(order.isDemo || order.isDemoLogistics),
       }).catch((err) => console.error('[Notification Trigger Error]', err.message));
-    } else if ((order.status === 'Dispatched' || order.status === 'In Transit') && previousStatus === 'Confirmed') {
+    } else if (
+      !terminalBlocked &&
+      (upperCurrent.includes('PICKED UP') ||
+        upperCurrent.includes('PICKUP') ||
+        upperCurrent.includes('DISPATCHED') ||
+        upperCurrent.includes('AWB ASSIGNED'))
+    ) {
       createNotification({
         type: 'shipping_dispatched',
-        title: 'Order Dispatched',
-        message: `Order ${order.orderNumber} picked up/dispatched (${currentStatus})`,
+        title: 'Order Picked Up / Dispatched',
+        message: `Order ${order.orderNumber} update from Shiprocket (${currentStatus})`,
         entityId: order._id.toString(),
         entityType: 'order',
         metadata: { orderNumber: order.orderNumber, awb, courier: order.courierPartner },

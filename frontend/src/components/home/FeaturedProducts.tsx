@@ -69,18 +69,13 @@ export const FeaturedProducts: React.FC<FeaturedProductsProps> = ({
   };
 
   return (
-    <section className="pt-8 sm:pt-14 pb-10 sm:pb-16 bg-white" aria-label="Our Collection">
+    <section className="py-10 sm:py-14 lg:py-16 bg-white overflow-x-clip" aria-label="Our Collection">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         {/* Section Header with Left/Right Selectable Controls on Mobile */}
-        <div className="flex items-end justify-between mb-4 sm:mb-8">
-          <div>
-            <p className="text-[10px] sm:text-[11px] uppercase tracking-[0.25em] text-[#000000] font-bold mb-1 font-primary">
-              Curated Silhouettes
-            </p>
-            <h2 className="font-primary text-2xl sm:text-3xl lg:text-4xl font-normal text-ink tracking-tight leading-none">
-              Our Collection
-            </h2>
-          </div>
+        <div className="flex items-end justify-between mb-5 sm:mb-8">
+          <h2 className="font-primary text-[22px] sm:text-3xl lg:text-4xl font-medium text-ink tracking-tight leading-none">
+            Our Collection
+          </h2>
 
           <div className="flex items-center gap-3">
             {/* Mobile Left & Right Selectable Buttons */}
@@ -136,7 +131,7 @@ export const FeaturedProducts: React.FC<FeaturedProductsProps> = ({
           <div
             ref={trackRef}
             onScroll={handleScroll}
-            className="flex lg:grid lg:grid-cols-4 overflow-x-auto lg:overflow-visible snap-x snap-mandatory scroll-smooth no-scrollbar gap-3 sm:gap-5 lg:gap-7 pb-2 -mx-4 px-4 sm:mx-0 sm:px-0"
+            className="flex lg:grid lg:grid-cols-4 overflow-x-auto lg:overflow-visible snap-x snap-mandatory scroll-smooth no-scrollbar gap-3.5 sm:gap-5 lg:gap-7 pb-2 -mx-4 px-4 sm:mx-0 sm:px-0"
             style={{
               scrollbarWidth: 'none',
               msOverflowStyle: 'none',
@@ -148,7 +143,7 @@ export const FeaturedProducts: React.FC<FeaturedProductsProps> = ({
             {featuredList.map((product) => (
               <div
                 key={product.id}
-                className="w-[47vw] min-w-[165px] max-w-[215px] sm:w-[32vw] lg:w-auto lg:max-w-none shrink-0 snap-start"
+                className="w-[46vw] min-w-[160px] max-w-[210px] sm:w-[32vw] lg:w-auto lg:max-w-none shrink-0 snap-start"
               >
                 <ProductCard
                   product={product}
@@ -178,17 +173,14 @@ export const FeaturedProducts: React.FC<FeaturedProductsProps> = ({
         )}
 
         {/* View All CTA Button — Mobile & Desktop */}
-        <div className="mt-8 sm:mt-14 text-center">
+        <div className="mt-7 sm:mt-12 text-center">
           <Link
             href="/shop"
-            className="group inline-flex items-center justify-center gap-2 px-7 py-3 sm:px-12 sm:py-4 rounded-full border border-ink text-ink hover:bg-ink hover:text-white transition-all duration-300 font-primary text-xs sm:text-sm font-medium tracking-normal shadow-xs hover:shadow-md hover:scale-[1.02] active:scale-[0.98]"
+            className="group inline-flex items-center justify-center gap-2 px-7 py-2.5 sm:px-10 sm:py-3.5 rounded-full border border-ink text-ink hover:bg-ink hover:text-white transition-all duration-300 font-primary text-[13px] sm:text-sm font-medium tracking-normal shadow-xs hover:shadow-md hover:scale-[1.02] active:scale-[0.98]"
           >
             <span>View All Bags ({effectiveProducts.length})</span>
             <ArrowRight className="w-3.5 h-3.5 transition-transform duration-300 group-hover:translate-x-1" />
           </Link>
-          <p className="text-[10px] sm:text-xs text-ink-muted mt-3 uppercase tracking-wider font-secondary">
-            Complimentary Express Shipping Across India • 7-Day Easy Returns • COD Available
-          </p>
         </div>
       </div>
 

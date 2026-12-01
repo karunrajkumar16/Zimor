@@ -57,7 +57,7 @@ export async function getStats(req: Request, res: Response) {
     }, 0);
 
     const totalOrders = productionOrders.length;
-    const pendingOrders = productionOrders.filter((o: any) => ['Processing', 'Confirmed', 'Pending'].includes(o.status)).length;
+    const pendingOrders = productionOrders.filter((o: any) => ['Order Received', 'Processing', 'Confirmed', 'Pending'].includes(o.status)).length;
     const completedOrders = productionOrders.filter((o: any) => o.status === 'Delivered').length;
     const totalProducts = products.length;
     const lowStockProducts = products.filter((p: any) => (p.stock ?? 0) <= 5).length;

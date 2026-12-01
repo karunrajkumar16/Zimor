@@ -3,14 +3,6 @@
 import React, { useEffect, useState, useRef } from 'react';
 import Link from 'next/link';
 import Image from 'next/image';
-import localFont from 'next/font/local';
-
-const inter = localFont({
-  src: '../fonts/inter.woff2',
-  weight: '400 700',
-  display: 'swap',
-  variable: '--font-inter',
-});
 import { usePathname, useRouter } from 'next/navigation';
 import {
   LayoutDashboard,
@@ -499,7 +491,7 @@ function AdminLayoutInner({ children }: { children: React.ReactNode }) {
 
   return (
     <div
-      className={`min-h-screen flex flex-col lg:flex-row admin-panel-theme ${inter.variable} transition-colors duration-150 ${isDark ? 'bg-[#121824] text-[#E2E8F0]' : 'bg-[#F1F5F9] text-[#1C2434]'
+      className={`min-h-screen flex flex-col lg:flex-row admin-panel-theme transition-colors duration-150 ${isDark ? 'bg-[#121824] text-[#E2E8F0]' : 'bg-[#F1F5F9] text-[#1C2434]'
         }`}
     >
       {/* Mobile Sidebar Overlay */}

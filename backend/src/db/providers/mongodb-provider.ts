@@ -12,7 +12,18 @@ import { SiteContentModel } from '../models/SiteContent.js';
 import { MediaItemModel } from '../models/MediaItem.js';
 import { AdminUserModel } from '../models/AdminUser.js';
 import { ReviewModel } from '../models/Review.js';
-import { Product, Order, CustomerReview } from '../../types/index.js';
+import {
+  Product,
+  Order,
+  CustomerReview,
+  ReviewStatus,
+  ReviewStatsSummary,
+  AdminReviewStats,
+} from '../../types/index.js';
+import {
+  computeReviewStatsFromList,
+  syncProductReviewStats,
+} from '../../utils/reviewReconciliation.js';
 import { readCache } from '../../utils/readCache.js';
 import {
   sortProductsByDisplayOrder,
@@ -267,9 +278,10 @@ export class MongoDatabaseProvider implements DatabaseProvider {
       discount: data.discount,
       shippingFee: data.shipping,
       total: data.total,
-      status: 'Confirmed',
-      trackingNumber: `ZMR-EXP-${Math.floor(1000000 + Math.random() * 9000000)}`,
-      courierName: 'BlueDart Express',
+      status: 'Order Received',
+      refundStatus: 'None',
+      trackingNumber: '',
+      courierName: '',
       estimatedDelivery: new Date(Date.now() + 4 * 24 * 60 * 60 * 1000).toLocaleDateString('en-US', {
         month: 'long',
         day: 'numeric',
@@ -413,21 +425,233 @@ export class MongoDatabaseProvider implements DatabaseProvider {
     if (cached) return cached;
 
     await connectToDatabase();
-    const query = slug ? { productSlug: slug } : {};
+    const query: Record<string, unknown> = { status: 'approved' };
+    if (slug) {
+      query.productSlug = slug;
+    }
     const docs = await ReviewModel.find(query).sort({ createdAt: -1 }).lean();
-    const result = docs.map((d: any) => ({
-      ...d,
-      id: d._id ? d._id.toString() : d.id,
-    })) as CustomerReview[];
+    const result = docs.map((d: any) => {
+      const { customerEmail: _email, moderationNote: _note, moderatedBy: _mod, ...publicFields } = d;
+      return {
+        ...publicFields,
+        id: d._id ? d._id.toString() : d.id,
+        status: (d.status || 'approved') as ReviewStatus,
+      };
+    }) as CustomerReview[];
     readCache.set(cacheKey, result);
     return result;
   }
 
+  async getProductReviewStats(slug: string): Promise<ReviewStatsSummary> {
+    const cacheKey = `reviews:stats:${slug}`;
+    const cached = readCache.get<ReviewStatsSummary>(cacheKey);
+    if (cached) return cached;
+
+    await connectToDatabase();
+    const approvedDocs = await ReviewModel.find({
+      productSlug: slug,
+      status: 'approved',
+    })
+      .select('rating')
+      .lean();
+    const stats = computeReviewStatsFromList(approvedDocs);
+    readCache.set(cacheKey, stats);
+    return stats;
+  }
+
   async createReview(data: Omit<CustomerReview, 'id'>): Promise<CustomerReview> {
     await connectToDatabase();
-    const created = await ReviewModel.create(data);
+    const created = await ReviewModel.create({
+      ...data,
+      status: data.status || 'approved',
+    });
+    if (created.productSlug) {
+      await syncProductReviewStats(created.productSlug);
+    }
     readCache.invalidatePrefix('reviews:');
     return created.toJSON() as CustomerReview;
+  }
+
+  async getAdminReviews(filters?: {
+    search?: string;
+    productSlug?: string;
+    status?: string;
+    rating?: number;
+    sort?: string;
+    page?: number;
+    limit?: number;
+  }): Promise<{
+    reviews: CustomerReview[];
+    products: Array<{ id: string; slug: string; name: string }>;
+    total: number;
+    page: number;
+    limit: number;
+    totalPages: number;
+    stats: AdminReviewStats;
+  }> {
+    await connectToDatabase();
+
+    // Fetch all products to power dropdown & attach thumbnails/links without N+1 queries
+    const productDocs = await ProductModel.find({})
+      .select('_id slug name images sortOrder createdAt')
+      .sort({ sortOrder: 1, createdAt: -1 })
+      .lean();
+    const productBySlug = new Map<string, any>();
+    const productById = new Map<string, any>();
+    for (const p of productDocs) {
+      productBySlug.set(p.slug, p);
+      if (p._id) productById.set(p._id.toString(), p);
+    }
+
+    const products = productDocs.map((p: any) => ({
+      id: p._id ? p._id.toString() : p.slug,
+      slug: p.slug,
+      name: p.name,
+    }));
+
+    // Global stats from actual DB records
+    const allStatsRows = await ReviewModel.find({}).select('status rating').lean();
+    const totalReviews = allStatsRows.length;
+    const approvedRows = allStatsRows.filter((r: any) => (r.status || 'approved') === 'approved');
+    const pendingRows = allStatsRows.filter((r: any) => r.status === 'pending');
+    const rejectedRows = allStatsRows.filter((r: any) => r.status === 'rejected');
+
+    const avgAll =
+      totalReviews > 0
+        ? Number(
+            (allStatsRows.reduce((s: number, r: any) => s + Number(r.rating || 0), 0) / totalReviews).toFixed(1)
+          )
+        : 0;
+    const avgApproved =
+      approvedRows.length > 0
+        ? Number(
+            (
+              approvedRows.reduce((s: number, r: any) => s + Number(r.rating || 0), 0) /
+              approvedRows.length
+            ).toFixed(1)
+          )
+        : 0;
+
+    const stats: AdminReviewStats = {
+      totalReviews,
+      approvedReviews: approvedRows.length,
+      pendingReviews: pendingRows.length,
+      rejectedReviews: rejectedRows.length,
+      averageRating: avgAll,
+      averageApprovedRating: avgApproved,
+    };
+
+    const andConditions: Record<string, unknown>[] = [];
+    if (filters?.productSlug && filters.productSlug !== 'all') {
+      const targetProd = productBySlug.get(filters.productSlug);
+      if (targetProd?._id) {
+        andConditions.push({
+          $or: [
+            { productSlug: filters.productSlug },
+            { productId: targetProd._id.toString() },
+          ],
+        });
+      } else {
+        andConditions.push({ productSlug: filters.productSlug });
+      }
+    }
+    if (filters?.status && filters.status !== 'all') {
+      andConditions.push({ status: filters.status });
+    }
+    if (filters?.rating && filters.rating >= 1 && filters.rating <= 5) {
+      andConditions.push({ rating: filters.rating });
+    }
+    if (filters?.search && filters.search.trim()) {
+      const escaped = filters.search.trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      const regex = new RegExp(escaped, 'i');
+      andConditions.push({
+        $or: [
+          { userName: regex },
+          { customerEmail: regex },
+          { productName: regex },
+          { productSlug: regex },
+          { title: regex },
+          { comment: regex },
+        ],
+      });
+    }
+
+    const query: Record<string, unknown> =
+      andConditions.length > 0 ? { $and: andConditions } : {};
+
+    let sortObj: Record<string, 1 | -1> = { createdAt: -1 };
+    if (filters?.sort === 'oldest') sortObj = { createdAt: 1 };
+    else if (filters?.sort === 'highest') sortObj = { rating: -1, createdAt: -1 };
+    else if (filters?.sort === 'lowest') sortObj = { rating: 1, createdAt: -1 };
+
+    const page = Math.max(1, Number(filters?.page || 1));
+    const limit = Math.min(100, Math.max(1, Number(filters?.limit || 20)));
+
+    const [total, docs] = await Promise.all([
+      ReviewModel.countDocuments(query),
+      ReviewModel.find(query)
+        .sort(sortObj)
+        .skip((page - 1) * limit)
+        .limit(limit)
+        .lean(),
+    ]);
+
+    const reviews = docs.map((d: any) => {
+      const matchedProduct =
+        (d.productId && productById.get(d.productId)) ||
+        productBySlug.get(d.productSlug) ||
+        productDocs.find((p) => d.productSlug?.startsWith(p.slug));
+      return {
+        ...d,
+        id: d._id ? d._id.toString() : d.id,
+        status: (d.status || 'approved') as ReviewStatus,
+        productImage: matchedProduct?.images?.[0]?.url || '',
+        productSlug: d.productSlug,
+        productLinkSlug: matchedProduct?.slug || d.productSlug,
+      };
+    }) as CustomerReview[];
+
+    return {
+      reviews,
+      products,
+      total,
+      page,
+      limit,
+      totalPages: Math.max(1, Math.ceil(total / limit)),
+      stats,
+    };
+  }
+
+  async getReviewById(id: string): Promise<CustomerReview | null> {
+    await connectToDatabase();
+    if (!mongoose.Types.ObjectId.isValid(id)) return null;
+    const d: any = await ReviewModel.findById(id).lean();
+    if (!d) return null;
+    const matchedProduct: any =
+      (d.productId && mongoose.Types.ObjectId.isValid(d.productId)
+        ? await ProductModel.findById(d.productId).select('slug name images').lean()
+        : null) || (await ProductModel.findOne({ slug: d.productSlug }).select('slug name images').lean());
+
+    return {
+      ...d,
+      id: d._id ? d._id.toString() : d.id,
+      status: (d.status || 'approved') as ReviewStatus,
+      productImage: matchedProduct?.images?.[0]?.url || '',
+    } as CustomerReview;
+  }
+
+  async deleteReview(id: string): Promise<CustomerReview | null> {
+    await connectToDatabase();
+    if (!mongoose.Types.ObjectId.isValid(id)) return null;
+    const deleted = await ReviewModel.findByIdAndDelete(id);
+    if (!deleted) return null;
+
+    const plain = deleted.toJSON() as CustomerReview;
+    if (plain.productSlug) {
+      await syncProductReviewStats(plain.productSlug);
+    }
+    readCache.invalidatePrefix('reviews:');
+    return plain;
   }
 
   // MEDIA

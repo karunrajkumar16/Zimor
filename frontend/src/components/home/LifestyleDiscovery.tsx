@@ -184,7 +184,6 @@ export const LifestyleDiscovery: React.FC<LifestyleDiscoveryProps> = ({
   const isCraftedPublished = dynamicCrafted?.isPublished ?? STATIC_CRAFTED_CONFIG.isPublished;
 
   const lifestyleHeading = dynamicLifestyle?.heading || STATIC_LIFESTYLE_CONFIG.heading;
-  const lifestyleEyebrow = dynamicLifestyle?.eyebrow || STATIC_LIFESTYLE_CONFIG.eyebrow;
   const lifestyleSubheading = dynamicLifestyle?.subheading || STATIC_LIFESTYLE_CONFIG.subheading;
   const lifestyleExploreLink = dynamicLifestyle?.exploreLink || STATIC_LIFESTYLE_CONFIG.exploreLink;
   const lifestyleExploreText = dynamicLifestyle?.exploreText || STATIC_LIFESTYLE_CONFIG.exploreText;
@@ -316,26 +315,21 @@ export const LifestyleDiscovery: React.FC<LifestyleDiscoveryProps> = ({
   }
 
   return (
-    <section ref={sectionRef} className="pt-10 sm:pt-16 pb-0 bg-canvas content-auto" aria-label="Shop by Lifestyle">
+    <section ref={sectionRef} className="pt-10 sm:pt-14 pb-0 bg-canvas overflow-x-clip content-auto" aria-label="Shop by Lifestyle">
       {/* 1. SHOP BY LIFESTYLE */}
       {isLifestylePublished && (
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          {/* Section Header: Static layout & typography */}
-          <div className="mb-6 sm:mb-10">
-            {lifestyleEyebrow && (
-              <p className="text-[10px] sm:text-[11px] uppercase tracking-[0.25em] text-[#000000] font-bold mb-1.5 font-primary">
-                {lifestyleEyebrow}
-              </p>
-            )}
-            <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3">
+          {/* Section Header */}
+          <div className="mb-5 sm:mb-9">
+            <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-2.5 sm:gap-3">
               <div>
                 {lifestyleHeading && (
-                  <h2 className="font-primary text-2xl sm:text-3xl lg:text-4xl font-normal text-ink tracking-tight leading-tight">
+                  <h2 className="font-primary text-[22px] sm:text-3xl lg:text-4xl font-medium text-ink tracking-tight leading-tight">
                     {lifestyleHeading}
                   </h2>
                 )}
                 {lifestyleSubheading && (
-                  <p className="text-xs sm:text-sm text-ink-secondary mt-1 font-normal max-w-xl leading-relaxed">
+                  <p className="text-[13px] sm:text-sm text-ink-secondary mt-1.5 font-normal max-w-xl leading-relaxed">
                     {lifestyleSubheading}
                   </p>
                 )}
@@ -343,7 +337,7 @@ export const LifestyleDiscovery: React.FC<LifestyleDiscoveryProps> = ({
               {lifestyleExploreLink && (
                 <Link
                   href={lifestyleExploreLink}
-                  className="inline-flex items-center gap-1.5 font-primary text-xs sm:text-sm font-medium tracking-normal text-ink hover:text-[#b4b4b4] transition-colors shrink-0"
+                  className="inline-flex items-center gap-1.5 font-primary text-[13px] sm:text-sm font-medium tracking-normal text-ink hover:text-ink-muted transition-colors shrink-0 pt-0.5 sm:pt-0"
                 >
                   <span>{lifestyleExploreText}</span>
                   <ArrowRight className="w-3.5 h-3.5" />
@@ -353,12 +347,12 @@ export const LifestyleDiscovery: React.FC<LifestyleDiscoveryProps> = ({
           </div>
 
           {/* Editorial Photography Cards:
-              - Mobile: Comfortable horizontal swipable carousel with natural peek (~68vw) & snap
+              - Mobile: Comfortable horizontal swipable carousel with natural peek (~74vw) & snap
               - Desktop: Pure 3-Column Luxury Grid (md:grid-cols-3) */}
           <div
             ref={trackRef}
             onScroll={handleTrackScroll}
-            className="flex md:grid md:grid-cols-3 overflow-x-auto md:overflow-visible snap-x snap-mandatory scroll-smooth no-scrollbar gap-3 sm:gap-4 lg:gap-4 pb-2 -mx-4 px-4 sm:mx-0 sm:px-0 mb-3 sm:mb-8 md:mb-12"
+            className="flex md:grid md:grid-cols-3 overflow-x-auto md:overflow-visible snap-x snap-mandatory scroll-smooth no-scrollbar gap-3.5 sm:gap-4 lg:gap-4 pb-2 -mx-4 px-4 sm:mx-0 sm:px-0 mb-3 sm:mb-8 md:mb-12"
             style={{
               scrollbarWidth: 'none',
               msOverflowStyle: 'none',
@@ -375,7 +369,7 @@ export const LifestyleDiscovery: React.FC<LifestyleDiscoveryProps> = ({
                 <Link
                   key={pillar.id || idx}
                   href={pillar.href || '/shop'}
-                  className="group relative h-[380px] sm:h-[460px] md:h-[520px] lg:h-[600px] w-[68vw] min-w-[245px] max-w-[290px] sm:w-[320px] sm:max-w-none md:w-full shrink-0 snap-start rounded-xl md:rounded-xs overflow-hidden text-left transition-all duration-500 cursor-pointer block border border-line/20 bg-[#1A1816] shadow-sm hover:shadow-lg"
+                  className="group relative h-[360px] sm:h-[440px] md:h-[520px] lg:h-[600px] w-[74vw] min-w-[245px] max-w-[300px] sm:w-[320px] sm:max-w-none md:w-full shrink-0 snap-start rounded-xl md:rounded-xs overflow-hidden text-left transition-all duration-500 cursor-pointer block border border-line/20 bg-[#1A1816] shadow-sm hover:shadow-lg"
                 >
                   {/* Inner Image Canvas: Oversized & Translates Smoothly Inside the Locked Fixed Container */}
                   <div
@@ -422,26 +416,21 @@ export const LifestyleDiscovery: React.FC<LifestyleDiscoveryProps> = ({
                     </div>
                   )}
 
-                  {/* Bottom Overlay Content: Fully hardcoded typography & structure */}
-                  <div className="absolute bottom-0 left-0 right-0 p-4 sm:p-5 text-white z-10 space-y-1.5 sm:space-y-2 pointer-events-none drop-shadow-[0_1.5px_3px_rgba(0,0,0,0.85)]">
-                    {pillar.eyebrow && (
-                      <p className="font-primary text-[9px] sm:text-[10px] uppercase tracking-[0.2em] text-white/80 font-medium">
-                        {pillar.eyebrow}
-                      </p>
-                    )}
+                  {/* Bottom Overlay Content */}
+                  <div className="absolute bottom-0 left-0 right-0 p-4 sm:p-5 text-white z-10 space-y-1 sm:space-y-1.5 pointer-events-none drop-shadow-[0_1.5px_3px_rgba(0,0,0,0.85)]">
                     <h3 className="font-primary font-semibold text-white text-lg sm:text-xl lg:text-2xl leading-tight tracking-tight">
                       {pillar.name}
                     </h3>
-                    <p className="font-secondary text-[11px] sm:text-xs text-white/90 font-normal leading-relaxed line-clamp-1 sm:line-clamp-none">
+                    <p className="font-secondary text-xs text-white/90 font-normal leading-relaxed line-clamp-1 sm:line-clamp-none">
                       {pillar.subtitle}
                     </p>
 
-                    {/* Bottom Action Line: Unified design & static "Explore" label */}
-                    <div className="pt-2 sm:pt-2.5 border-t border-white/20 flex items-center justify-between text-xs pointer-events-auto">
-                      <span className="font-primary font-medium text-white/90 flex items-center gap-1 group-hover:text-white text-[11px] sm:text-xs">
+                    {/* Bottom Action Line */}
+                    <div className="pt-2 border-t border-white/20 flex items-center justify-between text-xs pointer-events-auto">
+                      <span className="font-primary font-medium text-white/90 flex items-center gap-1 group-hover:text-white text-[11.5px] sm:text-xs truncate pr-2">
                         <span>{pillar.silhouette}</span>
                       </span>
-                      <span className="inline-flex items-center gap-1 font-primary text-[10px] sm:text-[11px] uppercase tracking-wider font-semibold text-white/90 group-hover:text-white group-hover:translate-x-1 transition-all">
+                      <span className="inline-flex items-center gap-1 font-primary text-xs font-medium text-white/95 group-hover:text-white group-hover:translate-x-1 transition-all shrink-0">
                         <span>Explore</span>
                         <ArrowRight className="w-3.5 h-3.5" />
                       </span>
@@ -454,14 +443,14 @@ export const LifestyleDiscovery: React.FC<LifestyleDiscoveryProps> = ({
 
           {/* Mobile Slide Position Indicators */}
           {visibleCards.length > 1 && (
-            <div className="flex md:hidden items-center justify-center gap-2 mb-8 -mt-1">
+            <div className="flex md:hidden items-center justify-center gap-1.5 mt-2 mb-8">
               {visibleCards.map((pillar, idx) => (
                 <button
                   key={pillar.id || idx}
                   type="button"
                   onClick={() => scrollToPillar(idx)}
-                  className={`h-1.5 transition-all duration-300 rounded-full ${
-                    activeMobileIndex === idx ? 'w-8 bg-ink' : 'w-2 bg-line hover:bg-ink-muted'
+                  className={`h-1 transition-all duration-300 rounded-full ${
+                    activeMobileIndex === idx ? 'w-6 bg-ink' : 'w-1.5 bg-line hover:bg-ink-muted'
                   }`}
                   aria-label={`Go to slide - ${pillar.name}`}
                 />
@@ -474,9 +463,9 @@ export const LifestyleDiscovery: React.FC<LifestyleDiscoveryProps> = ({
       {/* 2. CRAFTED IN INDIA: Strathberry/Cafuné-Style 50/50 Full-Width Split Showcase */}
       {isCraftedPublished && (
         <div className="w-full">
-          <div className="grid grid-cols-1 lg:grid-cols-2 w-full min-h-[520px] lg:min-h-[640px]">
+          <div className="grid grid-cols-1 lg:grid-cols-2 w-full min-h-[460px] lg:min-h-[640px]">
             {/* Left 50%: Full Bleed Craftsmanship Video Container (Deferred until near viewport) */}
-            <div ref={craftContainerRef} className="relative w-full h-[360px] sm:h-[480px] lg:h-full min-h-[360px] lg:min-h-[640px] bg-[#1A1816] overflow-hidden">
+            <div ref={craftContainerRef} className="relative w-full h-[300px] sm:h-[460px] lg:h-full min-h-[300px] lg:min-h-[640px] bg-[#1A1816] overflow-hidden">
               {craftedPosterUrl && craftedPosterUrl.trim() && (
                 <Image
                   src={craftedPosterUrl}
@@ -520,14 +509,14 @@ export const LifestyleDiscovery: React.FC<LifestyleDiscoveryProps> = ({
             </div>
 
             {/* Right 50%: Seamless Continuous Clean Editorial Panel */}
-            <div className="p-8 sm:p-14 lg:p-20 xl:p-24 flex flex-col items-center justify-center text-center bg-white">
+            <div className="px-4 py-9 sm:p-14 lg:p-20 xl:p-24 flex flex-col items-center justify-center text-center bg-white">
               {/* Title: Crafted in India (Static Heading) */}
-              <h3 className="font-primary text-[38px] sm:text-[46px] md:text-[52px] font-normal text-ink tracking-tight mb-7 sm:mb-9 leading-none">
+              <h3 className="font-primary text-[26px] sm:text-[42px] md:text-[52px] font-medium sm:font-normal text-ink tracking-tight mb-5 sm:mb-8 leading-[1.12]">
                 {craftedHeading}
               </h3>
 
               {/* Inset Landscape Photograph Container: Dimensions strictly preserved to prevent layout shift */}
-              <div className="relative w-full max-w-[460px] aspect-[3/2] overflow-hidden mb-7 sm:mb-9 bg-neutral-100 dark:bg-neutral-900 rounded-xs">
+              <div className="relative w-full max-w-[460px] aspect-[3/2] overflow-hidden mb-5 sm:mb-8 bg-neutral-100 dark:bg-neutral-900 rounded-xs">
                 {craftedSupportingImage && craftedSupportingImage.trim() ? (
                   <Image
                     src={craftedSupportingImage}

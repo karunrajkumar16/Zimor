@@ -66,7 +66,7 @@ const ShoppableVideoCard = memo<ShoppableVideoCardProps>(({
         if (entry.isIntersecting) {
           setShouldMountVideo(true);
           if (entry.intersectionRatio >= 0.25 && videoRef.current) {
-            videoRef.current.play().then(() => setIsPlaying(true)).catch(() => {});
+            videoRef.current.play().then(() => setIsPlaying(true)).catch(() => { });
           }
         } else if (videoRef.current) {
           videoRef.current.pause();
@@ -89,7 +89,7 @@ const ShoppableVideoCard = memo<ShoppableVideoCardProps>(({
   return (
     <div
       ref={cardRef}
-      className="group relative flex-none w-[220px] sm:w-[240px] md:w-[260px] aspect-[9/16] rounded-xl overflow-hidden bg-neutral-900 shadow-sm snap-start select-none transform-gpu isolate border border-line/40"
+      className="group relative flex-none w-[205px] sm:w-[240px] md:w-[260px] aspect-[9/16] rounded-xl overflow-hidden bg-neutral-900 shadow-sm snap-start select-none transform-gpu isolate border border-line/40"
       style={{
         contain: 'paint layout',
         contentVisibility: 'auto',
@@ -283,17 +283,17 @@ export const ShopByVideo: React.FC<ShopByVideoProps> = ({
 
   return (
     <section
-      className="py-10 sm:py-14 lg:py-18 bg-white select-none overflow-hidden content-auto"
+      className="py-10 sm:py-14 lg:py-16 bg-white select-none overflow-hidden content-auto"
       aria-label="Shop by Video"
     >
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-        {/* Clean, Clutter-Free Miraggio-Inspired Header */}
+        {/* Clean, Clutter-Free Header */}
         <div className="flex items-end justify-between gap-4 mb-5 sm:mb-7">
           <div>
-            <h2 className="font-primary text-xl sm:text-2xl md:text-3xl font-medium text-ink tracking-tight leading-tight">
+            <h2 className="font-primary text-[22px] sm:text-2xl md:text-3xl font-medium text-ink tracking-tight leading-tight">
               Shop by Video
             </h2>
-            <p className="text-xs sm:text-[13px] text-ink-muted mt-1 font-normal max-w-lg leading-relaxed">
+            <p className="text-[13px] text-ink-muted mt-1.5 font-normal max-w-lg leading-relaxed">
               Experience how each handbag fits, moves, and styles in real workday motion.{' '}
               <a
                 href={SOCIAL_LINKS.instagram}
@@ -344,17 +344,17 @@ export const ShopByVideo: React.FC<ShopByVideoProps> = ({
             ? Array.from({ length: 4 }).map((_, idx) => (
                 <div
                   key={`video-skeleton-${idx}`}
-                  className="flex-none w-[220px] sm:w-[240px] md:w-[260px] aspect-[9/16] rounded-xl bg-canvas-card animate-pulse border border-line/40"
+                  className="flex-none w-[205px] sm:w-[240px] md:w-[260px] aspect-[9/16] rounded-xl bg-canvas-card animate-pulse border border-line/40"
                 />
               ))
             : shoppableVideos.map((item) => (
-                <ShoppableVideoCard
-                  key={item.id}
-                  item={item}
-                  onAddToCart={handleAddToCartFromVideo}
-                  isAdded={addedProductId === item.product.id}
-                />
-              ))}
+              <ShoppableVideoCard
+                key={item.id}
+                item={item}
+                onAddToCart={handleAddToCartFromVideo}
+                isAdded={addedProductId === item.product.id}
+              />
+            ))}
         </div>
       </div>
     </section>

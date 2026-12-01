@@ -5,6 +5,7 @@ import {
   trackOrder,
   createOrder,
   updateOrderStatus,
+  cancelOrder,
   downloadOrderInvoice,
   requestOrderReturn,
   reviewReturnRequest,
@@ -19,6 +20,7 @@ const router = Router();
 router.get('/track', trackOrder);
 router.get('/', requireAdminAuth, getOrders);
 router.get('/:orderNumber/invoice', authenticateCustomerOrAdmin, downloadOrderInvoice);
+router.post('/:orderNumber/cancel', requireAdminAuth, cancelOrder);
 router.post('/:orderNumber/return-request', authenticateCustomerOrAdmin, requestOrderReturn);
 router.post('/:orderNumber/return-decision', requireAdminAuth, reviewReturnRequest);
 router.post('/:orderNumber/return-inspection', requireAdminAuth, inspectAndRestockReturnedOrder);

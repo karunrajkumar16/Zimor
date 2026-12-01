@@ -1,11 +1,23 @@
 // /src/lib/db/providers/interface.ts
 // Provider interface for database operations — swap JSON ↔ MongoDB via config
 
-import { 
-  Product, Order, CustomerReview 
+import {
+  Product,
+  Order,
+  CustomerReview,
+  ReviewStatus,
+  ReviewStatsSummary,
+  AdminReviewStats,
 } from '../../types/index.js';
 
-export type { Product, Order, CustomerReview };
+export type {
+  Product,
+  Order,
+  CustomerReview,
+  ReviewStatus,
+  ReviewStatsSummary,
+  AdminReviewStats,
+};
 
 export interface AdminUser {
   id: string;
@@ -151,7 +163,27 @@ export interface DatabaseProvider {
 
   // Reviews
   getReviewsBySlug(slug: string): Promise<CustomerReview[]>;
+  getProductReviewStats(slug: string): Promise<ReviewStatsSummary>;
   createReview(data: Omit<CustomerReview, 'id'>): Promise<CustomerReview>;
+  getAdminReviews(filters?: {
+    search?: string;
+    productSlug?: string;
+    status?: string;
+    rating?: number;
+    sort?: string;
+    page?: number;
+    limit?: number;
+  }): Promise<{
+    reviews: CustomerReview[];
+    products: Array<{ id: string; slug: string; name: string }>;
+    total: number;
+    page: number;
+    limit: number;
+    totalPages: number;
+    stats: AdminReviewStats;
+  }>;
+  getReviewById(id: string): Promise<CustomerReview | null>;
+  deleteReview(id: string): Promise<CustomerReview | null>;
 
   // Media
   getMediaItems(folder?: string): Promise<MediaItem[]>;

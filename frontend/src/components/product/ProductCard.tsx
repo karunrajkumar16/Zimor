@@ -44,8 +44,8 @@ export const ProductCard: React.FC<ProductCardProps> = ({
 
   return (
     <div className="group flex flex-col relative bg-transparent">
-      {/* Frameless Studio Image Canvas — Louis Vuitton Reference Style */}
-      <div className="relative w-full aspect-square sm:aspect-[4/5] bg-white overflow-hidden flex items-center justify-center">
+      {/* Frameless Studio Image Canvas */}
+      <div className="relative w-full aspect-[4/5] bg-white overflow-hidden flex items-center justify-center">
         <Link href={`/product/${product.slug}`} className="block w-full h-full relative" aria-label={`View ${product.name}`}>
           <Image
             src={product.images[selectedImageIndex]?.url || product.images[0]?.url}
@@ -56,14 +56,14 @@ export const ProductCard: React.FC<ProductCardProps> = ({
             loading={priority ? 'eager' : 'lazy'}
             decoding="async"
             sizes="(max-width: 640px) 48vw, (max-width: 1024px) 33vw, 25vw"
-            className={`object-contain p-3.5 sm:p-5 lg:p-6 ${product.isComingSoon ? 'filter blur-[7px] scale-105' : ''
+            className={`object-contain p-3 sm:p-5 lg:p-6 ${product.isComingSoon ? 'filter blur-[7px] scale-105' : ''
               }`}
           />
         </Link>
 
         {/* Top Left: Coming Soon Badge */}
         {product.isComingSoon && (
-          <div className="absolute top-2.5 left-2.5 sm:top-3.5 sm:left-3.5 z-10 bg-black/90 backdrop-blur-xs text-white text-[9px] sm:text-[10px] font-bold uppercase tracking-widest px-2.5 py-1">
+          <div className="absolute top-2.5 left-2.5 sm:top-3.5 sm:left-3.5 z-10 bg-black/90 backdrop-blur-xs text-white text-[9px] sm:text-[10px] font-semibold uppercase tracking-widest px-2.5 py-1">
             COMING SOON
           </div>
         )}
@@ -76,47 +76,41 @@ export const ProductCard: React.FC<ProductCardProps> = ({
             e.stopPropagation();
             toggleWishlist(product.id);
           }}
-          className="absolute top-2.5 right-2.5 sm:top-3.5 sm:right-3.5 z-10 text-ink/80 hover:text-ink transition-colors p-1"
+          className="absolute top-2 right-2 sm:top-3 sm:right-3 z-10 text-ink/80 hover:text-ink transition-colors p-1.5"
           aria-label={inWishlist ? 'Remove from wishlist' : 'Add to wishlist'}
         >
           <Heart
-            className={`w-4 h-4 stroke-[1.2] transition-all ${inWishlist ? 'fill-black text-black' : 'text-ink/80 hover:text-ink'
+            className={`w-4 h-4 stroke-[1.4] transition-all ${inWishlist ? 'fill-black text-black' : 'text-ink/80 hover:text-ink'
               }`}
           />
         </button>
       </div>
 
-      {/* Details Container Below Image — Clean LV Reference Hierarchy */}
-      <div className="pt-2 sm:pt-3 space-y-0.5">
-        {/* Line 1: Discount Badge or Coming Soon Tag */}
-        {product.isComingSoon ? (
-          <p className="text-[10px] sm:text-[11px] font-primary font-medium uppercase tracking-wider text-[#000000] leading-none">
-            COMING SOON
-          </p>
-        ) : discountPercent > 0 ? (
-          <p className="text-[10px] sm:text-[11px] font-primary font-medium uppercase tracking-wider text-[#000000] leading-none">
-            {discountPercent}% OFF
-          </p>
-        ) : null}
-
-        {/* Line 2: Product Name */}
+      {/* Details Container Below Image — Clean Typographic Hierarchy */}
+      <div className="pt-2.5 sm:pt-3 space-y-1">
+        {/* Line 1: Product Name */}
         <Link
           href={`/product/${product.slug}`}
-          className="block text-xs sm:text-[13.5px] font-primary font-normal text-ink hover:text-[#b4b4b4] transition-colors truncate leading-tight"
+          className="block text-[13px] sm:text-[14px] font-primary font-medium text-ink hover:text-ink-muted transition-colors truncate leading-snug"
         >
           {title}
         </Link>
 
-        {/* Line 3: Price */}
-        <div className="flex items-center justify-between pt-0.5">
-          <div className="flex items-baseline gap-1.5 font-secondary">
-            <span className="text-xs sm:text-[13px] font-bold text-ink">
-              ₹{product.price.toLocaleString('en-IN')}
-            </span>
-            <span className="text-[10.5px] sm:text-xs text-ink-muted line-through font-normal">
+        {/* Line 2: Price & Discount */}
+        <div className="flex items-baseline flex-wrap gap-x-1.5 gap-y-0.5 font-secondary">
+          <span className="text-[13px] sm:text-[13.5px] font-semibold text-ink">
+            ₹{product.price.toLocaleString('en-IN')}
+          </span>
+          {product.compareAtPrice > product.price && (
+            <span className="text-[11px] sm:text-xs text-ink-muted line-through font-normal">
               ₹{product.compareAtPrice.toLocaleString('en-IN')}
             </span>
-          </div>
+          )}
+          {!product.isComingSoon && discountPercent > 0 && (
+            <span className="text-[10.5px] sm:text-[11px] font-medium text-ink-muted">
+              ({discountPercent}% off)
+            </span>
+          )}
         </div>
       </div>
     </div>

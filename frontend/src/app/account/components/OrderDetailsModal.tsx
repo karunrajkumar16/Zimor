@@ -155,20 +155,29 @@ export const OrderDetailsModal: React.FC<OrderDetailsModalProps> = ({
     }
   };
 
-  // Calculate shipment progression (0 to 3)
-  const getShipmentStep = (status?: string, shipStatus?: string): number => {
+  // Calculate shipment progression (0 to 3) from live status and Shiprocket scans
+  const getShipmentStep = (status?: string, shipStatus?: string, hasScans?: boolean): number => {
     const s = `${status || ''} ${shipStatus || ''}`.toUpperCase();
     if (s.includes('DELIVERED')) return 3;
-    if (s.includes('OUT FOR DELIVERY')) return 2.5;
-    if (s.includes('IN TRANSIT') || s.includes('SHIPPED')) return 2;
-    if (s.includes('PICKED UP') || s.includes('DISPATCHED') || s.includes('PROCESSING') || s.includes('AWB')) return 1;
-    return 0; // Confirmed / Order Placed
+    if (s.includes('OUT FOR DELIVERY') || s.includes('IN TRANSIT') || s.includes('SHIPPED') || s.includes('HUB')) return 2;
+    if (s.includes('PICKED UP') || s.includes('PICKUP') || s.includes('DISPATCHED') || s.includes('AWB') || s.includes('MANIFEST') || hasScans) return 1;
+    return 0; // Order Received
   };
 
-  const currentStep = getShipmentStep(order.status, order.shiprocketStatus);
+  const currentStep = getShipmentStep(
+    order.status,
+    order.shiprocketStatus,
+    Boolean(order.trackingHistory && order.trackingHistory.length > 0)
+  );
   const awb = order.awbCode || order.trackingNumber;
-  const courier = order.courierPartner || order.courierName || 'Shiprocket';
+  const courier = order.courierPartner || order.courierName || 'Shiprocket Courier';
+  const displayOrderStatus =
+    order.status === 'Confirmed' || order.status === 'Processing'
+      ? 'Order Received'
+      : order.status;
   const isDelivered = order.status === 'Delivered';
+  const isCancelled = order.status === 'Cancelled';
+  const isReturned = order.status === 'Returned' || order.status === 'RTO';
   const returnReq = order.returnRequest;
   const hasActiveReturn = returnReq && returnReq.status && returnReq.status !== 'none';
 
@@ -259,20 +268,34 @@ export const OrderDetailsModal: React.FC<OrderDetailsModalProps> = ({
                 className={`px-2.5 py-0.5 text-[10px] uppercase tracking-widest font-semibold ${
                   order.status === 'Delivered'
                     ? 'bg-emerald-100 text-emerald-800'
-                    : order.status === 'Returned'
+                    : isReturned
                     ? 'bg-purple-100 text-purple-800'
+                    : isCancelled
+                    ? 'bg-rose-100 text-rose-800'
                     : order.status === 'Delayed'
                     ? 'bg-amber-100 text-amber-800'
-                    : order.status === 'RTO'
-                    ? 'bg-rose-100 text-rose-800'
                     : 'bg-neutral-200 text-[#000000]'
                 }`}
               >
-                {order.status}
+                {displayOrderStatus}
               </span>
             </div>
 
-            {/* In-Transit Exception / RTO Alert Banner */}
+            {/* Cancelled / Returned / Exception Alert Banners */}
+            {isCancelled && (
+              <div className="flex items-start gap-2 p-2.5 bg-rose-50 border border-rose-200 text-rose-900 text-xs rounded">
+                <AlertCircle className="w-4 h-4 text-rose-700 shrink-0 mt-0.5" />
+                <div>
+                  <strong>Order Cancelled:</strong> {order.cancellationReason || 'This order has been cancelled.'}
+                  {order.refundStatus && order.refundStatus !== 'None' && (
+                    <span className="block mt-0.5 font-medium">
+                      Refund Status: {order.refundStatus}
+                      {order.refundId ? ` (${order.refundId})` : ''}
+                    </span>
+                  )}
+                </div>
+              </div>
+            )}
             {order.status === 'Delayed' && (
               <div className="flex items-center gap-2 p-2.5 bg-amber-50 border border-amber-200 text-amber-900 text-xs rounded">
                 <AlertCircle className="w-4 h-4 text-amber-700 shrink-0" />
@@ -281,16 +304,17 @@ export const OrderDetailsModal: React.FC<OrderDetailsModalProps> = ({
                 </span>
               </div>
             )}
-            {order.status === 'RTO' && (
+            {isReturned && (
               <div className="flex items-center gap-2 p-2.5 bg-rose-50 border border-rose-200 text-rose-900 text-xs rounded">
                 <AlertCircle className="w-4 h-4 text-rose-700 shrink-0" />
                 <span>
-                  <strong>Return Initiated:</strong> This consignment is in Return to Origin (RTO) transit. Our concierge team has been notified.
+                  <strong>Returned / RTO:</strong> This shipment has been marked as Returned or Return to Origin (RTO).
                 </span>
               </div>
             )}
 
             {/* Shipment Stepper Progress Bar */}
+            {!isCancelled && (
             <div className="pt-2 pb-1">
               <div className="relative flex items-center justify-between">
                 {/* Connecting Line */}
@@ -302,8 +326,8 @@ export const OrderDetailsModal: React.FC<OrderDetailsModalProps> = ({
 
                 {/* Steps */}
                 {[
-                  { label: 'Confirmed', step: 0 },
-                  { label: 'Dispatched', step: 1 },
+                  { label: 'Order Received', step: 0 },
+                  { label: 'Picked Up', step: 1 },
                   { label: 'In Transit', step: 2 },
                   { label: 'Delivered', step: 3 },
                 ].map((s) => {
@@ -333,6 +357,7 @@ export const OrderDetailsModal: React.FC<OrderDetailsModalProps> = ({
                 })}
               </div>
             </div>
+            )}
 
             {/* AWB & Courier Metadata Row with Live Sync */}
             <div className="pt-2 border-t border-[#B4B4B4]/20 flex flex-wrap items-center justify-between gap-2 text-xs">
@@ -501,6 +526,14 @@ export const OrderDetailsModal: React.FC<OrderDetailsModalProps> = ({
                     {order.paymentStatus || 'Paid'}
                   </span>
                 </div>
+                {order.refundStatus && order.refundStatus !== 'None' && (
+                  <div className="flex justify-between">
+                    <span>Refund Status:</span>
+                    <span className="font-semibold text-[10px] uppercase px-1.5 py-0.5 rounded bg-purple-100 text-purple-800">
+                      {order.refundStatus}
+                    </span>
+                  </div>
+                )}
                 <div className="flex justify-between">
                   <span>Shipping:</span>
                   <span className="font-medium text-emerald-700">Complimentary Express</span>

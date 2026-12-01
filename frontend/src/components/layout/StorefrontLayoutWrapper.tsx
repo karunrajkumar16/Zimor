@@ -50,7 +50,7 @@ export function StorefrontLayoutWrapper({ children }: { children: React.ReactNod
             <CartProvider>
               <AnnouncementBar />
               <Header />
-              <div className="flex-1">{children}</div>
+              <div className="flex-1 min-w-0 w-full overflow-x-clip">{children}</div>
               <Footer />
               <LazyCartDrawerGate />
             </CartProvider>

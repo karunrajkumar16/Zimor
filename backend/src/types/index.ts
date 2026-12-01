@@ -4,8 +4,52 @@ export interface ProductImage {
   alt: string;
 }
 
+export type ReviewStatus = 'pending' | 'approved' | 'rejected';
+
+export interface ReviewMediaItem {
+  type: 'photo' | 'video';
+  url: string;
+  publicId?: string;
+  thumbnailUrl?: string;
+  caption?: string;
+  width?: number;
+  height?: number;
+  format?: string;
+  bytes?: number;
+}
+
+export interface ReviewRatingDistribution {
+  5: number;
+  4: number;
+  3: number;
+  2: number;
+  1: number;
+}
+
+export interface ReviewStatsSummary {
+  averageRating: number;
+  numReviews: number;
+  distribution: ReviewRatingDistribution;
+}
+
+export interface AdminReviewStats {
+  totalReviews: number;
+  approvedReviews: number;
+  pendingReviews: number;
+  rejectedReviews: number;
+  averageRating: number;
+  averageApprovedRating: number;
+}
+
 export interface CustomerReview {
   id: string;
+  productId?: string;
+  productSlug: string;
+  productName: string;
+  productImage?: string;
+  customerId?: string;
+  customerEmail?: string;
+  orderId?: string;
   userName: string;
   userCity?: string;
   userAvatar?: string;
@@ -13,16 +57,16 @@ export interface CustomerReview {
   title: string;
   comment: string;
   verifiedPurchase: boolean;
+  status?: ReviewStatus;
+  featured?: boolean;
+  moderationNote?: string;
+  moderatedBy?: string;
+  moderatedAt?: string;
   date: string;
-  productSlug: string;
-  productName: string;
-  media?: {
-    type: 'photo' | 'video';
-    url: string;
-    thumbnailUrl?: string;
-    caption?: string;
-  }[];
+  media?: ReviewMediaItem[];
   helpfulCount?: number;
+  createdAt?: string;
+  updatedAt?: string;
 }
 
 export interface Product {
@@ -175,13 +219,17 @@ export interface Order {
   discount: number;
   shippingFee: number;
   total: number;
-  status: 'Pending' | 'Paid' | 'Processing' | 'Confirmed' | 'Dispatched' | 'In Transit' | 'Shipped' | 'Picked Up' | 'Out for Delivery' | 'Delivered' | 'Cancelled' | 'Failed' | 'Delayed' | 'RTO' | 'Returned';
+  status: 'Order Received' | 'Pending' | 'Paid' | 'Processing' | 'Confirmed' | 'Dispatched' | 'In Transit' | 'Shipped' | 'Picked Up' | 'Out for Delivery' | 'Delivered' | 'Cancelled' | 'Failed' | 'Delayed' | 'RTO' | 'Returned';
   paymentStatus?: 'Pending' | 'Paid' | 'Failed' | 'Refunded';
+  refundStatus?: 'None' | 'Refund Pending' | 'Refund Processing' | 'Refund Completed';
   paymentMode?: 'test' | 'live';
   fulfillmentStatus?: 'pending_payment' | 'eligible' | 'processing' | 'fulfilled' | 'partially_fulfilled' | 'failed' | 'held' | 'cancelled';
   amountPaid?: number;
   amountRefunded?: number;
   refundId?: string;
+  cancelledAt?: Date | string;
+  cancelledBy?: string;
+  cancellationReason?: string;
   webhookEventsProcessed?: string[];
   inventoryDeducted?: boolean;
   inventoryRestored?: boolean;

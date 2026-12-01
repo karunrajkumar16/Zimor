@@ -55,6 +55,7 @@ export function ProductDetailView({
   });
   const [reviewsList, setReviewsList] = useState<CustomerReview[]>(initialReviews || []);
   const [selectedReview, setSelectedReview] = useState<CustomerReview | null>(null);
+  const [selectedMediaIndex, setSelectedMediaIndex] = useState<number>(0);
   const [isWriteReviewOpen, setIsWriteReviewOpen] = useState(false);
   const [copiedLink, setCopiedLink] = useState(false);
   const [showStickyBottomBar, setShowStickyBottomBar] = useState(false);
@@ -164,14 +165,39 @@ export function ProductDetailView({
     }
   };
 
-  const handleAddReview = async (newRev: Partial<CustomerReview>) => {
+  const reviewSummary = useMemo(() => {
+    const count = reviewsList.length;
+    const dist: Record<number, number> = { 5: 0, 4: 0, 3: 0, 2: 0, 1: 0 };
+    let sum = 0;
+    for (const r of reviewsList) {
+      const rating = Math.round(Number(r.rating || 0));
+      if (rating >= 1 && rating <= 5) {
+        dist[rating] += 1;
+        sum += rating;
+      }
+    }
+    return {
+      count,
+      averageRating: count > 0 ? Number((sum / count).toFixed(1)) : 0,
+      dist,
+    };
+  }, [reviewsList]);
+
+  const handleAddReview = async (newRev: {
+    userName: string;
+    userCity: string;
+    rating: number;
+    title: string;
+    comment: string;
+    media: CustomerReview['media'];
+  }) => {
     try {
       const payload = {
-        userName: newRev.userName || 'Verified User',
+        userName: newRev.userName,
         userCity: newRev.userCity || 'India',
         rating: newRev.rating || 5,
-        title: newRev.title || 'Exceptional Handbag',
-        comment: newRev.comment || '',
+        title: newRev.title,
+        comment: newRev.comment,
         productSlug: product.slug,
         productName: product.name,
         media: newRev.media || [],
@@ -183,15 +209,29 @@ export function ProductDetailView({
         body: JSON.stringify(payload),
       });
 
-      if (res.ok) {
-        const data = await res.json();
-        if (data.review) {
-          setReviewsList((prev) => [data.review, ...prev]);
-          return;
-        }
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        return {
+          success: false,
+          error: data.error || 'Failed to submit review. Please try again.',
+        };
       }
-    } catch (err) {
-      console.warn('Failed to submit review to backend:', err);
+
+      if (data.review) {
+        setReviewsList((prev) => [data.review, ...prev]);
+      }
+
+      return {
+        success: true,
+        message:
+          data.message ||
+          'Thank you for your review! Your feedback has been published on this product page.',
+      };
+    } catch (err: any) {
+      return {
+        success: false,
+        error: err.message || 'Network error submitting review. Please try again.',
+      };
     }
   };
 
@@ -235,10 +275,10 @@ export function ProductDetailView({
                 <div className="flex items-center gap-1.5 text-xs">
                   <div className="flex items-center gap-0.5 text-ink">
                     <Star className="w-3.5 h-3.5 fill-black text-black" />
-                    <span className="font-semibold text-ink">{product.averageRating.toFixed(1)}</span>
+                    <span className="font-semibold text-ink">{reviewSummary.averageRating.toFixed(1)}</span>
                   </div>
                   <a href="#reviews" className="text-ink-muted hover:text-ink transition-colors">
-                    ({reviewsList.length} reviews)
+                    ({reviewSummary.count} {reviewSummary.count === 1 ? 'review' : 'reviews'})
                   </a>
                 </div>
               </div>
@@ -677,50 +717,51 @@ export function ProductDetailView({
             </button>
           </div>
 
-          {/* Rating Summary Bar */}
+          {/* Rating Summary Bar (Calculated strictly from Approved Reviews) */}
           <div className="border-y border-line py-6 mb-8 grid grid-cols-1 md:grid-cols-12 gap-6 items-center">
             <div className="md:col-span-4 text-center md:text-left border-b md:border-b-0 md:border-r border-line pb-4 md:pb-0 md:pr-6">
               <p className="text-4xl sm:text-5xl font-primary font-semibold text-ink">
-                {product.averageRating.toFixed(1)}
+                {reviewSummary.averageRating.toFixed(1)}
               </p>
               <div className="flex items-center justify-center md:justify-start gap-1 text-black my-1.5">
                 {[1, 2, 3, 4, 5].map((s) => (
                   <Star
                     key={s}
-                    className={`w-4 h-4 ${s <= Math.round(product.averageRating)
-                      ? 'fill-black text-black'
-                      : 'text-line'
-                      }`}
+                    className={`w-4 h-4 ${
+                      reviewSummary.count > 0 && s <= Math.round(reviewSummary.averageRating)
+                        ? 'fill-black text-black'
+                        : 'text-line'
+                    }`}
                   />
                 ))}
               </div>
               <p className="text-xs text-ink-muted">
-                Based on {reviewsList.length} verified customer reviews
+                Based on {reviewSummary.count} customer {reviewSummary.count === 1 ? 'review' : 'reviews'}
               </p>
             </div>
 
             <div className="md:col-span-8 space-y-2 text-xs">
-              <div className="flex items-center gap-3">
-                <span className="w-12 text-ink-secondary">5 Stars</span>
-                <div className="flex-1 bg-line/25 h-1.5 rounded-full overflow-hidden">
-                  <div className="bg-black h-full w-[85%]" />
-                </div>
-                <span className="w-8 text-right text-ink-muted">85%</span>
-              </div>
-              <div className="flex items-center gap-3">
-                <span className="w-12 text-ink-secondary">4 Stars</span>
-                <div className="flex-1 bg-line/25 h-1.5 rounded-full overflow-hidden">
-                  <div className="bg-black h-full w-[15%]" />
-                </div>
-                <span className="w-8 text-right text-ink-muted">15%</span>
-              </div>
-              <div className="flex items-center gap-3">
-                <span className="w-12 text-ink-secondary">3 Stars</span>
-                <div className="flex-1 bg-line/25 h-1.5 rounded-full overflow-hidden">
-                  <div className="bg-black h-full w-0" />
-                </div>
-                <span className="w-8 text-right text-ink-muted">0%</span>
-              </div>
+              {[5, 4, 3, 2, 1].map((starCount) => {
+                const countForStar = reviewSummary.dist[starCount] || 0;
+                const pct =
+                  reviewSummary.count > 0
+                    ? Math.round((countForStar / reviewSummary.count) * 100)
+                    : 0;
+                return (
+                  <div key={starCount} className="flex items-center gap-3">
+                    <span className="w-12 text-ink-secondary">
+                      {starCount} {starCount === 1 ? 'Star' : 'Stars'}
+                    </span>
+                    <div className="flex-1 bg-line/25 h-1.5 rounded-full overflow-hidden">
+                      <div
+                        className="bg-black h-full transition-all duration-300"
+                        style={{ width: `${pct}%` }}
+                      />
+                    </div>
+                    <span className="w-8 text-right text-ink-muted">{pct}%</span>
+                  </div>
+                );
+              })}
             </div>
           </div>
 
@@ -744,30 +785,71 @@ export function ProductDetailView({
               {reviewsList.map((rev) => (
                 <div
                   key={rev.id}
-                  className="border-b border-line/60 pb-5 space-y-2"
+                  className="border-b border-line/60 pb-5 space-y-2.5"
                 >
-                  <div className="flex items-start justify-between">
+                  <div className="flex items-start justify-between gap-2">
                     <div>
                       <div className="flex items-center gap-1 text-black mb-1">
                         {[1, 2, 3, 4, 5].map((s) => (
                           <Star
                             key={s}
-                            className={`w-3.5 h-3.5 ${s <= rev.rating ? 'fill-black text-black' : 'text-line'
-                              }`}
+                            className={`w-3.5 h-3.5 ${
+                              s <= rev.rating ? 'fill-black text-black' : 'text-line'
+                            }`}
                           />
                         ))}
                       </div>
                       <h4 className="text-sm font-semibold text-ink">{rev.title}</h4>
                     </div>
-                    <span className="text-[11px] text-ink-muted">{rev.date}</span>
+                    <span className="text-[11px] text-ink-muted shrink-0">{rev.date}</span>
                   </div>
 
                   <p className="text-xs sm:text-[13px] text-ink-secondary leading-relaxed">
                     &ldquo;{rev.comment}&rdquo;
                   </p>
 
+                  {rev.media && rev.media.length > 0 && (
+                    <div className="flex flex-wrap gap-2.5 pt-1">
+                      {rev.media.map((m, mIdx) => (
+                        <button
+                          key={`${rev.id}-media-${mIdx}`}
+                          type="button"
+                          onClick={() => {
+                            setSelectedMediaIndex(mIdx);
+                            setSelectedReview(rev);
+                          }}
+                          className="group relative w-16 h-16 sm:w-20 sm:h-20 rounded-lg overflow-hidden border border-line bg-canvas-alt shrink-0 focus:outline-none focus:ring-2 focus:ring-ink"
+                          aria-label={`View review ${m.type} ${mIdx + 1}`}
+                        >
+                          {m.type === 'video' ? (
+                            <Image
+                              src={
+                                m.thumbnailUrl ||
+                                'https://res.cloudinary.com/kbeyfu3d/image/upload/v1794917833/zimor/products/rabota-3.webp'
+                              }
+                              alt={m.caption || rev.title}
+                              fill
+                              loading="lazy"
+                              sizes="80px"
+                              className="object-cover group-hover:scale-105 transition-transform duration-300"
+                            />
+                          ) : (
+                            <Image
+                              src={m.url}
+                              alt={m.caption || `Customer photo for ${product.name}`}
+                              fill
+                              loading="lazy"
+                              sizes="80px"
+                              className="object-cover group-hover:scale-105 transition-transform duration-300"
+                            />
+                          )}
+                        </button>
+                      ))}
+                    </div>
+                  )}
+
                   <div className="pt-1 flex items-center justify-between text-xs text-ink-muted">
-                    <div className="flex items-center gap-2">
+                    <div className="flex items-center gap-2 flex-wrap">
                       <span className="font-medium text-ink">{rev.userName}</span>
                       {rev.userCity && <span>• {rev.userCity}</span>}
                       {rev.verifiedPurchase && (
@@ -904,6 +986,7 @@ export function ProductDetailView({
       {(selectedReview !== null || isWriteReviewOpen) && (
         <ReviewModal
           selectedReview={selectedReview}
+          initialMediaIndex={selectedMediaIndex}
           onClose={() => setSelectedReview(null)}
           onWriteReview={isWriteReviewOpen}
           onCloseWriteReview={() => setIsWriteReviewOpen(false)}

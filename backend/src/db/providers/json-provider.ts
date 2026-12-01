@@ -12,6 +12,9 @@ import {
   Product,
   Order,
   CustomerReview,
+  ReviewStatus,
+  ReviewStatsSummary,
+  AdminReviewStats,
   AdminUser,
   Customer,
   Category,
@@ -400,18 +403,125 @@ export class JsonDatabaseProvider implements DatabaseProvider {
   // ==========================================
   async getReviewsBySlug(slug: string): Promise<CustomerReview[]> {
     const reviews = readJsonFile<CustomerReview[]>('reviews.json', []);
-    return reviews.filter((r) => r.productSlug === slug);
+    return reviews.filter(
+      (r) => (!slug || r.productSlug === slug) && (!r.status || r.status === 'approved')
+    );
+  }
+
+  async getProductReviewStats(slug: string): Promise<ReviewStatsSummary> {
+    const approved = await this.getReviewsBySlug(slug);
+    const distribution = { 5: 0, 4: 0, 3: 0, 2: 0, 1: 0 };
+    let sum = 0;
+    for (const r of approved) {
+      const rating = Math.round(r.rating) as 1 | 2 | 3 | 4 | 5;
+      if (rating >= 1 && rating <= 5) {
+        distribution[rating] += 1;
+        sum += rating;
+      }
+    }
+    return {
+      averageRating: approved.length > 0 ? Number((sum / approved.length).toFixed(1)) : 0,
+      numReviews: approved.length,
+      distribution,
+    };
   }
 
   async createReview(data: Omit<CustomerReview, 'id'>): Promise<CustomerReview> {
     const reviews = readJsonFile<CustomerReview[]>('reviews.json', []);
     const newReview: CustomerReview = {
       ...data,
+      status: data.status || 'pending',
       id: `rev-${Date.now()}`,
+      createdAt: new Date().toISOString(),
+      updatedAt: new Date().toISOString(),
     };
     reviews.push(newReview);
     writeJsonFile('reviews.json', reviews);
     return newReview;
+  }
+
+  async getAdminReviews(filters?: {
+    search?: string;
+    productSlug?: string;
+    status?: string;
+    rating?: number;
+    sort?: string;
+    page?: number;
+    limit?: number;
+  }) {
+    const products = readJsonFile<Product[]>('products.json', []).map((p) => ({
+      id: p.id,
+      slug: p.slug,
+      name: p.name,
+    }));
+    const all = readJsonFile<CustomerReview[]>('reviews.json', []).map((r) => ({
+      ...r,
+      status: (r.status === 'pending' || !r.status ? 'approved' : r.status) as ReviewStatus,
+    }));
+    const approvedList = all.filter((r) => r.status === 'approved');
+    const avgAll =
+      all.length > 0
+        ? Number((all.reduce((s, r) => s + r.rating, 0) / all.length).toFixed(1))
+        : 0;
+    const avgApproved =
+      approvedList.length > 0
+        ? Number((approvedList.reduce((s, r) => s + r.rating, 0) / approvedList.length).toFixed(1))
+        : 0;
+    const stats: AdminReviewStats = {
+      totalReviews: all.length,
+      approvedReviews: approvedList.length,
+      pendingReviews: all.filter((r) => r.status === 'pending').length,
+      rejectedReviews: all.filter((r) => r.status === 'rejected').length,
+      averageRating: avgAll,
+      averageApprovedRating: avgApproved,
+    };
+
+    let filtered = [...all];
+    if (filters?.productSlug && filters.productSlug !== 'all') {
+      filtered = filtered.filter((r) => r.productSlug === filters.productSlug);
+    }
+    if (filters?.status && filters.status !== 'all') {
+      filtered = filtered.filter((r) => r.status === filters.status);
+    }
+    if (filters?.rating && filters.rating >= 1 && filters.rating <= 5) {
+      filtered = filtered.filter((r) => Math.round(r.rating) === filters.rating);
+    }
+    if (filters?.search) {
+      const q = filters.search.toLowerCase();
+      filtered = filtered.filter(
+        (r) =>
+          r.userName.toLowerCase().includes(q) ||
+          r.productName.toLowerCase().includes(q) ||
+          r.productSlug.toLowerCase().includes(q) ||
+          r.title.toLowerCase().includes(q) ||
+          r.comment.toLowerCase().includes(q)
+      );
+    }
+
+    if (filters?.sort === 'oldest') filtered.reverse();
+    else if (filters?.sort === 'highest') filtered.sort((a, b) => b.rating - a.rating);
+    else if (filters?.sort === 'lowest') filtered.sort((a, b) => a.rating - b.rating);
+
+    const page = Math.max(1, filters?.page || 1);
+    const limit = Math.max(1, filters?.limit || 20);
+    const total = filtered.length;
+    const totalPages = Math.max(1, Math.ceil(total / limit));
+    const slice = filtered.slice((page - 1) * limit, page * limit);
+    return { reviews: slice, products, total, page, limit, totalPages, stats };
+  }
+
+  async getReviewById(id: string): Promise<CustomerReview | null> {
+    const reviews = readJsonFile<CustomerReview[]>('reviews.json', []);
+    return reviews.find((r) => r.id === id) || null;
+  }
+
+  async deleteReview(id: string): Promise<CustomerReview | null> {
+    const reviews = readJsonFile<CustomerReview[]>('reviews.json', []);
+    const idx = reviews.findIndex((r) => r.id === id);
+    if (idx === -1) return null;
+    const [removed] = reviews.splice(idx, 1);
+    writeJsonFile('reviews.json', reviews);
+    return removed;
   }
 
   // ==========================================

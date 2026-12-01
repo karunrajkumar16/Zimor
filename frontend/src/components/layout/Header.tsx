@@ -353,7 +353,7 @@ export const Header: React.FC = () => {
             </div>
 
             {/* COLUMN 2: CENTER BRAND LOGO (Perfect Mathematical Center) */}
-            <div className="flex items-center justify-center shrink-0 px-4 sm:px-6 lg:px-7 xl:px-8">
+            <div className="flex items-center justify-center shrink-0 px-2 sm:px-6 lg:px-7 xl:px-8">
               <Link
                 href="/"
                 className="inline-flex items-center justify-center py-1 transition-opacity hover:opacity-85"
@@ -366,7 +366,7 @@ export const Header: React.FC = () => {
                   height={231}
                   loading="eager"
                   decoding="async"
-                  className={`h-7 sm:h-8 md:h-9 lg:h-10 w-auto object-contain transition-all duration-300 ${isTransparent ? 'brightness-0 invert' : ''
+                  className={`h-6 sm:h-8 md:h-9 lg:h-10 w-auto object-contain transition-all duration-300 ${isTransparent ? 'brightness-0 invert' : ''
                     }`}
                 />
               </Link>
@@ -529,7 +529,7 @@ export const Header: React.FC = () => {
               </nav>
 
               {/* Action Icons in Cafuné sequence: User, Search, Wishlist, Bag (Far Right) */}
-              <div className="flex items-center gap-4 sm:gap-4.5 xl:gap-5 ml-6 lg:ml-8 xl:ml-12 2xl:ml-14">
+              <div className="flex items-center gap-1 sm:gap-3.5 lg:gap-4 xl:gap-5 ml-0 lg:ml-8 xl:ml-12 2xl:ml-14">
                 {/* 1. User / Account (Hidden on phone view, accessible via drawer) */}
                 <Link
                   href="/account"
@@ -579,7 +579,7 @@ export const Header: React.FC = () => {
                 >
                   <ShoppingBag className="w-[19px] h-[19px] sm:w-5 sm:h-5 stroke-[1.35]" />
                   <span
-                    className={`absolute -top-1 -right-1.5 w-4 h-4 rounded-full text-[9px] font-bold flex items-center justify-center shadow-xs ${isTransparent ? 'bg-white text-ink' : 'bg-ink text-white'
+                    className={`absolute -top-1 -right-1 w-4 h-4 rounded-full text-[9px] font-bold flex items-center justify-center shadow-xs ${isTransparent ? 'bg-white text-ink' : 'bg-ink text-white'
                       }`}
                   >
                     {itemCount}

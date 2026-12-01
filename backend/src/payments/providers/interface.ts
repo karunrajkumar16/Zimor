@@ -20,6 +20,7 @@ export interface PaymentVerificationResult {
 export interface RefundResult {
   success: boolean;
   refundId?: string;
+  status?: string;
   error?: string;
 }
 

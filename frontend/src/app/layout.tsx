@@ -3,11 +3,11 @@ import localFont from 'next/font/local';
 import './globals.css';
 import { StorefrontLayoutWrapper } from '@/components/layout/StorefrontLayoutWrapper';
 
-const dmSans = localFont({
-  src: './fonts/dm-sans.woff2',
+const inter = localFont({
+  src: './fonts/inter.woff2',
   weight: '400 700',
   display: 'swap',
-  variable: '--font-dm-sans',
+  variable: '--font-inter',
 });
 
 export const viewport: Viewport = {
@@ -67,7 +67,7 @@ export default function RootLayout({
   children: React.ReactNode;
 }) {
   return (
-    <html lang="en" className={dmSans.variable}>
+    <html lang="en" className={inter.variable}>
       <head>
         <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
         <link rel="icon" href="/favicon.ico" sizes="any" />
@@ -75,7 +75,7 @@ export default function RootLayout({
         <link rel="preconnect" href="https://res.cloudinary.com" crossOrigin="anonymous" />
         <link rel="dns-prefetch" href="https://res.cloudinary.com" />
       </head>
-      <body className="font-secondary antialiased bg-canvas text-ink flex flex-col min-h-screen font-normal">
+      <body className="font-sans antialiased bg-canvas text-ink flex flex-col min-h-screen font-normal tracking-[-0.011em]">
         <StorefrontLayoutWrapper>{children}</StorefrontLayoutWrapper>
       </body>
     </html>

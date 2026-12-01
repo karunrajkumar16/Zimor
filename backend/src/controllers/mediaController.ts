@@ -13,6 +13,7 @@ const ALLOWED_FOLDER_PREFIXES = [
   'zimor/reels',
   'zimor/media',
   'zimor/lifestyle',
+  'zimor/reviews',
 ];
 
 export function isValidUploadFolder(folder: string): boolean {

@@ -122,15 +122,15 @@ export const AnnouncementBar: React.FC = () => {
           ))}
         </div>
 
-        {/* MOBILE (< md): Clean single-line rotating ticker with smooth fade */}
-        <div className="flex md:hidden items-center justify-center min-h-[18px]">
+        {/* MOBILE (< md): Clean rotating ticker with smooth fade */}
+        <div className="flex md:hidden items-center justify-center min-h-[18px] text-center">
           <Link
             href={currentAnnouncement.href || currentAnnouncement.link || '/shop'}
-            className={`inline-flex items-center text-[11px] font-medium tracking-wide text-white/90 hover:text-white transition-opacity duration-250 ${
+            className={`inline-flex items-center justify-center text-[10.5px] leading-tight font-medium tracking-wide text-white/90 hover:text-white transition-opacity duration-250 max-w-full ${
               isFading ? 'opacity-0' : 'opacity-100'
             }`}
           >
-            <span className="font-primary tracking-wide">
+            <span className="font-primary tracking-wide truncate">
               {currentAnnouncement.text}
             </span>
           </Link>

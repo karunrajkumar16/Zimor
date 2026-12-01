@@ -192,6 +192,268 @@ export async function updateOrderStatus(req: Request, res: Response) {
 }
 
 /**
+ * Shared idempotent Razorpay refund helper.
+ * Preserves existing order cancellation / return status separately from financial refund state.
+ */
+async function executeRazorpayRefundForOrder(
+  order: any,
+  options: { amount?: number; reason?: string; adminEmail: string }
+): Promise<{
+  success: boolean;
+  refundId?: string;
+  refundStatus?: 'Refund Processing' | 'Refund Completed';
+  error?: string;
+  statusCode?: number;
+}> {
+  if (
+    order.paymentStatus === 'Refunded' ||
+    order.refundStatus === 'Refund Processing' ||
+    order.refundStatus === 'Refund Completed' ||
+    order.returnRequest?.refundInitiated
+  ) {
+    return {
+      success: false,
+      statusCode: 400,
+      error: `Refund has already been initiated or completed for this order (Refund ID: ${order.refundId || order.returnRequest?.refundId || 'N/A'}). Duplicate refund prevented.`,
+    };
+  }
+
+  if (!order.razorpayPaymentId) {
+    return {
+      success: false,
+      statusCode: 400,
+      error: 'Cannot process refund: No Razorpay payment ID associated with this order.',
+    };
+  }
+
+  const refundAmount = Number(options.amount) > 0 ? Number(options.amount) : order.total;
+  const refundAmountPaise = Math.round(refundAmount * 100);
+
+  const provider = getPaymentProvider();
+  const refundResult = await provider.refund({
+    paymentId: order.razorpayPaymentId,
+    amount: refundAmountPaise,
+    notes: {
+      orderNumber: order.orderNumber,
+      adminEmail: options.adminEmail,
+      reason: options.reason || 'ZIMOR Approved Refund',
+    },
+  });
+
+  if (!refundResult.success || !refundResult.refundId) {
+    return {
+      success: false,
+      statusCode: 500,
+      error: refundResult.error || 'Razorpay refund execution failed',
+    };
+  }
+
+  const isCompletedImmediately = refundResult.status === 'processed';
+  order.refundId = refundResult.refundId;
+  order.amountRefunded = refundAmount;
+  order.refundStatus = isCompletedImmediately ? 'Refund Completed' : 'Refund Processing';
+  if (isCompletedImmediately) {
+    order.paymentStatus = 'Refunded';
+  }
+
+  // Keep order cancellation status ('Cancelled') separate from financial refund status.
+  // For return claims on delivered orders, mark as Returned when completing return payout.
+  if (order.status !== 'Cancelled' && order.returnRequest?.status && order.returnRequest.status !== 'none') {
+    order.status = 'Returned';
+  }
+
+  if (order.returnRequest && order.returnRequest.status !== 'none') {
+    order.returnRequest.refundInitiated = true;
+    order.returnRequest.refundId = refundResult.refundId;
+    order.returnRequest.refundAmount = refundAmount;
+    if (isCompletedImmediately) {
+      order.returnRequest.status = 'completed';
+    }
+  }
+
+  order.auditLogs = order.auditLogs || [];
+  order.auditLogs.push({
+    timestamp: new Date().toISOString(),
+    actor: options.adminEmail,
+    action: 'REFUND_INITIATED_BY_ADMIN',
+    message: `Refund of ₹${refundAmount.toLocaleString('en-IN')} initiated via Razorpay (Refund ID: ${refundResult.refundId}, Refund Status: ${order.refundStatus}) by ${options.adminEmail}. Order status preserved as "${order.status}".`,
+    metadata: {
+      refundId: refundResult.refundId,
+      refundAmount,
+      refundStatus: order.refundStatus,
+      reason: options.reason,
+    },
+  });
+
+  await order.save();
+
+  createNotification({
+    type: isCompletedImmediately ? 'refund_processed' : 'refund_initiated',
+    title: isCompletedImmediately
+      ? `Refund Completed ₹${refundAmount.toLocaleString('en-IN')}`
+      : `Refund Processing ₹${refundAmount.toLocaleString('en-IN')}`,
+    message: `Order #${order.orderNumber} refund ${isCompletedImmediately ? 'completed' : 'initiated'} via Razorpay (ID: ${refundResult.refundId})`,
+    entityId: order._id.toString(),
+    entityType: 'payment',
+    metadata: {
+      orderNumber: order.orderNumber,
+      refundId: refundResult.refundId,
+      refundAmount,
+      refundStatus: order.refundStatus,
+    },
+    dedupKey: `refund_${refundResult.refundId}_${isCompletedImmediately ? 'processed' : 'initiated'}`,
+    isDemo: Boolean(order.isDemo),
+  }).catch((err) => console.error('[Notification Trigger Error]', err));
+
+  return {
+    success: true,
+    refundId: refundResult.refundId,
+    refundStatus: order.refundStatus,
+  };
+}
+
+/**
+ * Admin action: Cancel an eligible pre-delivery order.
+ * - Preserves order record under Cancelled status (never deletes).
+ * - Atomically restores inventory once when order was previously deducted and not yet restored.
+ * - Sets independent refundStatus = 'Refund Pending' for Paid orders (unless initiateRefund is also requested).
+ */
+export async function cancelOrder(req: AuthenticatedRequest, res: Response) {
+  try {
+    const { orderNumber } = req.params;
+    const { reason, initiateRefund = false } = req.body || {};
+    const adminEmail = req.admin?.email || 'admin@zimorworld.com';
+    const cleanReason =
+      typeof reason === 'string' && reason.trim()
+        ? reason.trim()
+        : 'Cancelled by administrator';
+
+    const order = await OrderModel.findOne({
+      $or: [
+        { orderNumber },
+        ...(mongoose.Types.ObjectId.isValid(orderNumber) ? [{ _id: orderNumber }] : []),
+      ],
+    });
+
+    if (!order) {
+      return res.status(404).json({ error: 'Order not found.' });
+    }
+
+    if (order.status === 'Cancelled') {
+      return res.status(400).json({ error: 'Order is already cancelled.' });
+    }
+    if (order.status === 'Delivered' || order.status === 'Returned') {
+      return res.status(400).json({
+        error: `Cannot cancel order with status "${order.status}". Please process a Return instead.`,
+      });
+    }
+
+    // Atomic duplicate-safe pre-dispatch inventory restoration
+    let restockedUnits = 0;
+    if (order.inventoryDeducted && !order.inventoryRestored) {
+      const restockClaim = await OrderModel.findOneAndUpdate(
+        {
+          _id: order._id,
+          inventoryDeducted: true,
+          inventoryRestored: { $ne: true },
+        },
+        { $set: { inventoryRestored: true } },
+        { new: true }
+      );
+
+      if (restockClaim && Array.isArray(order.items)) {
+        for (const item of order.items) {
+          const qty = Math.max(1, Number(item.quantity) || 1);
+          const prod = await ProductModel.findOneAndUpdate(
+            { $or: [{ _id: item.productId }, { slug: item.slug }] },
+            { $inc: { stock: qty } },
+            { new: true }
+          );
+          if (prod) {
+            restockedUnits += qty;
+            await InventoryMovementModel.create({
+              productId: prod._id.toString(),
+              productName: prod.name || item.name,
+              variationColor: item.color || '',
+              type: 'RETURN_RESTOCK',
+              quantity: qty,
+              balanceAfter: prod.stock,
+              referenceOrder: order.orderNumber,
+              note: `Cancelled order #${order.orderNumber} inventory restored by ${adminEmail}`,
+              timestamp: new Date().toISOString(),
+              isDemo: Boolean(order.isDemo),
+            });
+          }
+        }
+        order.inventoryRestored = true;
+      }
+    }
+
+    order.status = 'Cancelled';
+    order.fulfillmentStatus = 'cancelled';
+    order.cancelledAt = new Date();
+    order.cancelledBy = adminEmail;
+    order.cancellationReason = cleanReason;
+
+    if (order.paymentStatus === 'Paid' && (!order.refundStatus || order.refundStatus === 'None')) {
+      order.refundStatus = 'Refund Pending';
+    }
+
+    order.auditLogs = order.auditLogs || [];
+    order.auditLogs.push({
+      timestamp: new Date().toISOString(),
+      actor: adminEmail,
+      action: 'ORDER_CANCELLED_ADMIN',
+      message: `Order cancelled by ${adminEmail}. Reason: "${cleanReason}". Inventory restored: ${restockedUnits} unit(s).${order.shiprocketOrderId ? ` Note: Please ensure Shiprocket Order #${order.shiprocketOrderId} is cancelled in Shiprocket Dashboard if applicable.` : ''}`,
+      metadata: {
+        reason: cleanReason,
+        restockedUnits,
+        refundStatus: order.refundStatus,
+      },
+    });
+
+    await order.save();
+
+    createNotification({
+      type: 'order_cancelled',
+      title: `Order Cancelled #${order.orderNumber}`,
+      message: `Order #${order.orderNumber} cancelled by ${adminEmail}${restockedUnits > 0 ? ` (${restockedUnits} unit restocked)` : ''}`,
+      entityId: order._id.toString(),
+      entityType: 'order',
+      metadata: { orderNumber: order.orderNumber, reason: cleanReason, refundStatus: order.refundStatus },
+      dedupKey: `order_cancel_${order.orderNumber}`,
+      isDemo: Boolean(order.isDemo),
+    }).catch((err) => console.error('[Notification Trigger Error]', err));
+
+    // Optionally execute Razorpay refund right away if explicitly requested by admin
+    let refundOutcome: { refundId?: string; refundStatus?: string; error?: string } | null = null;
+    if (initiateRefund && order.paymentStatus === 'Paid' && order.razorpayPaymentId) {
+      const refRes = await executeRazorpayRefundForOrder(order, {
+        amount: order.total,
+        reason: cleanReason,
+        adminEmail,
+      });
+      refundOutcome = {
+        refundId: refRes.refundId,
+        refundStatus: refRes.refundStatus,
+        ...(refRes.error ? { error: refRes.error } : {}),
+      };
+    }
+
+    return res.json({
+      success: true,
+      message: `Order #${order.orderNumber} cancelled${restockedUnits > 0 ? ` and ${restockedUnits} unit(s) restored to inventory` : ''}.`,
+      restockedUnits,
+      ...(refundOutcome ? { refundOutcome } : {}),
+      order,
+    });
+  } catch (err: any) {
+    console.error('[Cancel Order Error]', err);
+    return res.status(500).json({ error: err.message || 'Failed to cancel order' });
+  }
+}
+
+/**
  * Generates and streams a genuine, downloadable PDF invoice for an order.
  * Strictly restricted to the owning authenticated customer or an authorized admin.
  */
@@ -512,7 +774,7 @@ export async function reviewReturnRequest(req: AuthenticatedRequest, res: Respon
 export async function processOrderRefund(req: AuthenticatedRequest, res: Response) {
   try {
     const { orderNumber } = req.params;
-    const { amount, reason } = req.body;
+    const { amount, reason } = req.body || {};
     const adminEmail = req.admin?.email || 'admin@zimorworld.com';
 
     const order = await OrderModel.findOne({ orderNumber });
@@ -520,84 +782,21 @@ export async function processOrderRefund(req: AuthenticatedRequest, res: Respons
       return res.status(404).json({ error: 'Order not found.' });
     }
 
-    // Idempotency check: prevent duplicate refund execution
-    if (order.paymentStatus === 'Refunded' || (order.returnRequest && order.returnRequest.refundInitiated)) {
-      return res.status(400).json({
-        error: `Refund has already been processed for this order (Refund ID: ${order.refundId || order.returnRequest?.refundId}). Duplicate refund prevented.`,
-      });
-    }
-
-    if (!order.razorpayPaymentId) {
-      return res.status(400).json({
-        error: 'Cannot process refund: No Razorpay payment ID associated with this order.',
-      });
-    }
-
-    const refundAmount = Number(amount) > 0 ? Number(amount) : order.total;
-    const refundAmountPaise = Math.round(refundAmount * 100);
-
-    const provider = getPaymentProvider();
-    const refundResult = await provider.refund({
-      paymentId: order.razorpayPaymentId,
-      amount: refundAmountPaise,
-      notes: {
-        orderNumber: order.orderNumber,
-        adminEmail,
-        reason: reason || 'Approved Customer Return / Refund',
-      },
+    const result = await executeRazorpayRefundForOrder(order, {
+      amount,
+      reason: reason || (order.status === 'Cancelled' ? 'Cancelled Order Refund' : 'Customer Return Approved Refund'),
+      adminEmail,
     });
 
-    if (!refundResult.success || !refundResult.refundId) {
-      return res.status(500).json({
-        error: refundResult.error || 'Razorpay refund execution failed',
-      });
+    if (!result.success) {
+      return res.status(result.statusCode || 400).json({ error: result.error });
     }
-
-    // Update Order state in MongoDB - Financial refund status only
-    order.paymentStatus = 'Refunded';
-    order.amountRefunded = refundAmount;
-    order.refundId = refundResult.refundId;
-    order.status = 'Returned';
-
-    order.returnRequest = order.returnRequest || ({} as any);
-    (order.returnRequest as any).status = 'completed';
-    (order.returnRequest as any).refundInitiated = true;
-    (order.returnRequest as any).refundId = refundResult.refundId;
-    (order.returnRequest as any).refundAmount = refundAmount;
-
-    // ARCHITECTURAL GUARANTEE: Razorpay refund processing updates only the financial refund status.
-    // It does not automatically restore sellable inventory. Physical inventory is restored
-    // only after the returned product has physically reached ZIMOR and passed inspection
-    // via inspectAndRestockReturnedOrder. Cancelled orders without return, rejected returns,
-    // and courtesy refunds never alter stock.
-
-    order.auditLogs = order.auditLogs || [];
-    order.auditLogs.push({
-      timestamp: new Date().toISOString(),
-      actor: adminEmail,
-      action: 'REFUND_PROCESSED',
-      message: `Refund of ₹${refundAmount.toLocaleString('en-IN')} issued via Razorpay (Refund ID: ${refundResult.refundId}) by ${adminEmail}. Order status transitioned to Returned. Inventory untouched pending physical inspection.`,
-      metadata: { refundId: refundResult.refundId, refundAmount, reason },
-    });
-
-    await order.save();
-
-    // Trigger Admin Notification for Processed Refund
-    createNotification({
-      type: 'refund_processed',
-      title: `Refund Processed ₹${refundAmount.toLocaleString('en-IN')}`,
-      message: `Order #${order.orderNumber} refunded via Razorpay (ID: ${refundResult.refundId})`,
-      entityId: order._id.toString(),
-      entityType: 'payment',
-      metadata: { orderNumber: order.orderNumber, refundId: refundResult.refundId, refundAmount },
-      dedupKey: `refund_${refundResult.refundId}_processed`,
-      isDemo: Boolean(order.isDemo),
-    }).catch((err) => console.error('[Notification Trigger Error]', err));
 
     return res.json({
       success: true,
-      message: `Refund of ₹${refundAmount.toLocaleString('en-IN')} successfully processed via Razorpay.`,
-      refundId: refundResult.refundId,
+      message: `Refund of ₹${(order.amountRefunded || order.total).toLocaleString('en-IN')} (${result.refundStatus}) processed via Razorpay.`,
+      refundId: result.refundId,
+      refundStatus: result.refundStatus,
       order,
     });
   } catch (err: any) {

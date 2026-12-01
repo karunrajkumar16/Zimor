@@ -149,7 +149,6 @@ export const AboutZimor: React.FC<AboutZimorProps> = ({
   // ==========================================================================
   const isPublished = dynamicSpotlight?.isPublished ?? STATIC_SPOTLIGHT_CONFIG.isPublished;
 
-  const tag = dynamicSpotlight?.tag || STATIC_SPOTLIGHT_CONFIG.tag;
   const heading = dynamicSpotlight?.heading || STATIC_SPOTLIGHT_CONFIG.heading;
   const leadText = dynamicSpotlight?.leadText || STATIC_SPOTLIGHT_CONFIG.leadText;
   const supportingText = dynamicSpotlight?.supportingText || STATIC_SPOTLIGHT_CONFIG.supportingText;
@@ -258,43 +257,36 @@ export const AboutZimor: React.FC<AboutZimorProps> = ({
   return (
     <section
       ref={sectionRef}
-      className="pt-6 sm:pt-10 lg:pt-14 pb-10 sm:pb-14 lg:pb-18 bg-white select-none overflow-hidden w-full content-auto"
+      className="pt-4 sm:pt-10 lg:pt-14 pb-8 sm:pb-14 lg:pb-16 bg-[#F5F5F3] select-none overflow-hidden w-full content-auto"
       aria-label="About Zimor - Editorial Campaign Collage"
     >
       {/* Seamless Edge-to-Edge Pinterest-Style Asymmetric Editorial Masonry Collage */}
       {/* 2-Row Grid on Desktop; Mobile shows only the clean, full-width text story panel */}
-      <div className="w-full grid grid-cols-1 md:grid-cols-12 md:grid-rows-[360px_390px] gap-0 md:gap-2 md:h-[750px] p-0 bg-white">
+      <div className="w-full grid grid-cols-1 md:grid-cols-12 md:grid-rows-[360px_390px] gap-0 md:gap-2 md:h-[750px] p-0 bg-[#F5F5F3]">
         {/* TILE 1 (Cols 1-5, Row 1 on Desktop): Full-Width Editorial Story Panel on Mobile */}
-        <div className="col-span-1 md:col-start-1 md:col-end-6 md:row-start-1 md:row-end-2 w-full bg-white px-5 py-7 sm:px-8 sm:py-9 md:p-6 lg:p-9 xl:p-10 flex flex-col justify-between">
-          <div className="space-y-4 sm:space-y-4.5">
-            <div>
-              {tag && (
-                <p className="text-[10px] sm:text-[11px] uppercase tracking-[0.28em] text-[#000000] font-semibold mb-2 font-primary">
-                  {tag}
-                </p>
-              )}
-              {heading && (
-                <h2 className="font-primary text-[30px] sm:text-[38px] md:text-[42px] lg:text-[48px] font-normal text-ink tracking-tight leading-[1.15]">
-                  {heading}
-                </h2>
-              )}
-            </div>
+        <div className="col-span-1 md:col-start-1 md:col-end-6 md:row-start-1 md:row-end-2 w-full bg-[#F5F5F3] px-4 py-7 sm:px-8 sm:py-9 md:p-6 lg:p-9 xl:p-10 flex flex-col justify-between">
+          <div className="space-y-3.5 sm:space-y-4">
+            {heading && (
+              <h2 className="font-primary text-[26px] sm:text-[36px] md:text-[42px] lg:text-[48px] font-medium sm:font-normal text-ink tracking-tight leading-[1.15]">
+                {heading}
+              </h2>
+            )}
 
             {leadText && (
-              <p className="font-secondary text-sm sm:text-[15px] text-ink-secondary font-normal leading-[1.8] max-w-xl">
+              <p className="font-secondary text-[13.5px] sm:text-[15px] text-ink-secondary font-normal leading-[1.7] sm:leading-[1.8] max-w-xl">
                 {leadText}
               </p>
             )}
 
             <div className="space-y-3 pt-0.5">
               {supportingText && (
-                <p className="font-secondary text-xs sm:text-[13.5px] text-ink-secondary font-normal leading-[1.75] max-w-xl">
+                <p className="font-secondary text-[13px] sm:text-[13.5px] text-ink-secondary font-normal leading-[1.7] sm:leading-[1.75] max-w-xl">
                   {supportingText}
                 </p>
               )}
 
               {Array.isArray(badges) && badges.length > 0 && (
-                <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1.5 text-[10.5px] sm:text-[11px] font-secondary uppercase tracking-[0.2em] text-ink-muted/80 font-normal">
+                <div className="hidden sm:flex flex-wrap items-center gap-x-2.5 gap-y-1.5 text-[11px] font-secondary uppercase tracking-[0.2em] text-ink-muted/80 font-normal">
                   {badges.map((badge, bIdx) => (
                     <React.Fragment key={badge}>
                       {bIdx > 0 && <span className="text-ink-muted/80">•</span>}
@@ -307,10 +299,10 @@ export const AboutZimor: React.FC<AboutZimorProps> = ({
           </div>
 
           {ctaLink && (
-            <div className="pt-6 sm:pt-6 md:pt-4 lg:pt-5">
+            <div className="pt-5 sm:pt-6 md:pt-4 lg:pt-5">
               <Link
                 href={ctaLink}
-                className="inline-flex items-center gap-2 px-5 py-2.5 rounded-full bg-ink text-white font-primary text-xs sm:text-[13px] font-medium tracking-normal shadow-xs hover:bg-ink-secondary transition-colors"
+                className="inline-flex items-center gap-2 px-6 py-2.5 rounded-full bg-ink text-white font-primary text-[13px] font-medium tracking-normal shadow-xs hover:bg-ink-secondary transition-colors"
               >
                 <span>{ctaText || 'The Zimor Story'}</span>
                 <ArrowRight className="w-3.5 h-3.5" />

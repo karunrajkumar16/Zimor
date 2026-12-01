@@ -13,6 +13,21 @@ import { createNotification } from '../services/notificationService.js';
 import { calculateServerPromoDiscount } from './promotionController.js';
 
 /**
+ * Runs Shiprocket New Orders synchronization inside try/catch so serverless
+ * runtimes wait for fulfillment to finish without risking payment response failure.
+ */
+async function syncOrderToShiprocketSafely(orderId: string, actor: string): Promise<void> {
+  try {
+    const result = await processOrderFulfillment(orderId, { actor });
+    if (!result.success && result.status !== 'held') {
+      console.error(`[Automated Fulfillment Sync Warning] [${actor}] Order ${orderId}: ${result.message}`);
+    }
+  } catch (fErr: any) {
+    console.error(`[Automated Fulfillment Trigger Error] [${actor}]:`, fErr?.message || fErr);
+  }
+}
+
+/**
  * Public configuration endpoint for frontend Razorpay checkout.
  * Only returns public test/live keyId and currency. Secrets are never exposed.
  */
@@ -402,16 +417,17 @@ export async function verifyPayment(req: Request, res: Response) {
       total: finalTotal,
       amountPaid: isCaptured ? finalTotal : 0,
       amountRefunded: 0,
-      status: isCaptured ? 'Confirmed' : (isAuthorized ? 'Pending' : 'Confirmed'),
+      status: isCaptured ? 'Order Received' : (isAuthorized ? 'Pending' : 'Order Received'),
       paymentStatus: isCaptured ? 'Paid' : (isAuthorized ? 'Pending' : 'Paid'),
+      refundStatus: 'None',
       inventoryDeducted,
       inventoryRestored: false,
       razorpayOrderId,
       razorpayPaymentId,
       razorpaySignature,
       promoCode: promoCode || '',
-      trackingNumber: `ZMR-EXP-${Math.floor(1000000 + Math.random() * 9000000)}`,
-      courierName: 'BlueDart Express',
+      trackingNumber: '',
+      courierName: '',
       estimatedDelivery: estDeliveryStr,
       customerId: customerId || customer?.id || customer?._id || '',
       customerEmail: customer?.email?.toLowerCase().trim() || '',
@@ -491,20 +507,26 @@ export async function verifyPayment(req: Request, res: Response) {
       }
     }
 
-    // Trigger fulfillment pipeline (asynchronously evaluate eligibility & Shiprocket dispatch)
-    processOrderFulfillment(newOrder._id.toString(), {
-      actor: 'SYSTEM_PAYMENT_VERIFIED',
-    }).catch((fErr) => {
-      console.error('[Automated Fulfillment Trigger Error]', fErr.message);
-    });
+    // Await fulfillment pipeline safely before responding so serverless runtimes complete Shiprocket sync
+    await syncOrderToShiprocketSafely(newOrder._id.toString(), 'SYSTEM_PAYMENT_VERIFIED');
+
+    let responseOrder = newOrder;
+    try {
+      const latestOrder = await OrderModel.findById(newOrder._id);
+      if (latestOrder) {
+        responseOrder = latestOrder;
+      }
+    } catch (refreshErr: any) {
+      console.error('[Order Refresh After Fulfillment Error]', refreshErr?.message || refreshErr);
+    }
 
     return res.status(200).json({
       success: true,
       verified: true,
       paymentMode,
       order: {
-        ...newOrder.toJSON(),
-        id: (newOrder as any)._id?.toString() || newOrder.id,
+        ...responseOrder.toJSON(),
+        id: (responseOrder as any)._id?.toString() || responseOrder.id,
       },
     });
   } catch (err: any) {
@@ -579,7 +601,9 @@ export async function handleWebhook(req: Request, res: Response) {
         if (order) {
           if (order.paymentStatus !== 'Paid') {
             order.paymentStatus = 'Paid';
-            order.status = 'Confirmed';
+            if (!['Delivered', 'Returned', 'Cancelled'].includes(order.status)) {
+              order.status = 'Order Received';
+            }
             order.amountPaid = amountPaise ? amountPaise / 100 : order.total;
             if (rzpPaymentId && !order.razorpayPaymentId) {
               order.razorpayPaymentId = rzpPaymentId;
@@ -650,12 +674,16 @@ export async function handleWebhook(req: Request, res: Response) {
               }
             }
 
-            // Trigger automated fulfillment eligibility & dispatch
-            processOrderFulfillment(order._id.toString(), {
-              actor: 'RAZORPAY_WEBHOOK',
-            }).catch((fErr) => {
-              console.error('[Webhook Fulfillment Trigger Error]', fErr.message);
-            });
+            // Await automated fulfillment eligibility & Shiprocket New Orders sync inside try/catch
+            await syncOrderToShiprocketSafely(order._id.toString(), 'RAZORPAY_WEBHOOK');
+          } else if (
+            !order.shiprocketShipmentId &&
+            (!order.fulfillmentStatus ||
+              order.fulfillmentStatus === 'pending_payment' ||
+              order.fulfillmentStatus === 'failed') &&
+            !['Cancelled', 'Delivered', 'Returned'].includes(order.status)
+          ) {
+            await syncOrderToShiprocketSafely(order._id.toString(), 'RAZORPAY_WEBHOOK');
           }
         }
       }
@@ -700,12 +728,15 @@ export async function handleWebhook(req: Request, res: Response) {
         const order = await OrderModel.findOne({ razorpayPaymentId: rzpPaymentId });
         if (order) {
           order.refundId = refundId || order.refundId;
+          if (order.refundStatus !== 'Refund Completed') {
+            order.refundStatus = 'Refund Processing';
+          }
 
           addOrderAuditLog(
             order,
             'RAZORPAY_WEBHOOK',
             'REFUND_INITIATED_WEBHOOK',
-            `Refund of ₹${(refundAmountPaise ? refundAmountPaise / 100 : order.total).toLocaleString('en-IN')} initiated via Razorpay (Refund ID: ${refundId}).`
+            `Refund of ₹${(refundAmountPaise ? refundAmountPaise / 100 : order.total).toLocaleString('en-IN')} initiated via Razorpay (Refund ID: ${refundId}). Refund Status: ${order.refundStatus}.`
           );
 
           await order.save();
@@ -731,27 +762,30 @@ export async function handleWebhook(req: Request, res: Response) {
       if (rzpPaymentId) {
         const order = await OrderModel.findOne({ razorpayPaymentId: rzpPaymentId });
         if (order) {
-          // Strictly update financial refund status - preserve existing order status if in return lifecycle
+          // Keep order cancellation/return status separate from financial refund status
           order.paymentStatus = 'Refunded';
-          if (order.status !== 'Returned') {
-            order.status = 'Cancelled';
-            order.fulfillmentStatus = 'cancelled';
-          }
+          order.refundStatus = 'Refund Completed';
           order.amountRefunded = refundAmountPaise ? refundAmountPaise / 100 : order.total;
           order.refundId = refundId || order.refundId;
 
-          // ARCHITECTURAL GUARANTEE: In luxury retail, financial refund settlement
-          // via Razorpay webhook updates solely financial status (paymentStatus: 'Refunded', amountRefunded, refundId).
-          // It MUST NOT automatically increment sellable inventory. Physical inventory
-          // is restored strictly after the merchandise has physically arrived at the ZIMOR atelier,
-          // undergone quality inspection, and been verified and accepted via the inspection workflow.
-          // Cancelled orders without physical return, rejected returns, and courtesy refunds never alter stock.
+          if (order.returnRequest && order.returnRequest.status !== 'none') {
+            order.returnRequest.refundInitiated = true;
+            order.returnRequest.refundId = order.refundId;
+            order.returnRequest.refundAmount = order.amountRefunded;
+            if (order.returnRequest.status === 'approved') {
+              order.returnRequest.status = 'completed';
+            }
+          }
+
+          // ARCHITECTURAL GUARANTEE: Financial refund settlement updates payment & refund status only.
+          // Physical inventory restoration happens only during explicit pre-dispatch cancellation
+          // or post-inspection return verification.
 
           addOrderAuditLog(
             order,
             'RAZORPAY_WEBHOOK',
             'REFUND_PROCESSED_WEBHOOK',
-            `Refund of ₹${(refundAmountPaise ? refundAmountPaise / 100 : order.total).toLocaleString('en-IN')} confirmed via Razorpay (Refund ID: ${refundId}). Financial status updated to Refunded. Sellable inventory remains unchanged pending atelier physical inspection.`
+            `Refund of ₹${(refundAmountPaise ? refundAmountPaise / 100 : order.total).toLocaleString('en-IN')} completed via Razorpay (Refund ID: ${refundId}). Refund Status updated to Refund Completed.`
           );
 
           await order.save();
@@ -792,11 +826,11 @@ export async function getPayments(req: Request, res: Response) {
       const shortId = (order.orderNumber || (order._id ? order._id.toString() : '000000')).replace(/[^a-zA-Z0-9]/g, '').slice(-6).toUpperCase();
 
       let status: 'Captured' | 'Pending' | 'Refunded' = 'Captured';
-      if (order.status === 'Cancelled' || order.paymentStatus === 'Refunded') {
+      if (order.paymentStatus === 'Refunded' || order.refundStatus === 'Refund Completed') {
         status = 'Refunded';
       } else if (order.status === 'Failed' || order.paymentStatus === 'Failed') {
         status = 'Pending';
-      } else if (order.paymentStatus === 'Paid' || ['Confirmed', 'Processing', 'Shipped', 'Delivered'].includes(order.status)) {
+      } else if (order.paymentStatus === 'Paid' || ['Order Received', 'Confirmed', 'Processing', 'Shipped', 'Delivered'].includes(order.status)) {
         status = 'Captured';
       } else {
         status = 'Pending';

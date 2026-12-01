@@ -206,12 +206,11 @@ export const HeroBanner: React.FC<HeroBannerProps> = ({ initialSlides }) => {
       aria-label="Editorial Hero Campaign"
     >
       {/* Viewport Canvas (Tucks under the transparent Cafuné header with pt-16 sm:pt-20) */}
-      <div className="relative w-full h-[82vh] sm:h-[90vh] lg:h-screen min-h-[580px] sm:min-h-[640px] max-h-[1020px] pt-16 sm:pt-20">
+      <div className="relative w-full h-[76svh] sm:h-[90vh] lg:h-screen min-h-[500px] sm:min-h-[640px] max-h-[680px] sm:max-h-[1020px] pt-16 sm:pt-20">
         {/* Coordinated Slide Layers with Smooth Cross-Dissolve */}
         {effectiveSlides.map((slide, index) => {
           const isCurrent = index === currentSlide;
           const isPrevious = index === prevSlide && prevSlide !== currentSlide;
-          const badgeText = slide.badge || 'ZIMOR ATELIER';
           const titleText = slide.title || '';
           const subtitleText = slide.subtitle || '';
           const imageUrl = (slide.image || slide.editorialImage || '').trim();
@@ -222,13 +221,12 @@ export const HeroBanner: React.FC<HeroBannerProps> = ({ initialSlides }) => {
           return (
             <div
               key={slide.id || index}
-              className={`absolute inset-0 transition-opacity ease-in-out ${
-                isCurrent
-                  ? 'z-20 opacity-100 pointer-events-auto'
-                  : isPrevious
+              className={`absolute inset-0 transition-opacity ease-in-out ${isCurrent
+                ? 'z-20 opacity-100 pointer-events-auto'
+                : isPrevious
                   ? 'z-10 opacity-100 pointer-events-none'
                   : 'z-0 opacity-0 pointer-events-none'
-              }`}
+                }`}
               style={{
                 transitionDuration: '1800ms',
                 transitionTimingFunction: 'cubic-bezier(0.4, 0, 0.2, 1)',
@@ -273,7 +271,7 @@ export const HeroBanner: React.FC<HeroBannerProps> = ({ initialSlides }) => {
 
               {/* Bottom-Left Editorial Headline, Description & Pill CTA */}
               <div
-                className={`absolute bottom-6 left-4 sm:bottom-10 sm:left-8 md:bottom-14 md:left-12 lg:left-16 z-20 max-w-xl sm:max-w-2xl text-white transition-all ${
+                className={`absolute bottom-10 left-5 right-5 sm:right-auto sm:bottom-10 sm:left-8 md:bottom-14 md:left-12 lg:left-16 z-20 max-w-xl sm:max-w-2xl text-white transition-all ${
                   isCurrent
                     ? 'opacity-100 translate-y-0 duration-[1200ms] delay-[250ms] ease-out'
                     : 'opacity-0 -translate-y-2 duration-[500ms] ease-in pointer-events-none'
@@ -284,15 +282,8 @@ export const HeroBanner: React.FC<HeroBannerProps> = ({ initialSlides }) => {
                     : 'cubic-bezier(0.4, 0, 1, 1)',
                 }}
               >
-                {/* Eyebrow / Badge */}
-                {badgeText && (
-                  <p className="text-[10px] sm:text-xs md:text-sm font-primary uppercase tracking-[0.18em] sm:tracking-[0.2em] text-white/90 font-medium mb-1.5 sm:mb-2 drop-shadow-sm">
-                    {badgeText}
-                  </p>
-                )}
-
                 {/* Large Headline with preserved line breaks */}
-                <h1 className="font-primary text-xl sm:text-3xl md:text-5xl lg:text-6xl font-semibold tracking-tight uppercase leading-[1.1] sm:leading-[1.05] mb-2 sm:mb-4 text-white drop-shadow-md whitespace-pre-line">
+                <h1 className="font-primary text-[26px] sm:text-3xl md:text-5xl lg:text-6xl font-medium sm:font-semibold tracking-tight uppercase leading-[1.12] sm:leading-[1.05] mb-3 sm:mb-4 text-white drop-shadow-md whitespace-pre-line">
                   {titleText}
                 </h1>
 
@@ -304,13 +295,13 @@ export const HeroBanner: React.FC<HeroBannerProps> = ({ initialSlides }) => {
                 )}
 
                 {/* Pill Outline CTA Button */}
-                <div className="pt-1 sm:pt-0">
+                <div>
                   <Link
                     href={ctaLink}
-                    className="inline-flex items-center gap-1.5 sm:gap-2 px-5 py-2.5 sm:px-7 sm:py-3.5 rounded-full border border-white text-white hover:bg-white hover:text-ink font-primary text-xs sm:text-[13.5px] font-medium tracking-normal transition-all duration-300 shadow-md backdrop-blur-xs whitespace-nowrap"
+                    className="inline-flex items-center gap-1.5 sm:gap-2 px-6 py-2.5 sm:px-7 sm:py-3.5 rounded-full border border-white text-white hover:bg-white hover:text-ink font-primary text-[13px] sm:text-[13.5px] font-medium tracking-normal transition-all duration-300 shadow-md backdrop-blur-xs whitespace-nowrap"
                   >
                     <span>{ctaText}</span>
-                    <ArrowUpRight className="w-3 h-3 sm:w-3.5 sm:h-3.5" />
+                    <ArrowUpRight className="w-3.5 h-3.5" />
                   </Link>
                 </div>
               </div>
@@ -326,34 +317,33 @@ export const HeroBanner: React.FC<HeroBannerProps> = ({ initialSlides }) => {
                 key={slide.id || idx}
                 onClick={() => goToSlide(idx)}
                 aria-label={`Go to slide ${idx + 1}`}
-                className={`h-1 rounded-full transition-all duration-700 cursor-pointer ${
-                  idx === currentSlide
-                    ? 'w-7 bg-white shadow-sm'
-                    : 'w-2 bg-white/40 hover:bg-white/70'
-                }`}
+                className={`h-1 rounded-full transition-all duration-700 cursor-pointer ${idx === currentSlide
+                  ? 'w-7 bg-white shadow-sm'
+                  : 'w-2 bg-white/40 hover:bg-white/70'
+                  }`}
               />
             ))}
           </div>
         )}
 
-        {/* Left & Right Edge Navigation Arrows */}
+        {/* Left & Right Edge Navigation Arrows (Tablet & Desktop; Mobile uses swipe + dots) */}
         {totalSlides > 1 && (
           <>
             <button
               type="button"
               onClick={handlePrev}
-              className="flex absolute left-2 sm:left-4 md:left-6 top-1/2 -translate-y-1/2 z-30 w-8 h-8 sm:w-10 sm:h-10 rounded-full border border-white/30 hover:border-white bg-black/25 hover:bg-black/50 text-white items-center justify-center transition-all duration-200 backdrop-blur-xs shadow-md"
+              className="hidden sm:flex absolute left-4 md:left-6 top-1/2 -translate-y-1/2 z-30 w-10 h-10 rounded-full border border-white/30 hover:border-white bg-black/25 hover:bg-black/50 text-white items-center justify-center transition-all duration-200 backdrop-blur-xs shadow-md"
               aria-label="Previous slide"
             >
-              <ChevronLeft className="w-4 h-4 sm:w-5 sm:h-5 stroke-[1.5]" />
+              <ChevronLeft className="w-5 h-5 stroke-[1.5]" />
             </button>
             <button
               type="button"
               onClick={handleNext}
-              className="flex absolute right-2 sm:right-4 md:right-6 top-1/2 -translate-y-1/2 z-30 w-8 h-8 sm:w-10 sm:h-10 rounded-full border border-white/30 hover:border-white bg-black/25 hover:bg-black/50 text-white items-center justify-center transition-all duration-200 backdrop-blur-xs shadow-md"
+              className="hidden sm:flex absolute right-4 md:right-6 top-1/2 -translate-y-1/2 z-30 w-10 h-10 rounded-full border border-white/30 hover:border-white bg-black/25 hover:bg-black/50 text-white items-center justify-center transition-all duration-200 backdrop-blur-xs shadow-md"
               aria-label="Next slide"
             >
-              <ChevronRight className="w-4 h-4 sm:w-5 sm:h-5 stroke-[1.5]" />
+              <ChevronRight className="w-5 h-5 stroke-[1.5]" />
             </button>
           </>
         )}

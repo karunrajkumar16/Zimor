@@ -3,40 +3,14 @@
 @tailwind utilities;
 
 /* =========================================================================
-   ZIMOR BRAND GUIDELINES (Page 12) - TYPOGRAPHY SPECIFICATION
-   Primary Typeface: Akzidenz Grotesk (Regular 400, Medium 500, Semibold 600)
-   Secondary Typeface: DM Sans (Regular 400, Bold 700)
+   ZIMOR UNIFIED TYPOGRAPHY SYSTEM
+   Primary & Body Typeface: Inter (Self-hosted via next/font/local)
    ========================================================================= */
-
-/* Akzidenz Grotesk system & local font declaration (uses locally installed or system neo-grotesque fallbacks until licensed .woff2 files are supplied) */
-@font-face {
-  font-family: 'Akzidenz Grotesk';
-  src: local('Akzidenz Grotesk'), local('Akzidenz-Grotesk'), local('AkzidenzGrotesk');
-  font-weight: 400;
-  font-style: normal;
-  font-display: swap;
-}
-
-@font-face {
-  font-family: 'Akzidenz Grotesk';
-  src: local('Akzidenz Grotesk Medium'), local('Akzidenz-Grotesk-Medium'), local('AkzidenzGrotesk-Medium');
-  font-weight: 500;
-  font-style: normal;
-  font-display: swap;
-}
-
-@font-face {
-  font-family: 'Akzidenz Grotesk';
-  src: local('Akzidenz Grotesk Semibold'), local('Akzidenz-Grotesk-Semibold'), local('AkzidenzGrotesk-Semibold');
-  font-weight: 600;
-  font-style: normal;
-  font-display: swap;
-}
 
 @layer base {
   :root {
     /* =========================================================================
-       ZIMOR NEW 3-COLOR PALETTE DESIGN TOKENS
+       ZIMOR 3-COLOR PALETTE DESIGN TOKENS
        Black (#000000) • Ash Grey (#B4B4B4) • White (#FFFFFF)
        ========================================================================= */
     --zimor-black: #000000;    /* Black (Text, Dark Surfaces, Primary CTAs) */
@@ -46,9 +20,9 @@
     --zimor-brown: #000000;    /* Mapped to Black */
     --zimor-cream: #ffffff;    /* Mapped to White */
 
-    /* Typography Design Tokens */
-    --font-primary: "Akzidenz Grotesk", "Helvetica Neue", Helvetica, Arial, sans-serif;
-    --font-secondary: var(--font-dm-sans), 'DM Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+    /* Unified Typography Design Tokens */
+    --font-primary: var(--font-inter), 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+    --font-secondary: var(--font-inter), 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
 
     /* Semantic Roles */
     --canvas-bg: #ffffff;
@@ -108,17 +82,17 @@
     touch-action: manipulation;
   }
 
-  /* Primary Typeface: Akzidenz Grotesk (Buttons & CTAs) */
+  /* Unified Typeface: Inter (Buttons & CTAs) */
   button,
   .btn,
   [role="button"],
   a.btn {
     font-family: var(--font-primary) !important;
-    letter-spacing: 0em !important;
+    letter-spacing: -0.005em !important;
     text-transform: none !important;
   }
 
-  /* Secondary Typeface: DM Sans (Form Inputs, Textareas, Selects & Placeholders) */
+  /* Unified Typeface: Inter (Form Inputs, Textareas, Selects & Placeholders) */
   input,
   textarea,
   select {
@@ -147,7 +121,7 @@
     opacity: 0.9;
   }
 
-  /* Headings: Primary Typeface (Akzidenz Grotesk) */
+  /* Headings: Unified Typeface (Inter) */
   h1,
   h2,
   h3,
@@ -157,17 +131,17 @@
   .font-heading,
   .font-primary {
     font-family: var(--font-primary);
-    letter-spacing: -0.015em;
+    letter-spacing: -0.02em;
   }
 }
 
-/* Header Navigation Typography (Akzidenz Grotesk Medium) */
+/* Header Navigation Typography (Inter Medium) */
 .header-nav-link {
   font-family: var(--font-primary) !important;
   font-size: 13.5px !important;
   font-weight: 500 !important;
   text-transform: none !important;
-  letter-spacing: 0.01em !important;
+  letter-spacing: -0.005em !important;
 }
 
 .header-dropdown-link {
@@ -175,7 +149,7 @@
   font-size: 13px !important;
   font-weight: 500 !important;
   text-transform: none !important;
-  letter-spacing: 0em !important;
+  letter-spacing: -0.005em !important;
 }
 
 /* =========================================================================

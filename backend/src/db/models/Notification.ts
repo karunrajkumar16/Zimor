@@ -13,14 +13,15 @@ export type NotificationType =
   | 'order_returned'
   | 'shipping_dispatched'
   | 'shipping_delivered'
-  | 'inventory_alert';
+  | 'inventory_alert'
+  | 'new_review';
 
 export interface NotificationDocument extends Document {
   type: NotificationType;
   title: string;
   message: string;
   entityId?: string;
-  entityType?: 'order' | 'product' | 'payment' | 'shipping' | 'refund';
+  entityType?: 'order' | 'product' | 'payment' | 'shipping' | 'refund' | 'review';
   metadata?: Record<string, any>;
   read: boolean;
   readAt?: Date;
@@ -49,6 +50,7 @@ const NotificationSchema = new Schema(
         'shipping_dispatched',
         'shipping_delivered',
         'inventory_alert',
+        'new_review',
       ],
       index: true,
     },
@@ -57,7 +59,7 @@ const NotificationSchema = new Schema(
     entityId: { type: String, index: true },
     entityType: {
       type: String,
-      enum: ['order', 'product', 'payment', 'shipping', 'refund'],
+      enum: ['order', 'product', 'payment', 'shipping', 'refund', 'review'],
       default: 'order',
     },
     metadata: { type: Schema.Types.Mixed },

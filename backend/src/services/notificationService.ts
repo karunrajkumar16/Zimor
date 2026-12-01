@@ -13,7 +13,7 @@ export interface CreateNotificationParams {
   title: string;
   message: string;
   entityId?: string;
-  entityType?: 'order' | 'product' | 'payment' | 'shipping' | 'refund';
+  entityType?: 'order' | 'product' | 'payment' | 'shipping' | 'refund' | 'review';
   metadata?: Record<string, any>;
   dedupKey?: string;
   isDemo?: boolean;
