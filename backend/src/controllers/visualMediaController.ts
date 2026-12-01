@@ -4,6 +4,7 @@ import { getDatabaseProvider } from '../db/index.js';
 import { getMediaProvider } from '../media/index.js';
 import { VisualMediaItem, VisualMediaMapping } from '../types/index.js';
 import { DEFAULT_ABOUT_MEDIA } from './aboutMediaController.js';
+import { setPublicCacheHeaders } from '../utils/cacheHeaders.js';
 
 // ============================================================================
 // VERIFIED STOREFRONT FACTORY DEFAULTS (ZERO LAYOUT SHIFT & RELIABLE CDN ASSETS)
@@ -271,11 +272,7 @@ export function isWebPBuffer(buffer: Buffer): boolean {
  */
 export async function getVisualMedia(req: Request, res: Response) {
   try {
-    const bypass = req.query.fresh === '1' || Boolean(req.headers.authorization);
-    res.setHeader(
-      'Cache-Control',
-      bypass ? 'private, no-cache' : 'public, max-age=60, s-maxage=120, stale-while-revalidate=300'
-    );
+    setPublicCacheHeaders(req, res, 60, 300);
     const { scope } = req.query; // 'homepage' | 'about' | undefined (all)
     const db = await getDatabaseProvider();
 
@@ -358,9 +355,9 @@ export async function getVisualMedia(req: Request, res: Response) {
  * GET /api/homepage-media
  * Public endpoint for storefront homepage components to consume dynamic media.
  */
-export async function getHomepageMedia(_req: Request, res: Response) {
+export async function getHomepageMedia(req: Request, res: Response) {
   try {
-    res.setHeader('Cache-Control', 'public, max-age=60, stale-while-revalidate=120');
+    setPublicCacheHeaders(req, res, 60, 120);
     const db = await getDatabaseProvider();
     const homeItems = await db.getContent('homepage', 'media');
     const homeData: VisualMediaMapping =

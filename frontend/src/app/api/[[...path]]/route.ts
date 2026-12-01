@@ -11,14 +11,34 @@ const REVALIDATABLE_PREFIXES = [
   'reviews',
 ];
 
-function triggerStorefrontRevalidation(subpath: string) {
+const STOCK_MUTATION_PREFIXES = [
+  'orders',
+  'checkout/verify-payment',
+  'payments/verify',
+  'payments/webhook',
+];
+
+function triggerStorefrontRevalidation(subpath: string, mutatedSlug?: string | null) {
   try {
     const clean = subpath.toLowerCase();
-    if (!REVALIDATABLE_PREFIXES.some((prefix) => clean.startsWith(prefix))) return;
+    const isContentMutation = REVALIDATABLE_PREFIXES.some((prefix) => clean.startsWith(prefix));
+    const isStockMutation = STOCK_MUTATION_PREFIXES.some((prefix) => clean.startsWith(prefix));
+    if (!isContentMutation && !isStockMutation) return;
+
     revalidatePath('/');
     revalidatePath('/shop');
-    revalidatePath('/about');
     revalidatePath('/product/[slug]', 'page');
+    if (mutatedSlug) {
+      revalidatePath(`/product/${mutatedSlug}`);
+    }
+    if (isContentMutation) {
+      revalidatePath('/about');
+    }
+    if (clean.startsWith('content')) {
+      revalidatePath('/policy');
+      revalidatePath('/faq');
+      revalidatePath('/contact');
+    }
   } catch {
     // Best-effort ISR revalidation
   }
@@ -121,7 +141,32 @@ async function handleProxy(
     }
 
     if (method !== 'GET' && method !== 'HEAD' && upstreamRes.ok) {
-      triggerStorefrontRevalidation(subpath);
+      const lowerSubpath = subpath.toLowerCase();
+      let mutatedSlug: string | null = req.nextUrl.searchParams.get('slug');
+      const isSlugEndpoint = lowerSubpath.startsWith('products') || lowerSubpath.startsWith('reviews');
+      const isJsonResponse = upstreamRes.headers.get('content-type')?.includes('application/json');
+
+      if (isSlugEndpoint && isJsonResponse) {
+        const bodyBuf = await upstreamRes.arrayBuffer();
+        try {
+          const parsed = JSON.parse(new TextDecoder().decode(bodyBuf));
+          mutatedSlug =
+            parsed?.product?.slug ||
+            parsed?.review?.productSlug ||
+            parsed?.slug ||
+            mutatedSlug;
+        } catch {
+          // Ignore non-JSON body parse failures
+        }
+        triggerStorefrontRevalidation(subpath, mutatedSlug);
+        return new NextResponse(bodyBuf, {
+          status: upstreamRes.status,
+          statusText: upstreamRes.statusText,
+          headers: responseHeaders,
+        });
+      }
+
+      triggerStorefrontRevalidation(subpath, mutatedSlug);
     }
 
     return new NextResponse(upstreamRes.body, {
