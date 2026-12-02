@@ -62,6 +62,7 @@ interface LifestyleDiscoveryProps {
   forcedViewport?: 'desktop' | 'tablet' | 'mobile';
   cardsOnlyPreview?: boolean;
   craftedOnlyPreview?: boolean;
+  showCraftedVideoInPreview?: boolean;
   selectedPreviewCardId?: ProfessionCardId | null;
   onSelectPreviewCard?: (id: ProfessionCardId) => void;
 }
@@ -134,6 +135,7 @@ export const LifestyleDiscovery: React.FC<LifestyleDiscoveryProps> = ({
   forcedViewport,
   cardsOnlyPreview = false,
   craftedOnlyPreview = false,
+  showCraftedVideoInPreview = false,
   selectedPreviewCardId,
   onSelectPreviewCard,
 }) => {
@@ -396,9 +398,8 @@ export const LifestyleDiscovery: React.FC<LifestyleDiscoveryProps> = ({
   return (
     <section
       ref={sectionRef}
-      className={`${
-        craftedOnlyPreview ? 'pt-0' : 'pt-10 sm:pt-14'
-      } pb-0 bg-canvas overflow-x-clip content-auto`}
+      className={`${craftedOnlyPreview ? 'pt-0' : 'pt-10 sm:pt-14'
+        } pb-0 bg-canvas overflow-x-clip content-auto`}
       aria-label="Shop by Lifestyle"
     >
       {/* 1. SHOP BY LIFESTYLE */}
@@ -652,26 +653,24 @@ export const LifestyleDiscovery: React.FC<LifestyleDiscoveryProps> = ({
       {!cardsOnlyPreview && isCraftedPublished && (
         <div className="w-full">
           <div
-            className={`grid w-full ${
-              forcedViewport === 'desktop'
-                ? 'grid-cols-2 min-h-[640px]'
-                : forcedViewport === 'tablet' || forcedViewport === 'mobile'
-                  ? 'grid-cols-1 min-h-[460px]'
-                  : 'grid-cols-1 lg:grid-cols-2 min-h-[460px] lg:min-h-[640px]'
-            }`}
+            className={`grid w-full ${forcedViewport === 'desktop'
+              ? 'grid-cols-2 min-h-[640px]'
+              : forcedViewport === 'tablet' || forcedViewport === 'mobile'
+                ? 'grid-cols-1 min-h-[460px]'
+                : 'grid-cols-1 lg:grid-cols-2 min-h-[460px] lg:min-h-[640px]'
+              }`}
           >
             {/* Left 50%: Full Bleed Craftsmanship Video Container (Deferred until near viewport) */}
             <div
               ref={craftContainerRef}
-              className={`relative w-full bg-[#1A1816] overflow-hidden ${
-                forcedViewport === 'desktop'
-                  ? 'h-full min-h-[640px]'
-                  : forcedViewport === 'tablet'
-                    ? 'h-[440px]'
-                    : forcedViewport === 'mobile'
-                      ? 'h-[300px]'
-                      : 'h-[300px] sm:h-[460px] lg:h-full min-h-[300px] lg:min-h-[640px]'
-              }`}
+              className={`relative w-full bg-[#1A1816] overflow-hidden ${forcedViewport === 'desktop'
+                ? 'h-full min-h-[640px]'
+                : forcedViewport === 'tablet'
+                  ? 'h-[440px]'
+                  : forcedViewport === 'mobile'
+                    ? 'h-[300px]'
+                    : 'h-[300px] sm:h-[460px] lg:h-full min-h-[300px] lg:min-h-[640px]'
+                }`}
             >
               {craftedPosterUrl && craftedPosterUrl.trim() && (
                 <Image
@@ -685,8 +684,12 @@ export const LifestyleDiscovery: React.FC<LifestyleDiscoveryProps> = ({
                   className="object-cover object-center"
                 />
               )}
-              {!craftedOnlyPreview && craftedVideoUrl && craftedVideoUrl.trim() && shouldLoadCraftVideo ? (
+              {(!craftedOnlyPreview || showCraftedVideoInPreview) &&
+              craftedVideoUrl &&
+              craftedVideoUrl.trim() &&
+              (showCraftedVideoInPreview || shouldLoadCraftVideo) ? (
                 <video
+                  key={craftedVideoUrl}
                   ref={craftVideoRef}
                   autoPlay
                   loop
@@ -722,27 +725,25 @@ export const LifestyleDiscovery: React.FC<LifestyleDiscoveryProps> = ({
 
             {/* Right 50%: Seamless Continuous Clean Editorial Panel */}
             <div
-              className={`${
-                forcedViewport === 'mobile'
-                  ? 'px-4 py-9'
-                  : forcedViewport === 'tablet'
-                    ? 'p-12'
-                    : forcedViewport === 'desktop'
-                      ? 'p-16 xl:p-20'
-                      : 'px-4 py-9 sm:p-14 lg:p-20 xl:p-24'
-              } flex flex-col items-center justify-center text-center bg-white`}
+              className={`${forcedViewport === 'mobile'
+                ? 'px-4 py-9'
+                : forcedViewport === 'tablet'
+                  ? 'p-12'
+                  : forcedViewport === 'desktop'
+                    ? 'p-16 xl:p-20'
+                    : 'px-4 py-9 sm:p-14 lg:p-20 xl:p-24'
+                } flex flex-col items-center justify-center text-center bg-white`}
             >
               {/* Title: Crafted in India (Static Heading) */}
               <h3
-                className={`font-primary text-ink tracking-tight leading-[1.12] ${
-                  forcedViewport === 'mobile'
-                    ? 'text-[26px] font-medium mb-5'
-                    : forcedViewport === 'tablet'
-                      ? 'text-[40px] font-normal mb-7'
-                      : forcedViewport === 'desktop'
-                        ? 'text-[48px] font-normal mb-8'
-                        : 'text-[26px] sm:text-[42px] md:text-[52px] font-medium sm:font-normal mb-5 sm:mb-8'
-                }`}
+                className={`font-primary text-ink tracking-tight leading-[1.12] ${forcedViewport === 'mobile'
+                  ? 'text-[26px] font-medium mb-5'
+                  : forcedViewport === 'tablet'
+                    ? 'text-[40px] font-normal mb-7'
+                    : forcedViewport === 'desktop'
+                      ? 'text-[48px] font-normal mb-8'
+                      : 'text-[26px] sm:text-[42px] md:text-[52px] font-medium sm:font-normal mb-5 sm:mb-8'
+                  }`}
               >
                 {craftedHeading}
               </h3>

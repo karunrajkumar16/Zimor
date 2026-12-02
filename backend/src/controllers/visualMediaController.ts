@@ -5,6 +5,8 @@ import { getMediaProvider } from '../media/index.js';
 import { VisualMediaItem, VisualMediaMapping } from '../types/index.js';
 import { DEFAULT_ABOUT_MEDIA } from './aboutMediaController.js';
 import { setPublicCacheHeaders } from '../utils/cacheHeaders.js';
+import { toPublicMediaUrl } from '../utils/mediaUrl.js';
+import { validateMp4Upload, isStrictMp4AssetUrl } from '../utils/mp4Validation.js';
 
 // ============================================================================
 // VERIFIED STOREFRONT FACTORY DEFAULTS (ZERO LAYOUT SHIFT & RELIABLE CDN ASSETS)
@@ -41,7 +43,7 @@ export const DEFAULT_HOMEPAGE_VISUAL_MEDIA: Record<string, VisualMediaItem> = {
     label: 'Artisanal Craftsmanship Showcase Video (MP4)',
     description: 'Seamless loop video showcasing Indian leatherworking craftsmanship.',
     recommendedAspect: '4:5 or 16:9 Vertical/Square Video',
-    recommendedResolution: '1080p MP4 / WebM',
+    recommendedResolution: '1080p MP4 (.mp4)',
     url: 'https://res.cloudinary.com/kbeyfu3d/video/upload/v1794917863/zimor/videos/cafune-craftsmanship.mp4',
     publicId: 'zimor/videos/cafune-craftsmanship',
     alt: 'Artisanal leather craftsmanship video in atelier',
@@ -221,6 +223,29 @@ export function isWebPBuffer(buffer: Buffer): boolean {
   return isRiff && isWebp;
 }
 
+async function syncCraftedVideoToHomepageContent(
+  db: Awaited<ReturnType<typeof getDatabaseProvider>>,
+  rawVideoUrl: string
+): Promise<void> {
+  const homeContentItems = await db.getContent('homepage', 'default');
+  const existingData =
+    homeContentItems.length > 0 && homeContentItems[0].data
+      ? (homeContentItems[0].data as Record<string, any>)
+      : {};
+  const existingCrafted =
+    existingData.craftedInIndia && typeof existingData.craftedInIndia === 'object'
+      ? existingData.craftedInIndia
+      : {};
+
+  await db.upsertContent('homepage', 'default', {
+    ...existingData,
+    craftedInIndia: {
+      ...existingCrafted,
+      videoUrl: toPublicMediaUrl(rawVideoUrl, rawVideoUrl),
+    },
+  });
+}
+
 // ============================================================================
 // CONTROLLERS
 // ============================================================================
@@ -362,23 +387,32 @@ export async function uploadVisualMedia(req: Request, res: Response) {
 
     const mime = (file.mimetype || '').toLowerCase();
     const ext = path.extname(file.originalname || '').toLowerCase();
-    const isVideo = mime.startsWith('video/') || ext === '.mp4' || ext === '.webm';
+    const isVideoSection = targetDef.mediaType === 'video';
 
-    // Allow WebP, PNG, JPG, JPEG for images; MP4/WebM for videos
-    const isAllowedImage =
-      mime === 'image/webp' ||
-      mime === 'image/jpeg' ||
-      mime === 'image/jpg' ||
-      mime === 'image/png' ||
-      ext === '.webp' ||
-      ext === '.jpg' ||
-      ext === '.jpeg' ||
-      ext === '.png';
+    if (isVideoSection) {
+      const mp4Validation = validateMp4Upload(file);
+      if (!mp4Validation.valid) {
+        return res.status(400).json({
+          error: mp4Validation.error || `Unsupported file format for ${targetDef.title}. Please upload an MP4 (.mp4) video only.`,
+        });
+      }
+    } else {
+      // Allow WebP, PNG, JPG, JPEG for image fields
+      const isAllowedImage =
+        mime === 'image/webp' ||
+        mime === 'image/jpeg' ||
+        mime === 'image/jpg' ||
+        mime === 'image/png' ||
+        ext === '.webp' ||
+        ext === '.jpg' ||
+        ext === '.jpeg' ||
+        ext === '.png';
 
-    if (!isAllowedImage && !isVideo) {
-      return res.status(400).json({
-        error: `Unsupported file format. Please upload a WebP, JPEG, PNG image or MP4 video. Received: ${mime} (${ext})`,
-      });
+      if (!isAllowedImage) {
+        return res.status(400).json({
+          error: `Unsupported file format for ${targetDef.title}. Please upload a WebP, JPEG, or PNG image. Received: ${mime || 'unknown'} (${ext || 'unknown'})`,
+        });
+      }
     }
 
     // Determine Cloudinary target folder based on exact section definition
@@ -413,9 +447,10 @@ export async function uploadVisualMedia(req: Request, res: Response) {
 
     // Update in MongoDB SiteContent
     const adminEmail = (req as any).admin?.email || 'admin@zimorworld.com';
+    const normalizedUploadedUrl = toPublicMediaUrl(uploaded.url, uploaded.url);
     const updatedItem: VisualMediaItem = {
       ...targetDef,
-      url: uploaded.url,
+      url: normalizedUploadedUrl,
       publicId: uploaded.publicId,
       alt,
       width: uploaded.width,
@@ -437,6 +472,9 @@ export async function uploadVisualMedia(req: Request, res: Response) {
       };
 
       await db.upsertContent('homepage', 'media', newHomeMapping as unknown as Record<string, unknown>);
+      if (itemId === 'craft_video') {
+        await syncCraftedVideoToHomepageContent(db, updatedItem.url);
+      }
     } else {
       // Sync About page mapping in MongoDB
       const aboutItems = await db.getContent('about', 'media');
@@ -484,9 +522,35 @@ export async function updateVisualMedia(req: Request, res: Response) {
       return res.status(400).json({ error: `Unknown visual media item "${id}"` });
     }
 
-    const { url, alt, publicId, width, height, format } = req.body;
+    const { url, alt, publicId, width, height, format, mimeType, resourceType } = req.body;
+
+    if (url !== undefined) {
+      if (typeof url !== 'string' || !url.trim()) {
+        return res.status(400).json({ error: 'Invalid media URL provided.' });
+      }
+      if (targetDef.mediaType === 'video') {
+        if (!isStrictMp4AssetUrl(url, format, mimeType, resourceType)) {
+          return res.status(400).json({
+            error: `Unsupported file format for ${targetDef.title}. Only genuine MP4 (.mp4) videos are supported.`,
+          });
+        }
+      } else {
+        const lowerFormat = typeof format === 'string' ? format.trim().toLowerCase() : '';
+        const cleanPath = url.split('?')[0].split('#')[0].trim().toLowerCase();
+        if (
+          ['mp4', 'webm', 'mov', 'avi', 'mkv'].includes(lowerFormat) ||
+          /\.(mp4|webm|mov|avi|mkv)$/.test(cleanPath)
+        ) {
+          return res.status(400).json({
+            error: `Video files are not supported for ${targetDef.title}. Please upload a supported image.`,
+          });
+        }
+      }
+    }
+
     const db = await getDatabaseProvider();
     const adminEmail = (req as any).admin?.email || 'admin@zimorworld.com';
+    const normalizedUrl = url !== undefined ? toPublicMediaUrl(url, url) : undefined;
 
     // If new asset was uploaded (url + publicId provided), record in MediaItem collection
     if (url && publicId) {
@@ -518,7 +582,7 @@ export async function updateVisualMedia(req: Request, res: Response) {
       const currentItem = existing[id] || targetDef;
       const updatedItem: VisualMediaItem = {
         ...currentItem,
-        url: url !== undefined ? url : currentItem.url,
+        url: normalizedUrl !== undefined ? normalizedUrl : currentItem.url,
         alt: alt !== undefined ? alt : currentItem.alt,
         publicId: publicId !== undefined ? publicId : currentItem.publicId,
         ...(typeof width === 'number' ? { width } : {}),
@@ -533,6 +597,9 @@ export async function updateVisualMedia(req: Request, res: Response) {
       };
 
       await db.upsertContent('homepage', 'media', newMapping as unknown as Record<string, unknown>);
+      if (id === 'craft_video') {
+        await syncCraftedVideoToHomepageContent(db, updatedItem.url);
+      }
       return res.json({ success: true, item: updatedItem });
     } else {
       const aboutItems = await db.getContent('about', 'media');
@@ -591,16 +658,22 @@ export async function resetVisualMedia(req: Request, res: Response) {
           ? (homeItems[0].data as VisualMediaMapping)
           : DEFAULT_HOMEPAGE_VISUAL_MEDIA;
 
+      const resetItem: VisualMediaItem = {
+        ...defaultItem,
+        url: toPublicMediaUrl(defaultItem.url, defaultItem.url),
+        updatedAt: new Date().toISOString(),
+        updatedBy: 'Factory Default Reset',
+      };
+
       const newMapping: VisualMediaMapping = {
         ...existing,
-        [id]: {
-          ...defaultItem,
-          updatedAt: new Date().toISOString(),
-          updatedBy: 'Factory Default Reset',
-        },
+        [id]: resetItem,
       };
 
       await db.upsertContent('homepage', 'media', newMapping as unknown as Record<string, unknown>);
+      if (id === 'craft_video') {
+        await syncCraftedVideoToHomepageContent(db, resetItem.url);
+      }
       return res.json({ success: true, item: newMapping[id] });
     } else {
       const aboutDefault = DEFAULT_ABOUT_MEDIA[id];

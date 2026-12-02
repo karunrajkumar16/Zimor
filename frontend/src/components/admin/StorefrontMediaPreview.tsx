@@ -65,6 +65,7 @@ export function StorefrontItemDevicePreview({
       ...STATIC_CRAFTED_CONFIG,
       ...baseCrafted,
       isPublished: true,
+      videoUrl: resolveSrc('craft_video') || baseCrafted.videoUrl || '',
       posterUrl: resolveSrc('craft_poster') || baseCrafted.posterUrl || '',
       supportingImage: resolveSrc('craft_supporting') || baseCrafted.supportingImage || '',
       supportingAlt: resolveAlt('craft_supporting') || baseCrafted.supportingAlt,
@@ -121,7 +122,7 @@ export function StorefrontItemDevicePreview({
   let frameHeight: number | undefined;
   let previewPath = 'zimorworld.com';
 
-  if (itemKey === 'craft_poster' || itemKey === 'craft_supporting') {
+  if (itemKey === 'craft_poster' || itemKey === 'craft_video' || itemKey === 'craft_supporting') {
     variantBadgeText =
       mode === 'mobile' || mode === 'tablet'
         ? 'Inheriting Desktop image variant (stacked layout)'
@@ -132,6 +133,7 @@ export function StorefrontItemDevicePreview({
         previewCrafted={craftedPreview}
         forcedViewport={mode}
         craftedOnlyPreview
+        showCraftedVideoInPreview={itemKey === 'craft_video'}
       />
     );
   } else if (itemKey in SPOTLIGHT_KEY_TO_FRAME_ID) {

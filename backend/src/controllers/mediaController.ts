@@ -33,7 +33,7 @@ export function isValidUploadFolder(folder: string): boolean {
  */
 export async function getUploadSignature(req: Request, res: Response) {
   try {
-    const { folder, resourceType: rawResourceType, publicId } = req.body;
+    const { folder, resourceType: rawResourceType, publicId, allowedFormats: requestedAllowedFormats } = req.body;
 
     let normalizedFolder = (folder || 'zimor/products').trim();
     if (!normalizedFolder.startsWith('zimor/')) {
@@ -51,12 +51,27 @@ export async function getUploadSignature(req: Request, res: Response) {
       return res.status(400).json({ error: 'Invalid resourceType. Must be "image" or "video".' });
     }
 
+    if (normalizedFolder === 'zimor/videos' && resourceType !== 'video') {
+      return res.status(400).json({ error: 'Only MP4 (.mp4) videos are allowed in zimor/videos.' });
+    }
+
     // Determine strict allowed formats based on folder and resource type
     let allowedFormats: string | undefined = undefined;
     if (normalizedFolder.startsWith('zimor/about')) {
       allowedFormats = 'webp';
     } else if (resourceType === 'video') {
-      allowedFormats = 'mp4,webm,mov';
+      if (normalizedFolder === 'zimor/videos') {
+        allowedFormats = 'mp4';
+      } else {
+        const requestedVideoFormats =
+          typeof requestedAllowedFormats === 'string'
+            ? requestedAllowedFormats
+                .split(',')
+                .map((f) => f.trim().toLowerCase())
+                .filter((f) => f === 'mp4' || f === 'webm' || f === 'mov')
+            : [];
+        allowedFormats = requestedVideoFormats.length > 0 ? requestedVideoFormats.join(',') : 'mp4,webm,mov';
+      }
     } else {
       allowedFormats = 'webp,jpg,jpeg,png,gif,svg';
     }

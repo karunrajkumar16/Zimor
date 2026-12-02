@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { RefreshCw, ExternalLink } from 'lucide-react';
 import { apiFetch } from '@/lib/api';
 import { uploadDirectToCloudinary } from '@/lib/cloudinaryDirectUpload';
+import { validateMp4File } from '@/lib/mp4Validation';
 import { useAdminTheme } from '@/context/AdminThemeContext';
 import { ShopByProfessionManager } from '@/components/admin/ShopByProfessionManager';
 import { StorefrontItemDevicePreview } from '@/components/admin/StorefrontMediaPreview';
@@ -37,6 +38,21 @@ const INITIAL_VISUAL_MEDIA: Record<string, VisualMediaItem> = {
     alt: 'Artisanal leather craftsmanship and luxury handbag creation in India',
     cloudinaryFolder: 'zimor/homepage',
     mediaType: 'image',
+  },
+  craft_video: {
+    id: 'craft_video',
+    scope: 'homepage',
+    sectionGroup: 'Crafted in India',
+    title: 'Manufacturing Video Stream',
+    label: 'Artisanal Craftsmanship Showcase Video (MP4)',
+    description: 'Looping MP4 showcase video displayed in the Crafted in India section on the Homepage.',
+    recommendedAspect: '4:5 or 16:9 Vertical/Square Video',
+    recommendedResolution: '1080p MP4 (.mp4)',
+    url: '/media/video/v1794917863/zimor/videos/cafune-craftsmanship.mp4',
+    publicId: 'zimor/videos/cafune-craftsmanship',
+    alt: 'Artisanal leather craftsmanship video in atelier',
+    cloudinaryFolder: 'zimor/videos',
+    mediaType: 'video',
   },
   craft_supporting: {
     id: 'craft_supporting',
@@ -198,20 +214,22 @@ const ALL_KEYS = Object.keys(INITIAL_VISUAL_MEDIA);
 
 const SECTION_NUMBERS: Record<string, string> = {
   craft_poster: '01',
-  craft_supporting: '02',
-  spotlight_craftsmanship: '03',
-  spotlight_everyday: '04',
-  spotlight_details: '05',
-  spotlight_proudly_made: '06',
-  brandOverview: '07',
-  brandStory: '08',
-  brandVision: '09',
-  brandMission: '10',
-  brandValues: '11',
+  craft_video: '02',
+  craft_supporting: '03',
+  spotlight_craftsmanship: '04',
+  spotlight_everyday: '05',
+  spotlight_details: '06',
+  spotlight_proudly_made: '07',
+  brandOverview: '08',
+  brandStory: '09',
+  brandVision: '10',
+  brandMission: '11',
+  brandValues: '12',
 };
 
 const SECTION_SHORT_NAMES: Record<string, string> = {
   craft_poster: 'Craft Poster',
+  craft_video: 'Craft Video',
   craft_supporting: 'Heritage',
   spotlight_craftsmanship: 'Craftsmanship',
   spotlight_everyday: 'Everyday Texture',
@@ -242,6 +260,7 @@ export default function VisualMediaManagerPage() {
   const [altTexts, setAltTexts] = useState<Record<string, string>>({});
   const [viewportModes, setViewportModes] = useState<Record<string, PreviewViewportMode>>({
     craft_poster: 'desktop',
+    craft_video: 'desktop',
     craft_supporting: 'desktop',
     spotlight_craftsmanship: 'desktop',
     spotlight_everyday: 'desktop',
@@ -265,6 +284,7 @@ export default function VisualMediaManagerPage() {
   } | null>(null);
 
   const fileInputRefs = useRef<Record<string, HTMLInputElement | null>>({});
+  const selectionSeqRef = useRef<Record<string, number>>({});
 
   const cardSurface = isDark
     ? 'bg-[#191715] border-[#2B2723]'
@@ -280,7 +300,19 @@ export default function VisualMediaManagerPage() {
       ]);
       const data = await mediaRes.json();
       if (data.media) {
-        setMediaMapping((prev) => ({ ...prev, ...data.media }));
+        setMediaMapping((prev) => {
+          const next = { ...prev };
+          for (const key of ALL_KEYS) {
+            if (data.media[key]) {
+              next[key] = {
+                ...prev[key],
+                ...data.media[key],
+                mediaType: INITIAL_VISUAL_MEDIA[key]?.mediaType || data.media[key]?.mediaType,
+              };
+            }
+          }
+          return next;
+        });
         const initialAlt: Record<string, string> = {};
         for (const key of ALL_KEYS) {
           initialAlt[key] = data.media[key]?.alt || INITIAL_VISUAL_MEDIA[key]?.alt || '';
@@ -326,34 +358,46 @@ export default function VisualMediaManagerPage() {
     };
   }, [stagedUploads]);
 
-  const handleFileSelection = (key: string, file: File) => {
+  const handleFileSelection = async (key: string, file: File) => {
     setNotification(null);
+    const seq = (selectionSeqRef.current[key] || 0) + 1;
+    selectionSeqRef.current[key] = seq;
 
     const secDef = mediaMapping[key] || INITIAL_VISUAL_MEDIA[key];
     const isVideoExpected = secDef?.mediaType === 'video';
+    const lowerName = file.name.toLowerCase();
 
-    const isWebpImage =
-      file.type === 'image/webp' && file.name.toLowerCase().endsWith('.webp');
+    if (isVideoExpected) {
+      const mp4Result = await validateMp4File(file);
+      if (selectionSeqRef.current[key] !== seq) return;
 
-    const isAllowedVideo =
-      file.type.startsWith('video/') ||
-      file.name.toLowerCase().endsWith('.mp4') ||
-      file.name.toLowerCase().endsWith('.webm');
-
-    const isAllowed = isVideoExpected ? isAllowedVideo : isWebpImage;
-
-    if (!isAllowed) {
-      const ext = file.name.split('.').pop()?.toUpperCase() || 'UNKNOWN';
-      setNotification({
-        type: 'error',
-        text: isVideoExpected
-          ? `"${file.name}" (${ext}) is not supported. Please select an MP4 or WebM video.`
-          : `"${file.name}" (${ext}) is not supported. Please select a WebP (.webp) image.`,
-      });
-      if (fileInputRefs.current[key]) {
-        fileInputRefs.current[key]!.value = '';
+      if (!mp4Result.valid) {
+        setNotification({
+          type: 'error',
+          text:
+            mp4Result.error ||
+            `"${file.name}" is not supported. Please select an MP4 (.mp4) video only.`,
+        });
+        if (fileInputRefs.current[key]) {
+          fileInputRefs.current[key]!.value = '';
+        }
+        return;
       }
-      return;
+    } else {
+      const isWebpImage =
+        file.type === 'image/webp' && lowerName.endsWith('.webp');
+
+      if (!isWebpImage) {
+        const ext = file.name.split('.').pop()?.toUpperCase() || 'UNKNOWN';
+        setNotification({
+          type: 'error',
+          text: `"${file.name}" (${ext}) is not supported. Please select a WebP (.webp) image.`,
+        });
+        if (fileInputRefs.current[key]) {
+          fileInputRefs.current[key]!.value = '';
+        }
+        return;
+      }
     }
 
     const prev = stagedUploads[key];
@@ -401,13 +445,16 @@ export default function VisualMediaManagerPage() {
   const handleUploadAndPublish = async (key: string) => {
     const staged = stagedUploads[key];
     const secDef = mediaMapping[key] || INITIAL_VISUAL_MEDIA[key];
+    const isVideoExpected = secDef?.mediaType === 'video';
     const altToSubmit = (altTexts[key] ?? secDef.alt ?? '').trim();
     const isAltChanged = altToSubmit !== (secDef.alt || '').trim();
 
     if (!staged && !isAltChanged) {
       setNotification({
         type: 'warning',
-        text: `Select a WebP image or update the alt description for ${secDef.title} before publishing.`,
+        text: isVideoExpected
+          ? `Select an MP4 (.mp4) video or update the alt description for ${secDef.title} before publishing.`
+          : `Select a WebP image or update the alt description for ${secDef.title} before publishing.`,
       });
       return;
     }
@@ -418,17 +465,33 @@ export default function VisualMediaManagerPage() {
     try {
       const folder =
         secDef.cloudinaryFolder || (secDef.scope === 'about' ? 'zimor/about' : 'zimor/homepage');
-      const resourceType = secDef.mediaType === 'video' ? 'video' : 'image';
+      const resourceType = isVideoExpected ? 'video' : 'image';
 
       let payload: Record<string, unknown> = { alt: altToSubmit };
 
       if (staged) {
+        if (isVideoExpected) {
+          const mp4Check = await validateMp4File(staged.file);
+          if (!mp4Check.valid) {
+            throw new Error(
+              mp4Check.error || 'Only genuine MP4 (.mp4) videos are supported for this upload.'
+            );
+          }
+        }
+
         const uploaded = await uploadDirectToCloudinary(staged.file, {
           folder,
           resourceType,
-          allowedFormats: resourceType === 'image' ? ['webp'] : undefined,
+          allowedFormats: resourceType === 'video' ? ['mp4'] : ['webp'],
           alt: altToSubmit,
         });
+
+        if (
+          isVideoExpected &&
+          (uploaded.resourceType !== 'video' || (uploaded.format || '').toLowerCase() !== 'mp4')
+        ) {
+          throw new Error('Cloudinary rejected the upload: only MP4 (.mp4) videos are allowed.');
+        }
 
         payload = {
           url: uploaded.secureUrl,
@@ -437,6 +500,8 @@ export default function VisualMediaManagerPage() {
           width: uploaded.width,
           height: uploaded.height,
           format: uploaded.format,
+          mimeType: uploaded.mimeType,
+          resourceType: uploaded.resourceType,
           size: uploaded.size,
         };
       }
@@ -465,7 +530,7 @@ export default function VisualMediaManagerPage() {
       setNotification({
         type: 'success',
         text: staged
-          ? `Published new image for ${updatedItem.title}.`
+          ? `Published new ${isVideoExpected ? 'video' : 'image'} for ${updatedItem.title}.`
           : `Saved alt description for ${updatedItem.title}.`,
       });
     } catch (err: any) {
@@ -480,7 +545,8 @@ export default function VisualMediaManagerPage() {
 
   const handleResetSection = async (key: string) => {
     const sec = mediaMapping[key] || INITIAL_VISUAL_MEDIA[key];
-    if (!confirm(`Reset "${sec.title}" back to the default image?`)) {
+    const assetNoun = sec?.mediaType === 'video' ? 'video' : 'image';
+    if (!confirm(`Reset "${sec.title}" back to the default ${assetNoun}?`)) {
       return;
     }
 
@@ -513,7 +579,7 @@ export default function VisualMediaManagerPage() {
 
       setNotification({
         type: 'success',
-        text: `Reset ${sec.title} to default image.`,
+        text: `Reset ${sec.title} to default ${assetNoun}.`,
       });
     } catch (err: any) {
       setNotification({
@@ -597,7 +663,7 @@ export default function VisualMediaManagerPage() {
               : 'text-[#78716C] dark:text-[#A8A29E] hover:text-[#1C2434] dark:hover:text-[#F5F5F4]'
               }`}
           >
-            All Sections (11)
+            All Sections (12)
           </button>
           <button
             type="button"
@@ -607,7 +673,7 @@ export default function VisualMediaManagerPage() {
               : 'text-[#78716C] dark:text-[#A8A29E] hover:text-[#1C2434] dark:hover:text-[#F5F5F4]'
               }`}
           >
-            Homepage (06)
+            Homepage (07)
           </button>
           <button
             type="button"
@@ -726,18 +792,24 @@ export default function VisualMediaManagerPage() {
                     aboutContent={aboutContent}
                   />
 
-                  {/* Replace Image (WebP Only) & Alt Description */}
+                  {/* Replace Asset & Alt Description */}
                   <div className="grid grid-cols-1 md:grid-cols-12 gap-5 items-start">
                     <div className="md:col-span-7 space-y-1.5">
                       <label className="block text-xs font-medium text-[#5A534E] dark:text-[#D6D3D1]">
-                        Replace Image
+                        {sec.mediaType === 'video' ? 'Replace Video' : 'Replace Image'}
                       </label>
 
                       <VisualMediaDropzone
                         inputRef={(el) => {
                           fileInputRefs.current[key] = el;
                         }}
-                        accept={sec.mediaType === 'video' ? 'video/mp4,video/webm' : 'image/webp,.webp'}
+                        accept={sec.mediaType === 'video' ? '.mp4,video/mp4' : 'image/webp,.webp'}
+                        emptyTitle={
+                          sec.mediaType === 'video'
+                            ? 'Drop an MP4 video here, or click to browse'
+                            : 'Drop a WebP image here, or click to browse'
+                        }
+                        emptySubtitle={sec.mediaType === 'video' ? 'MP4 only (.mp4)' : 'WebP only (.webp)'}
                         stagedFileName={staged?.file.name}
                         isDragging={isDragging}
                         isDark={isDark}
@@ -761,7 +833,11 @@ export default function VisualMediaManagerPage() {
                           const val = e.target.value;
                           setAltTexts((curr) => ({ ...curr, [key]: val }));
                         }}
-                        placeholder="Describe this image for accessibility and search"
+                        placeholder={
+                          sec.mediaType === 'video'
+                            ? 'Describe this video for accessibility and search'
+                            : 'Describe this image for accessibility and search'
+                        }
                         className="w-full px-3.5 py-2.5 rounded-xl border text-xs leading-relaxed resize-none focus:outline-none focus:border-[#5146E5] focus:ring-1 focus:ring-[#5146E5]/20 transition-all bg-[#FAF9F6] dark:bg-[#141210] border-[#E2DDD5] dark:border-[#322E2A] text-[#1C2434] dark:text-[#F5F5F4] placeholder-[#A8A29E]"
                       />
                     </div>
