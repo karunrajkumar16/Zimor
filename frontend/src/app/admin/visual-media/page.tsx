@@ -1,24 +1,20 @@
 'use client';
 
 import React, { useState, useEffect, useRef } from 'react';
-import Image from 'next/image';
 import Link from 'next/link';
-import {
-  Upload,
-  CheckCircle2,
-  AlertTriangle,
-  X,
-  RefreshCw,
-  ExternalLink,
-  RotateCcw,
-  FileCheck,
-  Monitor,
-  Smartphone,
-  ChevronRight,
-} from 'lucide-react';
+import { RefreshCw, ExternalLink } from 'lucide-react';
 import { apiFetch } from '@/lib/api';
 import { uploadDirectToCloudinary } from '@/lib/cloudinaryDirectUpload';
 import { useAdminTheme } from '@/context/AdminThemeContext';
+import { ShopByProfessionManager } from '@/components/admin/ShopByProfessionManager';
+import { StorefrontItemDevicePreview } from '@/components/admin/StorefrontMediaPreview';
+import {
+  DesktopMobileToggle,
+  VisualMediaActionBar,
+  VisualMediaDropzone,
+  VisualMediaNotification,
+  type PreviewViewportMode,
+} from '@/components/admin/VisualMediaShared';
 import { VisualMediaItem } from '@/types';
 
 // ============================================================================
@@ -26,54 +22,7 @@ import { VisualMediaItem } from '@/types';
 // ============================================================================
 
 const INITIAL_VISUAL_MEDIA: Record<string, VisualMediaItem> = {
-  // 1. Homepage → Shop by Lifestyle
-  lifestyle_everyday: {
-    id: 'lifestyle_everyday',
-    scope: 'homepage',
-    sectionGroup: 'Shop by Lifestyle',
-    title: 'Everyday Lifestyle',
-    label: 'The Classic Shoulder Bag — Editorial Visual',
-    description: 'Editorial visual displayed on the Everyday lifestyle card on the Homepage.',
-    recommendedAspect: '3:4 Portrait (4:5 Mobile)',
-    recommendedResolution: '1200 x 1600 px (min 800 x 1060)',
-    url: '/media/image/v1794917846/zimor/lifestyle/brandgirl3.webp',
-    publicId: 'zimor/lifestyle/brandgirl3',
-    alt: 'EVERYDAY — For the everyday. The Classic Shoulder Bag',
-    cloudinaryFolder: 'zimor/homepage/lifestyle',
-    mediaType: 'image',
-  },
-  lifestyle_work: {
-    id: 'lifestyle_work',
-    scope: 'homepage',
-    sectionGroup: 'Shop by Lifestyle',
-    title: 'Work Lifestyle',
-    label: 'The Rabota & Delo Totes — Editorial Visual',
-    description: 'Editorial visual displayed on the Work lifestyle card on the Homepage.',
-    recommendedAspect: '3:4 Portrait (4:5 Mobile)',
-    recommendedResolution: '1200 x 1600 px (min 800 x 1060)',
-    url: '/media/image/v1794917850/zimor/about/image.webp',
-    publicId: 'zimor/about/image',
-    alt: 'WORK — For what lies ahead. The Rabota & Delo Totes',
-    cloudinaryFolder: 'zimor/homepage/lifestyle',
-    mediaType: 'image',
-  },
-  lifestyle_travel: {
-    id: 'lifestyle_travel',
-    scope: 'homepage',
-    sectionGroup: 'Shop by Lifestyle',
-    title: 'Travel Lifestyle',
-    label: 'The Travel Silhouettes — Editorial Visual',
-    description: 'Editorial visual displayed on the Travel lifestyle card on the Homepage.',
-    recommendedAspect: '3:4 Portrait (4:5 Mobile)',
-    recommendedResolution: '1200 x 1600 px (min 800 x 1060)',
-    url: '/media/image/v1794917845/zimor/lifestyle/brandgirl2.webp',
-    publicId: 'zimor/lifestyle/brandgirl2',
-    alt: 'TRAVEL — For places beyond. The Rabota & Delo Totes',
-    cloudinaryFolder: 'zimor/homepage/lifestyle',
-    mediaType: 'image',
-  },
-
-  // 2. Homepage → Crafted in India
+  // 1. Homepage → Crafted in India
   craft_poster: {
     id: 'craft_poster',
     scope: 'homepage',
@@ -248,26 +197,20 @@ const INITIAL_VISUAL_MEDIA: Record<string, VisualMediaItem> = {
 const ALL_KEYS = Object.keys(INITIAL_VISUAL_MEDIA);
 
 const SECTION_NUMBERS: Record<string, string> = {
-  lifestyle_everyday: '01',
-  lifestyle_work: '02',
-  lifestyle_travel: '03',
-  craft_poster: '04',
-  craft_supporting: '05',
-  spotlight_craftsmanship: '06',
-  spotlight_everyday: '07',
-  spotlight_details: '08',
-  spotlight_proudly_made: '09',
-  brandOverview: '10',
-  brandStory: '11',
-  brandVision: '12',
-  brandMission: '13',
-  brandValues: '14',
+  craft_poster: '01',
+  craft_supporting: '02',
+  spotlight_craftsmanship: '03',
+  spotlight_everyday: '04',
+  spotlight_details: '05',
+  spotlight_proudly_made: '06',
+  brandOverview: '07',
+  brandStory: '08',
+  brandVision: '09',
+  brandMission: '10',
+  brandValues: '11',
 };
 
 const SECTION_SHORT_NAMES: Record<string, string> = {
-  lifestyle_everyday: 'Everyday',
-  lifestyle_work: 'Work',
-  lifestyle_travel: 'Travel',
   craft_poster: 'Craft Poster',
   craft_supporting: 'Heritage',
   spotlight_craftsmanship: 'Craftsmanship',
@@ -279,23 +222,6 @@ const SECTION_SHORT_NAMES: Record<string, string> = {
   brandVision: 'Brand Vision',
   brandMission: 'Brand Mission',
   brandValues: 'Brand Values',
-};
-
-const SECTION_RATIOS: Record<string, { desktop: string; mobile: string }> = {
-  lifestyle_everyday: { desktop: '3:4', mobile: '4:5' },
-  lifestyle_work: { desktop: '3:4', mobile: '4:5' },
-  lifestyle_travel: { desktop: '3:4', mobile: '4:5' },
-  craft_poster: { desktop: '4:5', mobile: '16:9' },
-  craft_supporting: { desktop: '3:2', mobile: '3:2' },
-  spotlight_craftsmanship: { desktop: '1:1', mobile: '4:5' },
-  spotlight_everyday: { desktop: '3:4', mobile: '4:5' },
-  spotlight_details: { desktop: '16:9', mobile: '3:2' },
-  spotlight_proudly_made: { desktop: '16:9', mobile: '21:9' },
-  brandOverview: { desktop: '21:9', mobile: '16:9' },
-  brandStory: { desktop: '3:4', mobile: '4:5' },
-  brandVision: { desktop: '4:3', mobile: '4:5' },
-  brandMission: { desktop: '4:3', mobile: '4:5' },
-  brandValues: { desktop: '4:5', mobile: '4:5' },
 };
 
 interface StagedUpload {
@@ -314,10 +240,7 @@ export default function VisualMediaManagerPage() {
 
   const [stagedUploads, setStagedUploads] = useState<Record<string, StagedUpload>>({});
   const [altTexts, setAltTexts] = useState<Record<string, string>>({});
-  const [viewportModes, setViewportModes] = useState<Record<string, 'desktop' | 'mobile'>>({
-    lifestyle_everyday: 'desktop',
-    lifestyle_work: 'desktop',
-    lifestyle_travel: 'desktop',
+  const [viewportModes, setViewportModes] = useState<Record<string, PreviewViewportMode>>({
     craft_poster: 'desktop',
     craft_supporting: 'desktop',
     spotlight_craftsmanship: 'desktop',
@@ -330,8 +253,10 @@ export default function VisualMediaManagerPage() {
     brandMission: 'desktop',
     brandValues: 'desktop',
   });
-  const [expandedAdvanced, setExpandedAdvanced] = useState<Record<string, boolean>>({});
-  const [scopeFilter, setScopeFilter] = useState<'all' | 'homepage' | 'about'>('all');
+  const [homepageContent, setHomepageContent] = useState<Record<string, any> | null>(null);
+  const [aboutContent, setAboutContent] = useState<Record<string, any> | null>(null);
+  const [scopeFilter, setScopeFilter] = useState<'all' | 'homepage' | 'about' | 'profession'>('all');
+  const [professionRefreshKey, setProfessionRefreshKey] = useState<number>(0);
   const [draggingSection, setDraggingSection] = useState<string | null>(null);
 
   const [notification, setNotification] = useState<{
@@ -348,8 +273,12 @@ export default function VisualMediaManagerPage() {
   const fetchMedia = async () => {
     setLoading(true);
     try {
-      const res = await apiFetch('/api/visual-media');
-      const data = await res.json();
+      const [mediaRes, homeRes, aboutRes] = await Promise.all([
+        apiFetch('/api/visual-media'),
+        apiFetch('/api/content/homepage').catch(() => null),
+        apiFetch('/api/content/about').catch(() => null),
+      ]);
+      const data = await mediaRes.json();
       if (data.media) {
         setMediaMapping((prev) => ({ ...prev, ...data.media }));
         const initialAlt: Record<string, string> = {};
@@ -357,6 +286,14 @@ export default function VisualMediaManagerPage() {
           initialAlt[key] = data.media[key]?.alt || INITIAL_VISUAL_MEDIA[key]?.alt || '';
         }
         setAltTexts(initialAlt);
+      }
+      if (homeRes && homeRes.ok) {
+        const homeJson = await homeRes.json().catch(() => null);
+        if (homeJson?.content?.data) setHomepageContent(homeJson.content.data);
+      }
+      if (aboutRes && aboutRes.ok) {
+        const aboutJson = await aboutRes.json().catch(() => null);
+        if (aboutJson?.content?.data) setAboutContent(aboutJson.content.data);
       }
     } catch {
       setNotification({
@@ -595,12 +532,8 @@ export default function VisualMediaManagerPage() {
     }
   };
 
-  const toggleViewportMode = (key: string, mode: 'desktop' | 'mobile') => {
+  const toggleViewportMode = (key: string, mode: PreviewViewportMode) => {
     setViewportModes((curr) => ({ ...curr, [key]: mode }));
-  };
-
-  const toggleAdvancedDetails = (key: string) => {
-    setExpandedAdvanced((curr) => ({ ...curr, [key]: !curr[key] }));
   };
 
   const activeKeys = ALL_KEYS.filter((key) => {
@@ -637,7 +570,13 @@ export default function VisualMediaManagerPage() {
           </Link>
           <button
             type="button"
-            onClick={fetchMedia}
+            onClick={() => {
+              if (scopeFilter === 'profession') {
+                setProfessionRefreshKey((k) => k + 1);
+              } else {
+                fetchMedia();
+              }
+            }}
             disabled={loading}
             aria-label="Refresh media"
             className="p-2 rounded-lg border border-[#E5DFD7] dark:border-[#322D28] bg-white dark:bg-[#191715] text-[#78716C] dark:text-[#A8A29E] hover:text-[#5146E5] transition-colors cursor-pointer"
@@ -649,425 +588,201 @@ export default function VisualMediaManagerPage() {
 
       {/* 2. Storefront Navigation (Scope Filters + Compact Quick Jump) */}
       <div className="space-y-3">
-        <div className="inline-flex p-1 rounded-xl bg-[#F4F1EB] dark:bg-[#141210] border border-[#EAE5DC] dark:border-[#2B2723]">
+        <div className="inline-flex flex-wrap p-1 rounded-xl bg-[#F4F1EB] dark:bg-[#141210] border border-[#EAE5DC] dark:border-[#2B2723]">
           <button
             type="button"
             onClick={() => setScopeFilter('all')}
-            className={`px-3.5 py-1.5 rounded-lg text-xs font-medium transition-all cursor-pointer ${
-              scopeFilter === 'all'
-                ? 'bg-white dark:bg-[#282420] text-[#1C2434] dark:text-[#F5F5F4] shadow-xs'
-                : 'text-[#78716C] dark:text-[#A8A29E] hover:text-[#1C2434] dark:hover:text-[#F5F5F4]'
-            }`}
+            className={`px-3.5 py-1.5 rounded-lg text-xs font-medium transition-all cursor-pointer ${scopeFilter === 'all'
+              ? 'bg-white dark:bg-[#282420] text-[#1C2434] dark:text-[#F5F5F4] shadow-xs'
+              : 'text-[#78716C] dark:text-[#A8A29E] hover:text-[#1C2434] dark:hover:text-[#F5F5F4]'
+              }`}
           >
-            All Sections (14)
+            All Sections (11)
           </button>
           <button
             type="button"
             onClick={() => setScopeFilter('homepage')}
-            className={`px-3.5 py-1.5 rounded-lg text-xs font-medium transition-all cursor-pointer ${
-              scopeFilter === 'homepage'
-                ? 'bg-white dark:bg-[#282420] text-[#1C2434] dark:text-[#F5F5F4] shadow-xs'
-                : 'text-[#78716C] dark:text-[#A8A29E] hover:text-[#1C2434] dark:hover:text-[#F5F5F4]'
-            }`}
+            className={`px-3.5 py-1.5 rounded-lg text-xs font-medium transition-all cursor-pointer ${scopeFilter === 'homepage'
+              ? 'bg-white dark:bg-[#282420] text-[#1C2434] dark:text-[#F5F5F4] shadow-xs'
+              : 'text-[#78716C] dark:text-[#A8A29E] hover:text-[#1C2434] dark:hover:text-[#F5F5F4]'
+              }`}
           >
-            Homepage (09)
+            Homepage (06)
           </button>
           <button
             type="button"
             onClick={() => setScopeFilter('about')}
-            className={`px-3.5 py-1.5 rounded-lg text-xs font-medium transition-all cursor-pointer ${
-              scopeFilter === 'about'
-                ? 'bg-white dark:bg-[#282420] text-[#1C2434] dark:text-[#F5F5F4] shadow-xs'
-                : 'text-[#78716C] dark:text-[#A8A29E] hover:text-[#1C2434] dark:hover:text-[#F5F5F4]'
-            }`}
+            className={`px-3.5 py-1.5 rounded-lg text-xs font-medium transition-all cursor-pointer ${scopeFilter === 'about'
+              ? 'bg-white dark:bg-[#282420] text-[#1C2434] dark:text-[#F5F5F4] shadow-xs'
+              : 'text-[#78716C] dark:text-[#A8A29E] hover:text-[#1C2434] dark:hover:text-[#F5F5F4]'
+              }`}
           >
             About Us (05)
           </button>
-        </div>
-
-        <nav className="flex flex-wrap items-center gap-1.5">
-          {activeKeys.map((key) => {
-            const secNumber = SECTION_NUMBERS[key];
-            const shortName = SECTION_SHORT_NAMES[key] || mediaMapping[key]?.title || key;
-            return (
-              <button
-                key={key}
-                type="button"
-                onClick={() => scrollToSection(key)}
-                className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium border border-[#EAE5DC] dark:border-[#2B2723] bg-white dark:bg-[#191715] text-[#5A534E] dark:text-[#B4B4B4] hover:border-[#5146E5]/50 hover:text-[#1C2434] dark:hover:text-[#F5F5F4] transition-colors cursor-pointer"
-              >
-                <span className="font-mono text-[11px] text-[#5146E5] dark:text-[#818CF8]">
-                  {secNumber}
-                </span>
-                <span>{shortName}</span>
-              </button>
-            );
-          })}
-        </nav>
-      </div>
-
-      {/* Feedback Notification */}
-      {notification && (
-        <div
-          className={`p-3.5 rounded-xl text-xs flex items-center justify-between gap-3 border ${
-            notification.type === 'success'
-              ? 'bg-emerald-500/10 border-emerald-500/20 text-emerald-700 dark:text-emerald-400'
-              : notification.type === 'warning'
-              ? 'bg-amber-500/10 border-amber-500/20 text-amber-700 dark:text-amber-400'
-              : 'bg-rose-500/10 border-rose-500/20 text-rose-700 dark:text-rose-400'
-          }`}
-        >
-          <div className="flex items-center gap-2">
-            {notification.type === 'success' ? (
-              <CheckCircle2 className="w-4 h-4 shrink-0" />
-            ) : (
-              <AlertTriangle className="w-4 h-4 shrink-0" />
-            )}
-            <span className="font-medium">{notification.text}</span>
-          </div>
           <button
             type="button"
-            onClick={() => setNotification(null)}
-            className="opacity-70 hover:opacity-100 p-0.5 rounded transition-opacity cursor-pointer"
+            onClick={() => setScopeFilter('profession')}
+            className={`px-3.5 py-1.5 rounded-lg text-xs font-medium transition-all cursor-pointer ${scopeFilter === 'profession'
+              ? 'bg-white dark:bg-[#282420] text-[#1C2434] dark:text-[#F5F5F4] shadow-xs'
+              : 'text-[#78716C] dark:text-[#A8A29E] hover:text-[#1C2434] dark:hover:text-[#F5F5F4]'
+              }`}
           >
-            <X className="w-3.5 h-3.5" />
+            Shop by Profession (03)
           </button>
         </div>
-      )}
 
-      {/* 3. Individual Media Section Cards */}
-      <div className="space-y-6">
-        {activeKeys.map((key) => {
-          const sec = mediaMapping[key] || INITIAL_VISUAL_MEDIA[key];
-          const secNumber = SECTION_NUMBERS[key];
-          const staged = stagedUploads[key];
-          const isUploading = uploadingSection === key;
-          const isResetting = resettingSection === key;
-          const isDragging = draggingSection === key;
-          const currentAlt = altTexts[key] ?? sec.alt ?? '';
-          const isAltChanged = currentAlt.trim() !== (sec.alt || '').trim();
-          const canPublish = Boolean(staged) || isAltChanged;
-          const activeImageSrc = staged ? staged.previewUrl : sec.url;
-          const mode = viewportModes[key] || 'desktop';
-          const ratios = SECTION_RATIOS[key] || { desktop: '4:5', mobile: '4:5' };
-          const isAdvancedOpen = Boolean(expandedAdvanced[key]);
-
-          const dimensionsText = staged?.dimensions
-            ? `${staged.dimensions.width} × ${staged.dimensions.height} px (staged)`
-            : sec.width && sec.height
-            ? `${sec.width} × ${sec.height} px`
-            : 'Available after upload';
-
-          return (
-            <section
-              key={key}
-              id={`section-card-${key}`}
-              className={`rounded-2xl border p-5 sm:p-7 space-y-5 scroll-mt-20 transition-colors ${cardSurface}`}
-            >
-              {/* Section Name, Short Description & Desktop/Mobile Toggle */}
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                <div className="space-y-0.5">
-                  <div className="flex items-center gap-2 flex-wrap">
-                    <span className="font-mono text-xs font-semibold text-[#5146E5] dark:text-[#818CF8]">
-                      {secNumber}
-                    </span>
-                    <h2 className="text-base sm:text-lg font-semibold tracking-tight text-[#1C2434] dark:text-[#F5F5F4]">
-                      {sec.title}
-                    </h2>
-                    {staged && (
-                      <span className="px-2 py-0.5 rounded-full text-[11px] font-medium bg-amber-500/10 text-amber-700 dark:text-amber-400">
-                        Unpublished changes
-                      </span>
-                    )}
-                  </div>
-                  <p className="text-sm text-[#78716C] dark:text-[#A8A29E]">
-                    {sec.description}
-                  </p>
-                </div>
-
-                {/* Desktop / Mobile Preview Toggle */}
-                <div className="inline-flex items-center p-1 rounded-lg bg-[#F4F1EB] dark:bg-[#12100E] self-start sm:self-center shrink-0">
-                  <button
-                    type="button"
-                    onClick={() => toggleViewportMode(key, 'desktop')}
-                    className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-medium transition-all cursor-pointer ${
-                      mode === 'desktop'
-                        ? 'bg-white dark:bg-[#282420] text-[#1C2434] dark:text-[#F5F5F4] shadow-xs'
-                        : 'text-[#78716C] dark:text-[#A8A29E] hover:text-[#1C2434] dark:hover:text-[#F5F5F4]'
-                    }`}
-                  >
-                    <Monitor className="w-3.5 h-3.5" />
-                    <span>Desktop</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => toggleViewportMode(key, 'mobile')}
-                    className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-medium transition-all cursor-pointer ${
-                      mode === 'mobile'
-                        ? 'bg-white dark:bg-[#282420] text-[#1C2434] dark:text-[#F5F5F4] shadow-xs'
-                        : 'text-[#78716C] dark:text-[#A8A29E] hover:text-[#1C2434] dark:hover:text-[#F5F5F4]'
-                    }`}
-                  >
-                    <Smartphone className="w-3.5 h-3.5" />
-                    <span>Mobile</span>
-                  </button>
-                </div>
-              </div>
-
-              {/* Prominent Image Preview */}
-              <div className="rounded-xl bg-[#F8F6F2] dark:bg-[#12100E] p-4 sm:p-5 flex justify-center">
-                <div
-                  className={`relative overflow-hidden bg-[#141210] rounded-xl shadow-xs transition-all ${
-                    key === 'brandOverview'
-                      ? mode === 'mobile'
-                        ? 'w-full max-w-[420px] aspect-[16/9]'
-                        : 'w-full aspect-[21/9] lg:aspect-[24/9] min-h-[220px] sm:min-h-[280px]'
-                      : key === 'craft_supporting' || key === 'spotlight_details'
-                      ? mode === 'mobile'
-                        ? 'w-full max-w-[360px] aspect-[3/2]'
-                        : 'w-full max-w-xl aspect-[3/2]'
-                      : key === 'spotlight_proudly_made'
-                      ? mode === 'mobile'
-                        ? 'w-full max-w-[420px] aspect-[21/9]'
-                        : 'w-full max-w-2xl aspect-[16/9]'
-                      : key === 'spotlight_craftsmanship'
-                      ? mode === 'mobile'
-                        ? 'w-full max-w-[320px] aspect-[4/5]'
-                        : 'w-full max-w-[340px] aspect-square'
-                      : key === 'brandVision' || key === 'brandMission'
-                      ? mode === 'mobile'
-                        ? 'w-full max-w-[360px] aspect-[4/5]'
-                        : 'w-full max-w-xl aspect-[4/3] min-h-[280px]'
-                      : mode === 'mobile'
-                      ? 'w-full max-w-[320px] aspect-[4/5]'
-                      : 'w-full max-w-[360px] aspect-[3/4]'
-                  }`}
-                >
-                  {activeImageSrc && (
-                    <Image
-                      src={activeImageSrc}
-                      alt={currentAlt || sec.alt || sec.title}
-                      fill
-                      unoptimized
-                      className="object-cover object-center"
-                    />
-                  )}
-                </div>
-              </div>
-
-              {/* Replace Image (WebP Only) & Alt Description */}
-              <div className="grid grid-cols-1 md:grid-cols-12 gap-5 items-start">
-                <div className="md:col-span-7 space-y-1.5">
-                  <label className="block text-xs font-medium text-[#5A534E] dark:text-[#D6D3D1]">
-                    Replace Image
-                  </label>
-
-                  <input
-                    ref={(el) => {
-                      fileInputRefs.current[key] = el;
-                    }}
-                    type="file"
-                    accept={sec.mediaType === 'video' ? 'video/mp4,video/webm' : 'image/webp,.webp'}
-                    onChange={(e) => {
-                      const file = e.target.files?.[0];
-                      if (file) handleFileSelection(key, file);
-                    }}
-                    className="hidden"
-                  />
-
-                  <div
-                    onDragOver={(e) => {
-                      e.preventDefault();
-                      setDraggingSection(key);
-                    }}
-                    onDragLeave={() => setDraggingSection(null)}
-                    onDrop={(e) => {
-                      e.preventDefault();
-                      setDraggingSection(null);
-                      const file = e.dataTransfer.files?.[0];
-                      if (file) handleFileSelection(key, file);
-                    }}
-                    onClick={() => fileInputRefs.current[key]?.click()}
-                    className={`border border-dashed rounded-xl px-4 py-5 text-center transition-all cursor-pointer ${
-                      isDragging
-                        ? 'border-[#5146E5] bg-[#5146E5]/10'
-                        : staged
-                        ? 'border-[#5146E5]/50 bg-[#5146E5]/[0.04]'
-                        : isDark
-                        ? 'border-[#332E29] hover:border-[#5146E5]/60 bg-[#141210]/60'
-                        : 'border-[#DCD6CC] hover:border-[#5146E5]/60 bg-[#FAF9F6]'
-                    }`}
-                  >
-                    <div className="flex flex-col items-center justify-center gap-1.5">
-                      <div
-                        className={`w-8 h-8 rounded-full flex items-center justify-center transition-colors ${
-                          staged
-                            ? 'bg-[#5146E5] text-white'
-                            : 'bg-[#EEF0FF] dark:bg-[#5146E5]/20 text-[#5146E5] dark:text-[#818CF8]'
-                        }`}
-                      >
-                        {staged ? <FileCheck className="w-4 h-4" /> : <Upload className="w-4 h-4" />}
-                      </div>
-
-                      {staged ? (
-                        <div>
-                          <span className="font-medium text-xs text-[#5146E5] dark:text-[#818CF8] block truncate max-w-[260px]">
-                            {staged.file.name}
-                          </span>
-                          <span className="text-[11px] block text-[#78716C] dark:text-[#A8A29E]">
-                            Ready to publish
-                          </span>
-                        </div>
-                      ) : (
-                        <div>
-                          <span className="font-medium text-xs block text-[#1C2434] dark:text-[#E8E1DA]">
-                            Drop a WebP image here, or click to browse
-                          </span>
-                          <span className="text-[11px] block text-[#8C837A] dark:text-[#78716C]">
-                            WebP only (.webp)
-                          </span>
-                        </div>
-                      )}
-                    </div>
-                  </div>
-                </div>
-
-                <div className="md:col-span-5 space-y-1.5">
-                  <label
-                    htmlFor={`alt-${key}`}
-                    className="block text-xs font-medium text-[#5A534E] dark:text-[#D6D3D1]"
-                  >
-                    Alt Description
-                  </label>
-                  <textarea
-                    id={`alt-${key}`}
-                    rows={3}
-                    value={currentAlt}
-                    onChange={(e) => {
-                      const val = e.target.value;
-                      setAltTexts((curr) => ({ ...curr, [key]: val }));
-                    }}
-                    placeholder="Describe this image for accessibility and search"
-                    className="w-full px-3.5 py-2.5 rounded-xl border text-xs leading-relaxed resize-none focus:outline-none focus:border-[#5146E5] focus:ring-1 focus:ring-[#5146E5]/20 transition-all bg-[#FAF9F6] dark:bg-[#141210] border-[#E2DDD5] dark:border-[#322E2A] text-[#1C2434] dark:text-[#F5F5F4] placeholder-[#A8A29E]"
-                  />
-                </div>
-              </div>
-
-              {/* Actions: Save & Publish + Reset to Default */}
-              <div className="flex flex-wrap items-center justify-between gap-3">
-                <div className="flex items-center gap-2.5">
-                  <button
-                    type="button"
-                    onClick={() => handleUploadAndPublish(key)}
-                    disabled={isUploading || !canPublish}
-                    className={`px-4 py-2 rounded-lg text-xs font-semibold flex items-center gap-2 transition-all ${
-                      canPublish
-                        ? 'bg-[#5146E5] hover:bg-[#4338CA] text-white cursor-pointer shadow-xs'
-                        : 'bg-[#F0ECE4] dark:bg-[#25221F] text-[#A8A29E] dark:text-[#6E6760] cursor-not-allowed'
-                    }`}
-                  >
-                    {isUploading ? (
-                      <>
-                        <RefreshCw className="w-3.5 h-3.5 animate-spin" />
-                        <span>Publishing...</span>
-                      </>
-                    ) : (
-                      <>
-                        <Upload className="w-3.5 h-3.5" />
-                        <span>Save &amp; Publish</span>
-                      </>
-                    )}
-                  </button>
-
-                  {staged && (
-                    <button
-                      type="button"
-                      onClick={() => handleDiscardStaged(key)}
-                      className="px-3 py-2 rounded-lg text-xs font-medium text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/20 transition-colors cursor-pointer"
-                    >
-                      Discard
-                    </button>
-                  )}
-                </div>
-
+        {scopeFilter !== 'profession' && (
+          <nav className="flex flex-wrap items-center gap-1.5">
+            {activeKeys.map((key) => {
+              const secNumber = SECTION_NUMBERS[key];
+              const shortName = SECTION_SHORT_NAMES[key] || mediaMapping[key]?.title || key;
+              return (
                 <button
+                  key={key}
                   type="button"
-                  onClick={() => handleResetSection(key)}
-                  disabled={isResetting || isUploading}
-                  className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-medium text-[#78716C] dark:text-[#A8A29E] hover:text-[#1C2434] dark:hover:text-[#F5F5F4] hover:bg-black/5 dark:hover:bg-white/5 transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+                  onClick={() => scrollToSection(key)}
+                  className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium border border-[#EAE5DC] dark:border-[#2B2723] bg-white dark:bg-[#191715] text-[#5A534E] dark:text-[#B4B4B4] hover:border-[#5146E5]/50 hover:text-[#1C2434] dark:hover:text-[#F5F5F4] transition-colors cursor-pointer"
                 >
-                  <RotateCcw className={`w-3.5 h-3.5 ${isResetting ? 'animate-spin' : ''}`} />
-                  <span>Reset to Default</span>
+                  <span className="font-mono text-[11px] text-[#5146E5] dark:text-[#818CF8]">
+                    {secNumber}
+                  </span>
+                  <span>{shortName}</span>
                 </button>
-              </div>
-
-              {/* 4. Collapsible Advanced Details (Hidden by Default) */}
-              <div className="pt-1">
-                <button
-                  type="button"
-                  onClick={() => toggleAdvancedDetails(key)}
-                  aria-expanded={isAdvancedOpen}
-                  className="inline-flex items-center gap-1.5 text-xs font-medium text-[#8C837A] dark:text-[#78716C] hover:text-[#1C2434] dark:hover:text-[#E8E1DA] transition-colors cursor-pointer"
-                >
-                  <ChevronRight
-                    className={`w-3.5 h-3.5 transition-transform duration-150 ${
-                      isAdvancedOpen ? 'rotate-90' : ''
-                    }`}
-                  />
-                  <span>Advanced Details</span>
-                </button>
-
-                {isAdvancedOpen && (
-                  <dl className="mt-3 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-x-6 gap-y-3 rounded-xl bg-[#FAF8F4] dark:bg-[#141210] p-4 text-xs">
-                    <div>
-                      <dt className="text-[#8C837A] dark:text-[#78716C]">Location</dt>
-                      <dd className="mt-0.5 text-[#1C2434] dark:text-[#E8E1DA]">
-                        {sec.scope === 'homepage' ? 'Homepage' : 'About Us'} · {sec.sectionGroup}
-                      </dd>
-                    </div>
-                    <div>
-                      <dt className="text-[#8C837A] dark:text-[#78716C]">Cloudinary Public ID</dt>
-                      <dd className="mt-0.5 font-mono text-[11px] text-[#1C2434] dark:text-[#E8E1DA] break-all">
-                        {sec.publicId || '—'}
-                      </dd>
-                    </div>
-                    <div>
-                      <dt className="text-[#8C837A] dark:text-[#78716C]">Storage Path</dt>
-                      <dd className="mt-0.5 font-mono text-[11px] text-[#1C2434] dark:text-[#E8E1DA]">
-                        {sec.cloudinaryFolder}/
-                      </dd>
-                    </div>
-                    <div>
-                      <dt className="text-[#8C837A] dark:text-[#78716C]">Aspect Ratios</dt>
-                      <dd className="mt-0.5 text-[#1C2434] dark:text-[#E8E1DA]">
-                        Desktop {ratios.desktop} · Mobile {ratios.mobile}
-                      </dd>
-                    </div>
-                    <div>
-                      <dt className="text-[#8C837A] dark:text-[#78716C]">Image Dimensions</dt>
-                      <dd className="mt-0.5 font-mono text-[11px] text-[#1C2434] dark:text-[#E8E1DA]">
-                        {dimensionsText}
-                      </dd>
-                    </div>
-                    <div>
-                      <dt className="text-[#8C837A] dark:text-[#78716C]">Recommended Size</dt>
-                      <dd className="mt-0.5 font-mono text-[11px] text-[#1C2434] dark:text-[#E8E1DA]">
-                        {sec.recommendedResolution}
-                      </dd>
-                    </div>
-                    <div>
-                      <dt className="text-[#8C837A] dark:text-[#78716C]">Last Synced</dt>
-                      <dd className="mt-0.5 font-mono text-[11px] text-[#1C2434] dark:text-[#E8E1DA]">
-                        {sec.updatedAt ? new Date(sec.updatedAt).toLocaleString('en-IN') : '—'}
-                      </dd>
-                    </div>
-                  </dl>
-                )}
-              </div>
-            </section>
-          );
-        })}
+              );
+            })}
+          </nav>
+        )}
       </div>
+
+      {scopeFilter === 'profession' ? (
+        <ShopByProfessionManager key={professionRefreshKey} />
+      ) : (
+        <>
+
+          {/* Feedback Notification */}
+          <VisualMediaNotification
+            notification={notification}
+            onDismiss={() => setNotification(null)}
+          />
+
+          {/* 3. Individual Media Section Cards */}
+          <div className="space-y-6">
+            {activeKeys.map((key) => {
+              const sec = mediaMapping[key] || INITIAL_VISUAL_MEDIA[key];
+              const secNumber = SECTION_NUMBERS[key];
+              const staged = stagedUploads[key];
+              const isUploading = uploadingSection === key;
+              const isResetting = resettingSection === key;
+              const isDragging = draggingSection === key;
+              const currentAlt = altTexts[key] ?? sec.alt ?? '';
+              const isAltChanged = currentAlt.trim() !== (sec.alt || '').trim();
+              const canPublish = Boolean(staged) || isAltChanged;
+              const mode = viewportModes[key] || 'desktop';
+
+              return (
+                <section
+                  key={key}
+                  id={`section-card-${key}`}
+                  className={`rounded-2xl border p-5 sm:p-7 space-y-5 scroll-mt-20 transition-colors ${cardSurface}`}
+                >
+                  {/* Section Name, Short Description & Desktop/Mobile Toggle */}
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                    <div className="space-y-0.5">
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <span className="font-mono text-xs font-semibold text-[#5146E5] dark:text-[#818CF8]">
+                          {secNumber}
+                        </span>
+                        <h2 className="text-base sm:text-lg font-semibold tracking-tight text-[#1C2434] dark:text-[#F5F5F4]">
+                          {sec.title}
+                        </h2>
+                        {staged && (
+                          <span className="px-2 py-0.5 rounded-full text-[11px] font-medium bg-amber-500/10 text-amber-700 dark:text-amber-400">
+                            Unpublished changes
+                          </span>
+                        )}
+                      </div>
+                      <p className="text-sm text-[#78716C] dark:text-[#A8A29E]">
+                        {sec.description}
+                      </p>
+                    </div>
+
+                    {/* Desktop / Tablet / Mobile Preview Toggle */}
+                    <DesktopMobileToggle
+                      mode={mode}
+                      onChange={(nextMode) => toggleViewportMode(key, nextMode)}
+                    />
+                  </div>
+
+                  {/* Standardized Live Storefront Viewport Preview */}
+                  <StorefrontItemDevicePreview
+                    itemKey={key}
+                    mode={mode}
+                    isDark={isDark}
+                    hasUnsavedChanges={canPublish}
+                    mediaMapping={mediaMapping}
+                    stagedMap={stagedUploads}
+                    altMap={altTexts}
+                    homepageContent={homepageContent}
+                    aboutContent={aboutContent}
+                  />
+
+                  {/* Replace Image (WebP Only) & Alt Description */}
+                  <div className="grid grid-cols-1 md:grid-cols-12 gap-5 items-start">
+                    <div className="md:col-span-7 space-y-1.5">
+                      <label className="block text-xs font-medium text-[#5A534E] dark:text-[#D6D3D1]">
+                        Replace Image
+                      </label>
+
+                      <VisualMediaDropzone
+                        inputRef={(el) => {
+                          fileInputRefs.current[key] = el;
+                        }}
+                        accept={sec.mediaType === 'video' ? 'video/mp4,video/webm' : 'image/webp,.webp'}
+                        stagedFileName={staged?.file.name}
+                        isDragging={isDragging}
+                        isDark={isDark}
+                        onDragStateChange={(dragging) => setDraggingSection(dragging ? key : null)}
+                        onSelectFile={(file) => handleFileSelection(key, file)}
+                      />
+                    </div>
+
+                    <div className="md:col-span-5 space-y-1.5">
+                      <label
+                        htmlFor={`alt-${key}`}
+                        className="block text-xs font-medium text-[#5A534E] dark:text-[#D6D3D1]"
+                      >
+                        Alt Description
+                      </label>
+                      <textarea
+                        id={`alt-${key}`}
+                        rows={3}
+                        value={currentAlt}
+                        onChange={(e) => {
+                          const val = e.target.value;
+                          setAltTexts((curr) => ({ ...curr, [key]: val }));
+                        }}
+                        placeholder="Describe this image for accessibility and search"
+                        className="w-full px-3.5 py-2.5 rounded-xl border text-xs leading-relaxed resize-none focus:outline-none focus:border-[#5146E5] focus:ring-1 focus:ring-[#5146E5]/20 transition-all bg-[#FAF9F6] dark:bg-[#141210] border-[#E2DDD5] dark:border-[#322E2A] text-[#1C2434] dark:text-[#F5F5F4] placeholder-[#A8A29E]"
+                      />
+                    </div>
+                  </div>
+
+                  {/* Actions: Save & Publish + Reset to Default */}
+                  <VisualMediaActionBar
+                    canPublish={canPublish}
+                    isUploading={isUploading}
+                    isResetting={isResetting}
+                    showDiscard={Boolean(staged)}
+                    onPublish={() => handleUploadAndPublish(key)}
+                    onDiscard={() => handleDiscardStaged(key)}
+                    onReset={() => handleResetSection(key)}
+                  />
+                </section>
+              );
+            })}
+          </div>
+        </>
+      )}
     </div>
   );
 }

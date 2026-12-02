@@ -1,6 +1,12 @@
 import { apiUrl } from './api';
 import { toPublicMediaUrl } from './cloudinaryUrl';
-import type { Product, Category, CustomerReview, AboutMediaMapping } from '@/types';
+import type {
+  Product,
+  Category,
+  CustomerReview,
+  AboutMediaMapping,
+  ProfessionCardConfig,
+} from '@/types';
 
 const DEFAULT_REVALIDATE_SECONDS = 60;
 
@@ -94,4 +100,22 @@ export async function getAboutPageServer(): Promise<{
     aboutContent: contentJson?.content?.data || null,
     aboutMedia: mediaJson?.media || {},
   };
+}
+
+export async function getShopByProfessionServer(): Promise<ProfessionCardConfig[] | null> {
+  const json = await fetchJsonWithRevalidate<{ cards?: ProfessionCardConfig[] }>(
+    '/api/visual-media/profession',
+    15
+  );
+  if (!Array.isArray(json?.cards) || json!.cards.length === 0) return null;
+
+  return json!.cards.map((card) => ({
+    ...card,
+    desktopImage: card.desktopImage
+      ? toPublicMediaUrl(card.desktopImage, { fallback: card.desktopImage })
+      : '',
+    mobileImage: card.mobileImage
+      ? toPublicMediaUrl(card.mobileImage, { fallback: card.mobileImage })
+      : '',
+  }));
 }

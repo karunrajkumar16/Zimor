@@ -107,10 +107,16 @@ export const STATIC_SPOTLIGHT_CONFIG: SpotlightSectionData = {
 
 interface AboutZimorProps {
   initialSpotlight?: SpotlightSectionData | null;
+  previewSpotlight?: SpotlightSectionData | null;
+  forcedViewport?: 'desktop' | 'tablet' | 'mobile';
+  previewHighlightFrameId?: string | null;
 }
 
 export const AboutZimor: React.FC<AboutZimorProps> = ({
   initialSpotlight,
+  previewSpotlight,
+  forcedViewport,
+  previewHighlightFrameId,
 }) => {
   const sectionRef = useRef<HTMLElement>(null);
   const isVisibleRef = useRef(false);
@@ -123,7 +129,7 @@ export const AboutZimor: React.FC<AboutZimorProps> = ({
 
   // Hydrate dynamic data only if SSR props were not supplied
   useEffect(() => {
-    if (initialSpotlight) return;
+    if (initialSpotlight || previewSpotlight || forcedViewport) return;
     let isMounted = true;
     apiFetch('/api/content/homepage')
       .then((res) => {
@@ -141,28 +147,29 @@ export const AboutZimor: React.FC<AboutZimorProps> = ({
     return () => {
       isMounted = false;
     };
-  }, [initialSpotlight]);
+  }, [initialSpotlight, previewSpotlight, forcedViewport]);
 
   // ==========================================================================
   // HYBRID CONTENT MERGING
   // Combines static frontend layout/text with dynamic CMS media and overrides
   // ==========================================================================
-  const isPublished = dynamicSpotlight?.isPublished ?? STATIC_SPOTLIGHT_CONFIG.isPublished;
+  const effectiveSpotlight = previewSpotlight || dynamicSpotlight;
+  const isPublished = effectiveSpotlight?.isPublished ?? STATIC_SPOTLIGHT_CONFIG.isPublished;
 
-  const heading = dynamicSpotlight?.heading || STATIC_SPOTLIGHT_CONFIG.heading;
-  const leadText = dynamicSpotlight?.leadText || STATIC_SPOTLIGHT_CONFIG.leadText;
-  const supportingText = dynamicSpotlight?.supportingText || STATIC_SPOTLIGHT_CONFIG.supportingText;
+  const heading = effectiveSpotlight?.heading || STATIC_SPOTLIGHT_CONFIG.heading;
+  const leadText = effectiveSpotlight?.leadText || STATIC_SPOTLIGHT_CONFIG.leadText;
+  const supportingText = effectiveSpotlight?.supportingText || STATIC_SPOTLIGHT_CONFIG.supportingText;
   const badges =
-    dynamicSpotlight?.badges && dynamicSpotlight.badges.length > 0
-      ? dynamicSpotlight.badges
+    effectiveSpotlight?.badges && effectiveSpotlight.badges.length > 0
+      ? effectiveSpotlight.badges
       : STATIC_SPOTLIGHT_CONFIG.badges;
-  const ctaText = dynamicSpotlight?.ctaText || STATIC_SPOTLIGHT_CONFIG.ctaText;
-  const ctaLink = dynamicSpotlight?.ctaLink || STATIC_SPOTLIGHT_CONFIG.ctaLink;
+  const ctaText = effectiveSpotlight?.ctaText || STATIC_SPOTLIGHT_CONFIG.ctaText;
+  const ctaLink = effectiveSpotlight?.ctaLink || STATIC_SPOTLIGHT_CONFIG.ctaLink;
 
   // Merge masonry frames: dynamic frames override static, or static frames serve as permanent base
   const mergedFrames: SpotlightFrame[] = (
-    dynamicSpotlight?.frames && dynamicSpotlight.frames.length > 0
-      ? dynamicSpotlight.frames
+    effectiveSpotlight?.frames && effectiveSpotlight.frames.length > 0
+      ? effectiveSpotlight.frames
       : STATIC_SPOTLIGHT_CONFIG.frames
   ).map((frame, idx) => {
     const staticBase = STATIC_SPOTLIGHT_CONFIG.frames.find((f) => f.id === frame.id) || STATIC_SPOTLIGHT_CONFIG.frames[idx];
@@ -186,7 +193,7 @@ export const AboutZimor: React.FC<AboutZimorProps> = ({
 
   // Multi-speed parallax calculation strictly on desktop fine-pointer devices (frames are hidden below md)
   useEffect(() => {
-    if (typeof window === 'undefined') return;
+    if (forcedViewport || typeof window === 'undefined') return;
     const isFinePointer = window.matchMedia('(pointer: fine)').matches;
     const prefersReducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     if (!isFinePointer || prefersReducedMotion || window.innerWidth < 768) return;
@@ -254,6 +261,8 @@ export const AboutZimor: React.FC<AboutZimorProps> = ({
     return null;
   }
 
+  const isWidePreview = forcedViewport === 'desktop' || forcedViewport === 'tablet';
+
   return (
     <section
       ref={sectionRef}
@@ -262,12 +271,36 @@ export const AboutZimor: React.FC<AboutZimorProps> = ({
     >
       {/* Seamless Edge-to-Edge Pinterest-Style Asymmetric Editorial Masonry Collage */}
       {/* 2-Row Grid on Desktop; Mobile shows only the clean, full-width text story panel */}
-      <div className="w-full grid grid-cols-1 md:grid-cols-12 md:grid-rows-[360px_390px] gap-0 md:gap-2 md:h-[750px] p-0 bg-[#F5F5F3]">
+      <div
+        className={`w-full grid bg-[#F5F5F3] p-0 ${
+          forcedViewport === 'mobile'
+            ? 'grid-cols-1 gap-0'
+            : isWidePreview
+              ? 'grid-cols-12 grid-rows-[360px_390px] gap-2 h-[750px]'
+              : 'grid-cols-1 md:grid-cols-12 md:grid-rows-[360px_390px] gap-0 md:gap-2 md:h-[750px]'
+        }`}
+      >
         {/* TILE 1 (Cols 1-5, Row 1 on Desktop): Full-Width Editorial Story Panel on Mobile */}
-        <div className="col-span-1 md:col-start-1 md:col-end-6 md:row-start-1 md:row-end-2 w-full bg-[#F5F5F3] px-4 py-7 sm:px-8 sm:py-9 md:p-6 lg:p-9 xl:p-10 flex flex-col justify-between">
+        <div
+          className={`${
+            forcedViewport === 'mobile'
+              ? 'col-span-1 px-4 py-7'
+              : isWidePreview
+                ? 'col-start-1 col-end-6 row-start-1 row-end-2 p-6 lg:p-9'
+                : 'col-span-1 md:col-start-1 md:col-end-6 md:row-start-1 md:row-end-2 px-4 py-7 sm:px-8 sm:py-9 md:p-6 lg:p-9 xl:p-10'
+          } w-full bg-[#F5F5F3] flex flex-col justify-between`}
+        >
           <div className="space-y-3.5 sm:space-y-4">
             {heading && (
-              <h2 className="font-primary text-[26px] sm:text-[36px] md:text-[42px] lg:text-[48px] font-medium sm:font-normal text-ink tracking-tight leading-[1.15]">
+              <h2
+                className={`font-primary text-ink tracking-tight leading-[1.15] ${
+                  forcedViewport === 'mobile'
+                    ? 'text-[26px] font-medium'
+                    : isWidePreview
+                      ? 'text-[42px] font-normal'
+                      : 'text-[26px] sm:text-[36px] md:text-[42px] lg:text-[48px] font-medium sm:font-normal'
+                }`}
+              >
                 {heading}
               </h2>
             )}
@@ -286,7 +319,15 @@ export const AboutZimor: React.FC<AboutZimorProps> = ({
               )}
 
               {Array.isArray(badges) && badges.length > 0 && (
-                <div className="hidden sm:flex flex-wrap items-center gap-x-2.5 gap-y-1.5 text-[11px] font-secondary uppercase tracking-[0.2em] text-ink-muted/80 font-normal">
+                <div
+                  className={`${
+                    forcedViewport === 'mobile'
+                      ? 'hidden'
+                      : isWidePreview
+                        ? 'flex'
+                        : 'hidden sm:flex'
+                  } flex-wrap items-center gap-x-2.5 gap-y-1.5 text-[11px] font-secondary uppercase tracking-[0.2em] text-ink-muted/80 font-normal`}
+                >
                   {badges.map((badge, bIdx) => (
                     <React.Fragment key={badge}>
                       {bIdx > 0 && <span className="text-ink-muted/80">•</span>}
@@ -302,6 +343,7 @@ export const AboutZimor: React.FC<AboutZimorProps> = ({
             <div className="pt-5 sm:pt-6 md:pt-4 lg:pt-5">
               <Link
                 href={ctaLink}
+                onClick={(e) => forcedViewport && e.preventDefault()}
                 className="inline-flex items-center gap-2 px-6 py-2.5 rounded-full bg-ink text-white font-primary text-[13px] font-medium tracking-normal shadow-xs hover:bg-ink-secondary transition-colors"
               >
                 <span>{ctaText || 'The Zimor Story'}</span>
@@ -312,28 +354,48 @@ export const AboutZimor: React.FC<AboutZimorProps> = ({
         </div>
 
         {/* 4 MASONRY PHOTOGRAPHY FRAMES WITH SONGMONT-STYLE OVERLAID TEXT & LOCKED WINDOW PARALLAX */}
-        {/* Mobile: Completely hidden (display: none); Desktop: Exact existing grid layout, overlays & positioning */}
+        {/* Mobile: Completely hidden (display: none); Desktop/Tablet: Exact grid layout */}
         {visibleFrames.map((frame, idx) => {
           const gridClass = frame.gridClasses || DEFAULT_GRID_CLASSES[idx % DEFAULT_GRID_CLASSES.length];
+          const forcedDesktopGridClasses = [
+            'col-start-6 col-end-10 row-start-1 row-end-2',
+            'col-start-10 col-end-13 row-start-1 row-end-2',
+            'col-start-1 col-end-6 row-start-2 row-end-3',
+            'col-start-6 col-end-13 row-start-2 row-end-3',
+          ];
           const hasImage = Boolean(frame.image && frame.image.trim());
+          const isHighlighted = Boolean(previewHighlightFrameId && previewHighlightFrameId === frame.id);
 
           return (
             <div
               key={frame.id || idx}
-              className={`hidden md:block group relative overflow-hidden bg-[#1A1816] rounded-none shadow-none ${gridClass}`}
+              className={`${
+                forcedViewport === 'mobile'
+                  ? 'hidden'
+                  : isWidePreview
+                    ? `block ${forcedDesktopGridClasses[idx] || gridClass}`
+                    : `hidden md:block ${gridClass}`
+              } group relative overflow-hidden bg-[#1A1816] rounded-none shadow-none ${
+                isHighlighted ? 'ring-2 ring-[#5146E5] ring-inset' : ''
+              }`}
             >
               {/* Inner Oversized Image Canvas: Only this scrolls inside the locked container */}
               <div
                 ref={(el) => {
                   imgRefs.current[idx] = el;
                 }}
-                className="absolute -top-[25%] -bottom-[25%] left-0 right-0 h-[150%] w-full will-change-transform pointer-events-none"
+                className={`absolute ${
+                  forcedViewport
+                    ? 'inset-0 h-full w-full'
+                    : '-top-[25%] -bottom-[25%] left-0 right-0 h-[150%] w-full'
+                } will-change-transform pointer-events-none`}
               >
                 {hasImage ? (
                   <Image
                     src={frame.image!}
                     alt={frame.alt || frame.title}
                     fill
+                    unoptimized={Boolean(forcedViewport)}
                     loading="lazy"
                     decoding="async"
                     sizes="(max-width: 768px) 100vw, (max-width: 1200px) 50vw, 33vw"
@@ -369,6 +431,7 @@ export const AboutZimor: React.FC<AboutZimorProps> = ({
                   <div>
                     <Link
                       href={frame.linkHref}
+                      onClick={(e) => forcedViewport && e.preventDefault()}
                       className="inline-block font-primary text-xs sm:text-sm font-normal text-white underline underline-offset-4 decoration-white/80 hover:decoration-white transition-opacity"
                     >
                       {frame.linkText || 'Discover More'}

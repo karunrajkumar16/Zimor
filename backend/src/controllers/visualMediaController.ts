@@ -10,55 +10,14 @@ import { setPublicCacheHeaders } from '../utils/cacheHeaders.js';
 // VERIFIED STOREFRONT FACTORY DEFAULTS (ZERO LAYOUT SHIFT & RELIABLE CDN ASSETS)
 // ============================================================================
 
-export const DEFAULT_HOMEPAGE_VISUAL_MEDIA: Record<string, VisualMediaItem> = {
-  // 1. Homepage → Shop by Lifestyle
-  lifestyle_everyday: {
-    id: 'lifestyle_everyday',
-    scope: 'homepage',
-    sectionGroup: 'Shop by Lifestyle',
-    title: 'Everyday Lifestyle',
-    label: 'The Classic Shoulder Bag — Editorial Visual',
-    description: 'Parallax editorial canvas displayed on the Everyday lifestyle card.',
-    recommendedAspect: '3:4 or 4:5 Portrait',
-    recommendedResolution: '1200 x 1600 px (min 800 x 1060)',
-    url: 'https://res.cloudinary.com/kbeyfu3d/image/upload/v1794917846/zimor/lifestyle/brandgirl3.webp',
-    publicId: 'zimor/lifestyle/brandgirl3',
-    alt: 'EVERYDAY — For the everyday. The Classic Shoulder Bag',
-    cloudinaryFolder: 'zimor/homepage/lifestyle',
-    mediaType: 'image',
-  },
-  lifestyle_work: {
-    id: 'lifestyle_work',
-    scope: 'homepage',
-    sectionGroup: 'Shop by Lifestyle',
-    title: 'Work Lifestyle',
-    label: 'The Rabota & Delo Totes — Editorial Visual',
-    description: 'Parallax editorial canvas displayed on the Work lifestyle card.',
-    recommendedAspect: '3:4 or 4:5 Portrait',
-    recommendedResolution: '1200 x 1600 px (min 800 x 1060)',
-    url: 'https://res.cloudinary.com/kbeyfu3d/image/upload/v1794917850/zimor/about/image.webp',
-    publicId: 'zimor/about/image',
-    alt: 'WORK — For what lies ahead. The Rabota & Delo Totes',
-    cloudinaryFolder: 'zimor/homepage/lifestyle',
-    mediaType: 'image',
-  },
-  lifestyle_travel: {
-    id: 'lifestyle_travel',
-    scope: 'homepage',
-    sectionGroup: 'Shop by Lifestyle',
-    title: 'Travel Lifestyle',
-    label: 'The Travel Silhouettes — Editorial Visual',
-    description: 'Parallax editorial canvas displayed on the Travel lifestyle card.',
-    recommendedAspect: '3:4 or 4:5 Portrait',
-    recommendedResolution: '1200 x 1600 px (min 800 x 1060)',
-    url: 'https://res.cloudinary.com/kbeyfu3d/image/upload/v1794917845/zimor/lifestyle/brandgirl2.webp',
-    publicId: 'zimor/lifestyle/brandgirl2',
-    alt: 'TRAVEL — For places beyond. The Rabota & Delo Totes',
-    cloudinaryFolder: 'zimor/homepage/lifestyle',
-    mediaType: 'image',
-  },
+const PROFESSION_MANAGED_KEYS = new Set([
+  'lifestyle_everyday',
+  'lifestyle_work',
+  'lifestyle_travel',
+]);
 
-  // 2. Homepage → Crafted in India
+export const DEFAULT_HOMEPAGE_VISUAL_MEDIA: Record<string, VisualMediaItem> = {
+  // 1. Homepage → Crafted in India
   craft_poster: {
     id: 'craft_poster',
     scope: 'homepage',
@@ -297,6 +256,15 @@ export async function getVisualMedia(req: Request, res: Response) {
       homeData = mergedHome;
     }
 
+    // Exclude legacy profession keys (Everyday, Work, Travel) from Visual Media Manager Homepage tab;
+    // existing MongoDB fields & Cloudinary assets remain preserved in place for Shop by Profession.
+    const visibleHomeData: VisualMediaMapping = {};
+    for (const [k, v] of Object.entries(homeData)) {
+      if (!PROFESSION_MANAGED_KEYS.has(k)) {
+        visibleHomeData[k] = v;
+      }
+    }
+
     // 2. Fetch About Page Media from MongoDB
     const aboutItems = await db.getContent('about', 'media');
     let aboutData: Record<string, any> =
@@ -322,8 +290,8 @@ export async function getVisualMedia(req: Request, res: Response) {
     if (scope === 'homepage') {
       return res.json({
         scope: 'homepage',
-        media: homeData,
-        items: Object.values(homeData),
+        media: visibleHomeData,
+        items: Object.values(visibleHomeData),
       });
     }
 
@@ -336,13 +304,13 @@ export async function getVisualMedia(req: Request, res: Response) {
     }
 
     const allItems: VisualMediaMapping = {
-      ...homeData,
+      ...visibleHomeData,
       ...mergedAbout,
     };
 
     return res.json({
       media: allItems,
-      homepage: homeData,
+      homepage: visibleHomeData,
       about: mergedAbout,
       items: Object.values(allItems),
     });

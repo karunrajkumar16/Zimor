@@ -6,6 +6,7 @@ import { AboutZimor } from '@/components/home/AboutZimor';
 import { ShopByVideo } from '@/components/home/ShopByVideo';
 import {
   getHomepageContentServer,
+  getShopByProfessionServer,
   getStorefrontCatalogServer,
 } from '@/lib/serverStorefrontData';
 import { buildPageMetadata } from '@/lib/seo';
@@ -29,9 +30,10 @@ export const metadata: Metadata = buildPageMetadata({
 });
 
 export default async function HomePage() {
-  const [data, catalog] = await Promise.all([
+  const [data, catalog, professionCards] = await Promise.all([
     getHomepageContentServer(),
     getStorefrontCatalogServer(),
+    getShopByProfessionServer(),
   ]);
 
   return (
@@ -49,6 +51,7 @@ export default async function HomePage() {
       <LifestyleDiscovery
         initialLifestyle={data?.lifestyle}
         initialCrafted={data?.craftedInIndia}
+        initialProfessionCards={professionCards}
       />
       <AboutZimor
         initialSpotlight={data?.spotlight}

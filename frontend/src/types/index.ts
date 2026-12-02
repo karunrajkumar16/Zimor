@@ -367,4 +367,46 @@ export interface VisualMediaItem {
 
 export type VisualMediaMapping = Record<string, VisualMediaItem>;
 
+export type ProfessionCardId = 'everyday' | 'work' | 'travel';
+
+export interface ProfessionCardConfig {
+  id: ProfessionCardId;
+  name: string;
+  subtitle: string;
+  description: string;
+  silhouette: string;
+  linkText: string;
+  href: string;
+  desktopImage: string;
+  desktopPublicId?: string;
+  desktopWidth?: number;
+  desktopHeight?: number;
+  mobileImage: string;
+  mobilePublicId?: string;
+  mobileWidth?: number;
+  mobileHeight?: number;
+  objectPosition: string;
+  alt: string;
+  order: number;
+  updatedAt?: string;
+  updatedBy?: string;
+}
+
+export interface ShopByProfessionData {
+  cards: ProfessionCardConfig[];
+  updatedAt?: string;
+  updatedBy?: string;
+}
+
+export interface ShopByProfessionAdminState {
+  published: ShopByProfessionData;
+  draft: ShopByProfessionData;
+  hasDraftChanges: boolean;
+  canRestorePrevious: boolean;
+  publishedAt?: string;
+  publishedBy?: string;
+  draftUpdatedAt?: string;
+  draftUpdatedBy?: string;
+}
+
 

@@ -5,15 +5,26 @@ import Link from 'next/link';
 import Image from 'next/image';
 import { ArrowRight, Sparkles, Video, Image as ImageIcon } from 'lucide-react';
 import { apiFetch } from '@/lib/api';
-import { optimizeCloudinaryImageUrl, optimizeCloudinaryVideoUrl } from '@/lib/cloudinaryUrl';
+import {
+  optimizeCloudinaryImageUrl,
+  optimizeCloudinaryVideoUrl,
+  toPublicMediaUrl,
+} from '@/lib/cloudinaryUrl';
+import type { ProfessionCardConfig, ProfessionCardId } from '@/types';
 
 export interface LifestyleCardItem {
   id: string;
   name: string;
   subtitle: string;
+  description?: string;
   silhouette: string;
+  linkText?: string;
   href: string;
   editorialImage?: string;
+  desktopImage?: string;
+  mobileImage?: string;
+  objectPosition?: string;
+  alt?: string;
   topTitle?: string;
   eyebrow?: string;
   order?: number;
@@ -45,6 +56,14 @@ export interface CraftedSectionData {
 interface LifestyleDiscoveryProps {
   initialLifestyle?: LifestyleSectionData | null;
   initialCrafted?: CraftedSectionData | null;
+  initialProfessionCards?: ProfessionCardConfig[] | null;
+  previewProfessionCards?: ProfessionCardConfig[] | null;
+  previewCrafted?: CraftedSectionData | null;
+  forcedViewport?: 'desktop' | 'tablet' | 'mobile';
+  cardsOnlyPreview?: boolean;
+  craftedOnlyPreview?: boolean;
+  selectedPreviewCardId?: ProfessionCardId | null;
+  onSelectPreviewCard?: (id: ProfessionCardId) => void;
 }
 
 // ============================================================================
@@ -109,6 +128,14 @@ export const STATIC_CRAFTED_CONFIG: CraftedSectionData = {
 export const LifestyleDiscovery: React.FC<LifestyleDiscoveryProps> = ({
   initialLifestyle,
   initialCrafted,
+  initialProfessionCards,
+  previewProfessionCards,
+  previewCrafted,
+  forcedViewport,
+  cardsOnlyPreview = false,
+  craftedOnlyPreview = false,
+  selectedPreviewCardId,
+  onSelectPreviewCard,
 }) => {
   const sectionRef = useRef<HTMLElement>(null);
   const trackRef = useRef<HTMLDivElement>(null);
@@ -126,10 +153,13 @@ export const LifestyleDiscovery: React.FC<LifestyleDiscoveryProps> = ({
   const [dynamicCrafted, setDynamicCrafted] = useState<CraftedSectionData | null>(
     initialCrafted || null
   );
+  const [liveProfessionCards, setLiveProfessionCards] = useState<ProfessionCardConfig[] | null>(
+    initialProfessionCards || null
+  );
 
   // Hydrate dynamic data only if SSR props were not provided
   useEffect(() => {
-    if (initialLifestyle || initialCrafted) return;
+    if (cardsOnlyPreview || craftedOnlyPreview || initialLifestyle || initialCrafted) return;
     let isMounted = true;
     apiFetch('/api/content/homepage')
       .then((res) => {
@@ -153,7 +183,25 @@ export const LifestyleDiscovery: React.FC<LifestyleDiscoveryProps> = ({
     return () => {
       isMounted = false;
     };
-  }, [initialLifestyle, initialCrafted]);
+  }, [initialLifestyle, initialCrafted, cardsOnlyPreview]);
+
+  // Keep live storefront profession cards fresh if updated via Admin Shop by Profession
+  useEffect(() => {
+    if (cardsOnlyPreview || craftedOnlyPreview || previewProfessionCards) return;
+    let isMounted = true;
+    apiFetch('/api/visual-media/profession')
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (!isMounted || !Array.isArray(data?.cards) || data.cards.length === 0) return;
+        setLiveProfessionCards(data.cards);
+      })
+      .catch(() => {
+        // Ignore transient offline errors; keep SSR initialProfessionCards
+      });
+    return () => {
+      isMounted = false;
+    };
+  }, [cardsOnlyPreview, previewProfessionCards]);
 
   // Defer downloading the below-the-fold craftsmanship video until near the viewport
   useEffect(() => {
@@ -164,7 +212,7 @@ export const LifestyleDiscovery: React.FC<LifestyleDiscoveryProps> = ({
       ([entry]) => {
         if (entry.isIntersecting) {
           setShouldLoadCraftVideo(true);
-          craftVideoRef.current?.play().catch(() => {});
+          craftVideoRef.current?.play().catch(() => { });
         } else {
           craftVideoRef.current?.pause();
         }
@@ -180,28 +228,59 @@ export const LifestyleDiscovery: React.FC<LifestyleDiscoveryProps> = ({
   // HYBRID CONTENT MERGING
   // Combines static frontend layout/text with dynamic CMS media and overrides
   // ==========================================================================
+  const effectiveCrafted = previewCrafted || dynamicCrafted;
   const isLifestylePublished = dynamicLifestyle?.isPublished ?? STATIC_LIFESTYLE_CONFIG.isPublished;
-  const isCraftedPublished = dynamicCrafted?.isPublished ?? STATIC_CRAFTED_CONFIG.isPublished;
+  const isCraftedPublished = effectiveCrafted?.isPublished ?? STATIC_CRAFTED_CONFIG.isPublished;
 
   const lifestyleHeading = dynamicLifestyle?.heading || STATIC_LIFESTYLE_CONFIG.heading;
   const lifestyleSubheading = dynamicLifestyle?.subheading || STATIC_LIFESTYLE_CONFIG.subheading;
   const lifestyleExploreLink = dynamicLifestyle?.exploreLink || STATIC_LIFESTYLE_CONFIG.exploreLink;
   const lifestyleExploreText = dynamicLifestyle?.exploreText || STATIC_LIFESTYLE_CONFIG.exploreText;
 
-  // Merge cards: dynamic cards override static cards, or static cards serve as permanent base
+  const effectiveProfessionCards = previewProfessionCards || liveProfessionCards;
+
+  // Merge cards: Shop by Profession exclusively manages the 3 existing cards (everyday, work, travel)
   const mergedCards: LifestyleCardItem[] = (
-    dynamicLifestyle?.cards && dynamicLifestyle.cards.length > 0
-      ? dynamicLifestyle.cards
-      : STATIC_LIFESTYLE_CONFIG.cards
-  ).map((card, idx) => {
-    const staticBase = STATIC_LIFESTYLE_CONFIG.cards.find((c) => c.id === card.id) || STATIC_LIFESTYLE_CONFIG.cards[idx];
+    effectiveProfessionCards && effectiveProfessionCards.length > 0
+      ? effectiveProfessionCards
+      : dynamicLifestyle?.cards && dynamicLifestyle.cards.length > 0
+        ? dynamicLifestyle.cards
+        : STATIC_LIFESTYLE_CONFIG.cards
+  ).map((card: any, idx) => {
+    const staticBase =
+      STATIC_LIFESTYLE_CONFIG.cards.find((c) => c.id === card.id) || STATIC_LIFESTYLE_CONFIG.cards[idx];
+    const hasDedicatedDesktopField = 'desktopImage' in card;
+    const rawDesktop = hasDedicatedDesktopField
+      ? card.desktopImage || ''
+      : card.editorialImage || '';
+    const rawMobile = hasDedicatedDesktopField
+      ? card.mobileImage || ''
+      : '';
+
+    const desktopImage = rawDesktop
+      ? toPublicMediaUrl(rawDesktop, { fallback: rawDesktop })
+      : '';
+    const mobileImage = rawMobile
+      ? toPublicMediaUrl(rawMobile, { fallback: rawMobile })
+      : '';
+
     return {
       id: card.id || staticBase?.id || `lifestyle-${idx}`,
-      name: card.name || staticBase?.name || 'LIFESTYLE',
-      subtitle: card.subtitle || staticBase?.subtitle || '',
-      silhouette: card.silhouette || staticBase?.silhouette || '',
+      name: card.name !== undefined && card.name !== '' ? card.name : staticBase?.name || 'LIFESTYLE',
+      subtitle: card.subtitle !== undefined ? card.subtitle : staticBase?.subtitle || '',
+      description: typeof card.description === 'string' ? card.description : '',
+      silhouette:
+        card.silhouette !== undefined ? card.silhouette : staticBase?.silhouette || '',
+      linkText:
+        typeof card.linkText === 'string' && card.linkText.trim()
+          ? card.linkText.trim()
+          : 'Explore',
       href: card.href || staticBase?.href || '/shop',
-      editorialImage: card.editorialImage || '',
+      editorialImage: desktopImage || mobileImage,
+      desktopImage,
+      mobileImage,
+      objectPosition: card.objectPosition || '50% 50%',
+      alt: card.alt || `${card.name || staticBase?.name || 'Lifestyle'}`,
       topTitle: card.topTitle ?? staticBase?.topTitle ?? '',
       eyebrow: card.eyebrow ?? staticBase?.eyebrow ?? '',
       order: card.order ?? staticBase?.order ?? idx + 1,
@@ -214,14 +293,14 @@ export const LifestyleDiscovery: React.FC<LifestyleDiscoveryProps> = ({
     .sort((a, b) => (a.order || 0) - (b.order || 0));
 
   // Crafted in India merged fields
-  const craftedHeading = dynamicCrafted?.heading || STATIC_CRAFTED_CONFIG.heading;
-  const craftedDescription = dynamicCrafted?.description || STATIC_CRAFTED_CONFIG.description;
-  const craftedCtaText = dynamicCrafted?.ctaText || STATIC_CRAFTED_CONFIG.ctaText;
-  const craftedCtaLink = dynamicCrafted?.ctaLink || STATIC_CRAFTED_CONFIG.ctaLink;
-  const craftedVideoUrl = dynamicCrafted?.videoUrl || '';
-  const craftedPosterUrl = dynamicCrafted?.posterUrl || '';
-  const craftedSupportingImage = dynamicCrafted?.supportingImage || '';
-  const craftedSupportingAlt = dynamicCrafted?.supportingAlt || STATIC_CRAFTED_CONFIG.supportingAlt;
+  const craftedHeading = effectiveCrafted?.heading || STATIC_CRAFTED_CONFIG.heading;
+  const craftedDescription = effectiveCrafted?.description || STATIC_CRAFTED_CONFIG.description;
+  const craftedCtaText = effectiveCrafted?.ctaText || STATIC_CRAFTED_CONFIG.ctaText;
+  const craftedCtaLink = effectiveCrafted?.ctaLink || STATIC_CRAFTED_CONFIG.ctaLink;
+  const craftedVideoUrl = effectiveCrafted?.videoUrl || '';
+  const craftedPosterUrl = effectiveCrafted?.posterUrl || '';
+  const craftedSupportingImage = effectiveCrafted?.supportingImage || '';
+  const craftedSupportingAlt = effectiveCrafted?.supportingAlt || STATIC_CRAFTED_CONFIG.supportingAlt;
 
   const handleTrackScroll = () => {
     if (!trackRef.current) return;
@@ -244,7 +323,7 @@ export const LifestyleDiscovery: React.FC<LifestyleDiscoveryProps> = ({
 
   // Parallax animation on desktop fine-pointer devices only; keeps mobile touch scrolling native
   useEffect(() => {
-    if (typeof window === 'undefined') return;
+    if (cardsOnlyPreview || typeof window === 'undefined') return;
     const isFinePointer = window.matchMedia('(pointer: fine)').matches;
     const prefersReducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     if (!isFinePointer || prefersReducedMotion) return;
@@ -315,9 +394,15 @@ export const LifestyleDiscovery: React.FC<LifestyleDiscoveryProps> = ({
   }
 
   return (
-    <section ref={sectionRef} className="pt-10 sm:pt-14 pb-0 bg-canvas overflow-x-clip content-auto" aria-label="Shop by Lifestyle">
+    <section
+      ref={sectionRef}
+      className={`${
+        craftedOnlyPreview ? 'pt-0' : 'pt-10 sm:pt-14'
+      } pb-0 bg-canvas overflow-x-clip content-auto`}
+      aria-label="Shop by Lifestyle"
+    >
       {/* 1. SHOP BY LIFESTYLE */}
-      {isLifestylePublished && (
+      {!craftedOnlyPreview && isLifestylePublished && (
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
           {/* Section Header */}
           <div className="mb-5 sm:mb-9">
@@ -352,7 +437,15 @@ export const LifestyleDiscovery: React.FC<LifestyleDiscoveryProps> = ({
           <div
             ref={trackRef}
             onScroll={handleTrackScroll}
-            className="flex md:grid md:grid-cols-3 overflow-x-auto md:overflow-visible snap-x snap-mandatory scroll-smooth no-scrollbar gap-3.5 sm:gap-4 lg:gap-4 pb-2 -mx-4 px-4 sm:mx-0 sm:px-0 mb-3 sm:mb-8 md:mb-12"
+            className={
+              forcedViewport === 'mobile'
+                ? 'flex overflow-x-auto snap-x snap-mandatory scroll-smooth no-scrollbar gap-3.5 pb-2 -mx-4 px-4 mb-3'
+                : forcedViewport === 'tablet'
+                  ? 'grid grid-cols-3 gap-3.5 pb-2 mb-6'
+                  : forcedViewport === 'desktop'
+                    ? 'grid grid-cols-3 gap-4 pb-2 mb-8'
+                    : 'flex md:grid md:grid-cols-3 overflow-x-auto md:overflow-visible snap-x snap-mandatory scroll-smooth no-scrollbar gap-3.5 sm:gap-4 lg:gap-4 pb-2 -mx-4 px-4 sm:mx-0 sm:px-0 mb-3 sm:mb-8 md:mb-12'
+            }
             style={{
               scrollbarWidth: 'none',
               msOverflowStyle: 'none',
@@ -363,31 +456,119 @@ export const LifestyleDiscovery: React.FC<LifestyleDiscoveryProps> = ({
             }}
           >
             {visibleCards.map((pillar, idx) => {
-              const hasImage = Boolean(pillar.editorialImage && pillar.editorialImage.trim());
+              const desktopSrc = (pillar.desktopImage || pillar.editorialImage || '').trim();
+              const mobileSrc = (pillar.mobileImage || desktopSrc).trim();
+              const hasImage =
+                forcedViewport === 'mobile'
+                  ? Boolean(mobileSrc)
+                  : forcedViewport === 'desktop' || forcedViewport === 'tablet'
+                    ? Boolean(desktopSrc)
+                    : Boolean(desktopSrc || mobileSrc);
+              const objectPosition = pillar.objectPosition || '50% 50%';
+              const isSelectedPreview =
+                cardsOnlyPreview && selectedPreviewCardId === pillar.id;
+
+              const cardSizeClasses =
+                forcedViewport === 'mobile'
+                  ? 'h-[360px] w-[260px] shrink-0 snap-start rounded-xl'
+                  : forcedViewport === 'tablet'
+                    ? 'h-[440px] w-full rounded-xs'
+                    : forcedViewport === 'desktop'
+                      ? 'h-[560px] w-full rounded-xs'
+                      : 'h-[360px] sm:h-[440px] md:h-[520px] lg:h-[600px] w-[74vw] min-w-[245px] max-w-[300px] sm:w-[320px] sm:max-w-none md:w-full shrink-0 snap-start rounded-xl md:rounded-xs';
 
               return (
                 <Link
                   key={pillar.id || idx}
                   href={pillar.href || '/shop'}
-                  className="group relative h-[360px] sm:h-[440px] md:h-[520px] lg:h-[600px] w-[74vw] min-w-[245px] max-w-[300px] sm:w-[320px] sm:max-w-none md:w-full shrink-0 snap-start rounded-xl md:rounded-xs overflow-hidden text-left transition-all duration-500 cursor-pointer block border border-line/20 bg-[#1A1816] shadow-sm hover:shadow-lg"
+                  onClick={(e) => {
+                    if (cardsOnlyPreview) {
+                      e.preventDefault();
+                      if (
+                        onSelectPreviewCard &&
+                        (pillar.id === 'everyday' ||
+                          pillar.id === 'work' ||
+                          pillar.id === 'travel')
+                      ) {
+                        onSelectPreviewCard(pillar.id);
+                      }
+                    }
+                  }}
+                  className={`group relative ${cardSizeClasses} overflow-hidden text-left transition-all duration-500 cursor-pointer block border bg-[#1A1816] shadow-sm hover:shadow-lg ${isSelectedPreview
+                    ? 'border-[#5146E5] ring-2 ring-[#5146E5]'
+                    : 'border-line/20'
+                    }`}
                 >
                   {/* Inner Image Canvas: Oversized & Translates Smoothly Inside the Locked Fixed Container */}
                   <div
                     ref={(el) => {
                       imgRefs.current[idx] = el;
                     }}
-                    className="absolute -top-[20%] -bottom-[20%] left-0 right-0 h-[140%] w-full will-change-transform pointer-events-none"
+                    className={`absolute ${cardsOnlyPreview
+                      ? 'inset-0 h-full w-full'
+                      : '-top-[20%] -bottom-[20%] left-0 right-0 h-[140%] w-full'
+                      } will-change-transform pointer-events-none`}
                   >
                     {hasImage ? (
-                      <Image
-                        src={pillar.editorialImage!}
-                        alt={pillar.name || 'Lifestyle Silhouette'}
-                        fill
-                        loading="lazy"
-                        decoding="async"
-                        sizes="(max-width: 768px) 68vw, 33vw"
-                        className="object-cover object-center transition-transform duration-700 ease-out group-hover:scale-105"
-                      />
+                      forcedViewport === 'mobile' ? (
+                        <Image
+                          src={mobileSrc}
+                          alt={pillar.alt || pillar.name || 'Lifestyle Silhouette'}
+                          fill
+                          unoptimized
+                          loading="lazy"
+                          decoding="async"
+                          sizes="280px"
+                          className="object-cover transition-transform duration-700 ease-out group-hover:scale-105"
+                          style={{ objectPosition }}
+                        />
+                      ) : forcedViewport === 'desktop' || forcedViewport === 'tablet' ? (
+                        <Image
+                          src={desktopSrc}
+                          alt={pillar.alt || pillar.name || 'Lifestyle Silhouette'}
+                          fill
+                          unoptimized
+                          loading="lazy"
+                          decoding="async"
+                          sizes="420px"
+                          className="object-cover transition-transform duration-700 ease-out group-hover:scale-105"
+                          style={{ objectPosition }}
+                        />
+                      ) : desktopSrc && mobileSrc && desktopSrc !== mobileSrc ? (
+                        <>
+                          <Image
+                            src={desktopSrc}
+                            alt={pillar.alt || pillar.name || 'Lifestyle Silhouette'}
+                            fill
+                            loading="lazy"
+                            decoding="async"
+                            sizes="33vw"
+                            className="hidden md:block object-cover transition-transform duration-700 ease-out group-hover:scale-105"
+                            style={{ objectPosition }}
+                          />
+                          <Image
+                            src={mobileSrc}
+                            alt={pillar.alt || pillar.name || 'Lifestyle Silhouette'}
+                            fill
+                            loading="lazy"
+                            decoding="async"
+                            sizes="68vw"
+                            className="block md:hidden object-cover transition-transform duration-700 ease-out group-hover:scale-105"
+                            style={{ objectPosition }}
+                          />
+                        </>
+                      ) : (
+                        <Image
+                          src={desktopSrc || mobileSrc}
+                          alt={pillar.alt || pillar.name || 'Lifestyle Silhouette'}
+                          fill
+                          loading="lazy"
+                          decoding="async"
+                          sizes="(max-width: 768px) 68vw, 33vw"
+                          className="object-cover transition-transform duration-700 ease-out group-hover:scale-105"
+                          style={{ objectPosition }}
+                        />
+                      )
                     ) : (
                       /* Neutral Media Fallback: Preserves container & parallax without crashing */
                       <div
@@ -424,6 +605,11 @@ export const LifestyleDiscovery: React.FC<LifestyleDiscoveryProps> = ({
                     <p className="font-secondary text-xs text-white/90 font-normal leading-relaxed line-clamp-1 sm:line-clamp-none">
                       {pillar.subtitle}
                     </p>
+                    {pillar.description && pillar.description.trim() && (
+                      <p className="font-secondary text-[11px] sm:text-xs text-white/80 font-normal leading-relaxed line-clamp-2">
+                        {pillar.description}
+                      </p>
+                    )}
 
                     {/* Bottom Action Line */}
                     <div className="pt-2 border-t border-white/20 flex items-center justify-between text-xs pointer-events-auto">
@@ -431,7 +617,7 @@ export const LifestyleDiscovery: React.FC<LifestyleDiscoveryProps> = ({
                         <span>{pillar.silhouette}</span>
                       </span>
                       <span className="inline-flex items-center gap-1 font-primary text-xs font-medium text-white/95 group-hover:text-white group-hover:translate-x-1 transition-all shrink-0">
-                        <span>Explore</span>
+                        <span>{pillar.linkText || 'Explore'}</span>
                         <ArrowRight className="w-3.5 h-3.5" />
                       </span>
                     </div>
@@ -442,16 +628,18 @@ export const LifestyleDiscovery: React.FC<LifestyleDiscoveryProps> = ({
           </div>
 
           {/* Mobile Slide Position Indicators */}
-          {visibleCards.length > 1 && (
-            <div className="flex md:hidden items-center justify-center gap-1.5 mt-2 mb-8">
+          {visibleCards.length > 1 && (!forcedViewport || forcedViewport === 'mobile') && (
+            <div
+              className={`${forcedViewport === 'mobile' ? 'flex' : 'flex md:hidden'
+                } items-center justify-center gap-1.5 mt-2 mb-8`}
+            >
               {visibleCards.map((pillar, idx) => (
                 <button
                   key={pillar.id || idx}
                   type="button"
                   onClick={() => scrollToPillar(idx)}
-                  className={`h-1 transition-all duration-300 rounded-full ${
-                    activeMobileIndex === idx ? 'w-6 bg-ink' : 'w-1.5 bg-line hover:bg-ink-muted'
-                  }`}
+                  className={`h-1 transition-all duration-300 rounded-full ${activeMobileIndex === idx ? 'w-6 bg-ink' : 'w-1.5 bg-line hover:bg-ink-muted'
+                    }`}
                   aria-label={`Go to slide - ${pillar.name}`}
                 />
               ))}
@@ -461,23 +649,43 @@ export const LifestyleDiscovery: React.FC<LifestyleDiscoveryProps> = ({
       )}
 
       {/* 2. CRAFTED IN INDIA: Strathberry/Cafuné-Style 50/50 Full-Width Split Showcase */}
-      {isCraftedPublished && (
+      {!cardsOnlyPreview && isCraftedPublished && (
         <div className="w-full">
-          <div className="grid grid-cols-1 lg:grid-cols-2 w-full min-h-[460px] lg:min-h-[640px]">
+          <div
+            className={`grid w-full ${
+              forcedViewport === 'desktop'
+                ? 'grid-cols-2 min-h-[640px]'
+                : forcedViewport === 'tablet' || forcedViewport === 'mobile'
+                  ? 'grid-cols-1 min-h-[460px]'
+                  : 'grid-cols-1 lg:grid-cols-2 min-h-[460px] lg:min-h-[640px]'
+            }`}
+          >
             {/* Left 50%: Full Bleed Craftsmanship Video Container (Deferred until near viewport) */}
-            <div ref={craftContainerRef} className="relative w-full h-[300px] sm:h-[460px] lg:h-full min-h-[300px] lg:min-h-[640px] bg-[#1A1816] overflow-hidden">
+            <div
+              ref={craftContainerRef}
+              className={`relative w-full bg-[#1A1816] overflow-hidden ${
+                forcedViewport === 'desktop'
+                  ? 'h-full min-h-[640px]'
+                  : forcedViewport === 'tablet'
+                    ? 'h-[440px]'
+                    : forcedViewport === 'mobile'
+                      ? 'h-[300px]'
+                      : 'h-[300px] sm:h-[460px] lg:h-full min-h-[300px] lg:min-h-[640px]'
+              }`}
+            >
               {craftedPosterUrl && craftedPosterUrl.trim() && (
                 <Image
                   src={craftedPosterUrl}
                   alt={craftedHeading || 'Crafted in India'}
                   fill
+                  unoptimized={Boolean(forcedViewport)}
                   loading="lazy"
                   decoding="async"
                   sizes="(max-width: 1024px) 100vw, 50vw"
                   className="object-cover object-center"
                 />
               )}
-              {craftedVideoUrl && craftedVideoUrl.trim() && shouldLoadCraftVideo ? (
+              {!craftedOnlyPreview && craftedVideoUrl && craftedVideoUrl.trim() && shouldLoadCraftVideo ? (
                 <video
                   ref={craftVideoRef}
                   autoPlay
@@ -513,9 +721,29 @@ export const LifestyleDiscovery: React.FC<LifestyleDiscoveryProps> = ({
             </div>
 
             {/* Right 50%: Seamless Continuous Clean Editorial Panel */}
-            <div className="px-4 py-9 sm:p-14 lg:p-20 xl:p-24 flex flex-col items-center justify-center text-center bg-white">
+            <div
+              className={`${
+                forcedViewport === 'mobile'
+                  ? 'px-4 py-9'
+                  : forcedViewport === 'tablet'
+                    ? 'p-12'
+                    : forcedViewport === 'desktop'
+                      ? 'p-16 xl:p-20'
+                      : 'px-4 py-9 sm:p-14 lg:p-20 xl:p-24'
+              } flex flex-col items-center justify-center text-center bg-white`}
+            >
               {/* Title: Crafted in India (Static Heading) */}
-              <h3 className="font-primary text-[26px] sm:text-[42px] md:text-[52px] font-medium sm:font-normal text-ink tracking-tight mb-5 sm:mb-8 leading-[1.12]">
+              <h3
+                className={`font-primary text-ink tracking-tight leading-[1.12] ${
+                  forcedViewport === 'mobile'
+                    ? 'text-[26px] font-medium mb-5'
+                    : forcedViewport === 'tablet'
+                      ? 'text-[40px] font-normal mb-7'
+                      : forcedViewport === 'desktop'
+                        ? 'text-[48px] font-normal mb-8'
+                        : 'text-[26px] sm:text-[42px] md:text-[52px] font-medium sm:font-normal mb-5 sm:mb-8'
+                }`}
+              >
                 {craftedHeading}
               </h3>
 
@@ -526,6 +754,7 @@ export const LifestyleDiscovery: React.FC<LifestyleDiscoveryProps> = ({
                     src={craftedSupportingImage}
                     alt={craftedSupportingAlt || 'Crafted in India artisan heritage'}
                     fill
+                    unoptimized={Boolean(forcedViewport)}
                     loading="lazy"
                     decoding="async"
                     sizes="(max-width: 768px) 92vw, 460px"

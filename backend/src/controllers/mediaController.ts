@@ -14,6 +14,7 @@ const ALLOWED_FOLDER_PREFIXES = [
   'zimor/reels',
   'zimor/media',
   'zimor/lifestyle',
+  'zimor/profession',
   'zimor/reviews',
 ];
 
