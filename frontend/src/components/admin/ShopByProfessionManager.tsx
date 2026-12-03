@@ -7,6 +7,9 @@ import { LifestyleDiscovery } from '@/components/home/LifestyleDiscovery';
 import { apiFetch } from '@/lib/api';
 import { uploadDirectToCloudinary } from '@/lib/cloudinaryDirectUpload';
 import { toPublicMediaUrl } from '@/lib/cloudinaryUrl';
+import { PROFESSION_UPLOAD_SPECS } from '@/lib/adminMediaSpecs';
+import { prepareImageForUpload } from '@/lib/imageUploadOptimizer';
+import { AdminUploadGuidelines } from '@/components/admin/AdminUploadGuidelines';
 import {
   DesktopMobileToggle,
   DeviceViewportPreviewFrame,
@@ -187,7 +190,7 @@ export function ShopByProfessionManager() {
     if (inputEl) inputEl.value = '';
   };
 
-  const handleStageFile = (cardId: ProfessionCardId, variant: 'desktop' | 'mobile', file: File) => {
+  const handleStageFile = async (cardId: ProfessionCardId, variant: 'desktop' | 'mobile', file: File) => {
     const ext = file.name.toLowerCase();
     const isImage =
       file.type.startsWith('image/') || /\.(webp|png|jpe?g)$/i.test(ext);
@@ -199,30 +202,33 @@ export function ShopByProfessionManager() {
       return;
     }
 
+    let finalFile = file;
+    let detectedDims: { width: number; height: number } | undefined;
+    try {
+      const prepared = await prepareImageForUpload(file, PROFESSION_UPLOAD_SPECS[variant]);
+      finalFile = prepared.file;
+      if (prepared.width && prepared.height) {
+        detectedDims = { width: prepared.width, height: prepared.height };
+      }
+    } catch (optErr: any) {
+      setNotification({
+        type: 'warning',
+        text: optErr?.message || 'Unable to process selected image.',
+      });
+      return;
+    }
+
     const vKey: VariantKey = `${cardId}:${variant}`;
     if (stagedFiles[vKey]?.previewUrl) {
       URL.revokeObjectURL(stagedFiles[vKey]!.previewUrl);
     }
 
-    const previewUrl = URL.createObjectURL(file);
+    const previewUrl = URL.createObjectURL(finalFile);
     setStagedFiles((curr) => ({
       ...curr,
-      [vKey]: { file, previewUrl },
+      [vKey]: { file: finalFile, previewUrl, dimensions: detectedDims },
     }));
     setNotification(null);
-
-    const img = new window.Image();
-    img.onload = () => {
-      setStagedFiles((curr) => {
-        const existing = curr[vKey];
-        if (!existing) return curr;
-        return {
-          ...curr,
-          [vKey]: { ...existing, dimensions: { width: img.width, height: img.height } },
-        };
-      });
-    };
-    img.src = previewUrl;
   };
 
   const handleDiscardCard = (cardId: ProfessionCardId) => {
@@ -617,6 +623,11 @@ export function ShopByProfessionManager() {
                     ? 'Currently inheriting Desktop image · Upload to set a Mobile-only crop'
                     : 'WebP, PNG, or JPG supported (WebP recommended)'
                 }
+              />
+
+              <AdminUploadGuidelines
+                spec={PROFESSION_UPLOAD_SPECS[activeUploadVariant]}
+                compact
               />
             </div>
 

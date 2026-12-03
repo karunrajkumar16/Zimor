@@ -25,6 +25,13 @@ import {
 import { useAdminTheme } from '@/context/AdminThemeContext';
 import { uploadAndRegisterMedia } from '@/lib/cloudinaryDirectUpload';
 import { optimizeCloudinaryImageUrl, optimizeCloudinaryVideoUrl } from '@/lib/cloudinaryUrl';
+import {
+  HOME_CONTENT_UPLOAD_SPECS,
+  getSpotlightSpecByIndex,
+} from '@/lib/adminMediaSpecs';
+import { prepareImageForUpload } from '@/lib/imageUploadOptimizer';
+import { validateMp4File } from '@/lib/mp4Validation';
+import { AdminUploadGuidelines } from '@/components/admin/AdminUploadGuidelines';
 import { DEFAULT_REELS, type ReelItem } from '@/data/reels-config';
 import type {
   LifestyleCardItem,
@@ -43,6 +50,7 @@ interface HeroSlide {
   subtitle: string;
   description?: string;
   image: string;
+  mobileImage?: string;
   ctaText: string;
   ctaLink: string;
 }
@@ -175,18 +183,31 @@ export default function AdminContentHomePage() {
   };
 
   // --- Upload Handlers ---
-  const handleHeroImageUpload = async (idx: number, file: File) => {
+  const handleHeroImageUpload = async (
+    idx: number,
+    file: File,
+    variant: 'desktop' | 'mobile' = 'desktop'
+  ) => {
     setUploadingHeroIdx(idx);
     try {
-      const uploaded = await uploadAndRegisterMedia(file, {
+      const spec =
+        variant === 'mobile'
+          ? HOME_CONTENT_UPLOAD_SPECS.heroMobile
+          : HOME_CONTENT_UPLOAD_SPECS.heroDesktop;
+      const prepared = await prepareImageForUpload(file, spec);
+      const uploaded = await uploadAndRegisterMedia(prepared.file, {
         folder: 'zimor/banners',
         resourceType: 'image',
         alt: heroSlides[idx].title || file.name,
       });
       const updated = [...heroSlides];
-      updated[idx].image = uploaded.secureUrl;
+      if (variant === 'mobile') {
+        updated[idx].mobileImage = uploaded.secureUrl;
+      } else {
+        updated[idx].image = uploaded.secureUrl;
+      }
       setHeroSlides(updated);
-      setMessage({ type: 'success', text: `Hero slide ${idx + 1} image uploaded.` });
+      setMessage({ type: 'success', text: `Hero slide ${idx + 1} ${variant} image uploaded.` });
     } catch (err: any) {
       setMessage({ type: 'error', text: err.message || 'Failed to upload hero image.' });
     } finally {
@@ -197,7 +218,8 @@ export default function AdminContentHomePage() {
   const handleLifestyleImageUpload = async (idx: number, file: File) => {
     setUploadingLifestyleIdx(idx);
     try {
-      const uploaded = await uploadAndRegisterMedia(file, {
+      const prepared = await prepareImageForUpload(file, HOME_CONTENT_UPLOAD_SPECS.lifestyleCard);
+      const uploaded = await uploadAndRegisterMedia(prepared.file, {
         folder: 'zimor/homepage/lifestyle',
         resourceType: 'image',
         alt: lifestyle.cards[idx]?.name || file.name,
@@ -217,9 +239,25 @@ export default function AdminContentHomePage() {
     setUploadingCraftField(field);
     try {
       const isVideo = field === 'video';
-      const uploaded = await uploadAndRegisterMedia(file, {
+      let uploadFile = file;
+      if (isVideo) {
+        const mp4Check = await validateMp4File(file);
+        if (!mp4Check.valid) {
+          throw new Error(mp4Check.error || 'Only genuine MP4 (.mp4) video files are allowed.');
+        }
+      } else {
+        const spec =
+          field === 'poster'
+            ? HOME_CONTENT_UPLOAD_SPECS.craftPoster
+            : HOME_CONTENT_UPLOAD_SPECS.craftSupporting;
+        const prepared = await prepareImageForUpload(file, spec);
+        uploadFile = prepared.file;
+      }
+
+      const uploaded = await uploadAndRegisterMedia(uploadFile, {
         folder: isVideo ? 'zimor/videos' : 'zimor/homepage',
         resourceType: isVideo ? 'video' : 'image',
+        allowedFormats: isVideo ? ['mp4'] : undefined,
         alt: craftedInIndia.heading || 'Crafted in India asset',
       });
       if (field === 'video') {
@@ -240,7 +278,8 @@ export default function AdminContentHomePage() {
   const handleSpotlightFrameUpload = async (idx: number, file: File) => {
     setUploadingSpotlightIdx(idx);
     try {
-      const uploaded = await uploadAndRegisterMedia(file, {
+      const prepared = await prepareImageForUpload(file, getSpotlightSpecByIndex(idx));
+      const uploaded = await uploadAndRegisterMedia(prepared.file, {
         folder: 'zimor/homepage',
         resourceType: 'image',
         alt: spotlight.frames[idx]?.alt || file.name,
@@ -260,7 +299,10 @@ export default function AdminContentHomePage() {
     setUploadingReel({ idx, field });
     try {
       const isVideo = field === 'video';
-      const uploaded = await uploadAndRegisterMedia(file, {
+      const uploadFile = isVideo
+        ? file
+        : (await prepareImageForUpload(file, HOME_CONTENT_UPLOAD_SPECS.reelPoster)).file;
+      const uploaded = await uploadAndRegisterMedia(uploadFile, {
         folder: 'zimor/reels',
         resourceType: isVideo ? 'video' : 'image',
         alt: reels[idx].title || file.name,
@@ -473,13 +515,13 @@ export default function AdminContentHomePage() {
                     </div>
                   </div>
 
-                  <div className="grid grid-cols-1 md:grid-cols-12 gap-4 text-xs items-center">
-                    <div className="md:col-span-6">
+                  <div className="grid grid-cols-1 md:grid-cols-12 gap-4 text-xs items-start">
+                    <div className="md:col-span-6 space-y-2">
                       <div className="flex items-center justify-between mb-1">
-                        <label className={`font-medium ${isDark ? 'text-[#B4B4B4]' : 'text-[#5A534E]'}`}>Image URL</label>
+                        <label className={`font-medium ${isDark ? 'text-[#B4B4B4]' : 'text-[#5A534E]'}`}>Desktop Image URL</label>
                         <label className="text-[10px] text-[#5146E5] dark:text-[#818CF8] hover:underline cursor-pointer flex items-center gap-1 font-semibold">
                           <Upload className="w-3 h-3" />
-                          {uploadingHeroIdx === idx ? 'Uploading...' : 'Upload Image'}
+                          {uploadingHeroIdx === idx ? 'Uploading...' : 'Upload Desktop'}
                           <input
                             type="file"
                             accept="image/webp,image/jpeg,image/png"
@@ -487,7 +529,7 @@ export default function AdminContentHomePage() {
                             disabled={uploadingHeroIdx !== null}
                             onChange={(e) => {
                               const file = e.target.files?.[0];
-                              if (file) handleHeroImageUpload(idx, file);
+                              if (file) handleHeroImageUpload(idx, file, 'desktop');
                               e.target.value = '';
                             }}
                           />
@@ -499,6 +541,35 @@ export default function AdminContentHomePage() {
                         onChange={(e) => {
                           const updated = [...heroSlides];
                           updated[idx].image = e.target.value;
+                          setHeroSlides(updated);
+                        }}
+                        className={`${inputClass} font-mono text-[11px]`}
+                      />
+                      <div className="flex items-center justify-between pt-1">
+                        <label className={`font-medium ${isDark ? 'text-[#B4B4B4]' : 'text-[#5A534E]'}`}>Mobile Portrait URL (Optional)</label>
+                        <label className="text-[10px] text-[#5146E5] dark:text-[#818CF8] hover:underline cursor-pointer flex items-center gap-1 font-semibold">
+                          <Upload className="w-3 h-3" />
+                          {uploadingHeroIdx === idx ? 'Uploading...' : 'Upload Mobile'}
+                          <input
+                            type="file"
+                            accept="image/webp,image/jpeg,image/png"
+                            className="hidden"
+                            disabled={uploadingHeroIdx !== null}
+                            onChange={(e) => {
+                              const file = e.target.files?.[0];
+                              if (file) handleHeroImageUpload(idx, file, 'mobile');
+                              e.target.value = '';
+                            }}
+                          />
+                        </label>
+                      </div>
+                      <input
+                        type="text"
+                        value={slide.mobileImage || ''}
+                        placeholder="Optional mobile override (900×1350)"
+                        onChange={(e) => {
+                          const updated = [...heroSlides];
+                          updated[idx].mobileImage = e.target.value;
                           setHeroSlides(updated);
                         }}
                         className={`${inputClass} font-mono text-[11px]`}
@@ -532,6 +603,10 @@ export default function AdminContentHomePage() {
                         className={`${inputClass} font-mono text-[11px]`}
                       />
                     </div>
+                  </div>
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                    <AdminUploadGuidelines spec={HOME_CONTENT_UPLOAD_SPECS.heroDesktop} compact />
+                    <AdminUploadGuidelines spec={HOME_CONTENT_UPLOAD_SPECS.heroMobile} compact />
                   </div>
                 </div>
               ))}
@@ -721,6 +796,7 @@ export default function AdminContentHomePage() {
                           }}
                         />
                       </label>
+                      <AdminUploadGuidelines spec={HOME_CONTENT_UPLOAD_SPECS.lifestyleCard} compact className="mt-2" />
                     </div>
 
                     {/* Inputs */}
@@ -897,7 +973,7 @@ export default function AdminContentHomePage() {
                       {uploadingCraftField === 'video' ? 'Uploading...' : 'Upload Video'}
                       <input
                         type="file"
-                        accept="video/mp4,video/webm"
+                        accept=".mp4,video/mp4"
                         className="hidden"
                         disabled={uploadingCraftField !== null}
                         onChange={(e) => {
@@ -930,6 +1006,7 @@ export default function AdminContentHomePage() {
                     className={`${inputClass} font-mono text-[10px]`}
                     placeholder="https://res.cloudinary.com/.../video.mp4"
                   />
+                  <AdminUploadGuidelines spec={HOME_CONTENT_UPLOAD_SPECS.craftVideo} compact />
                 </div>
 
                 {/* 2. Video Poster */}
@@ -973,6 +1050,7 @@ export default function AdminContentHomePage() {
                     className={`${inputClass} font-mono text-[10px]`}
                     placeholder="https://res.cloudinary.com/.../poster.webp"
                   />
+                  <AdminUploadGuidelines spec={HOME_CONTENT_UPLOAD_SPECS.craftPoster} compact />
                 </div>
 
                 {/* 3. Supporting Editorial Image */}
@@ -1016,6 +1094,7 @@ export default function AdminContentHomePage() {
                     className={`${inputClass} font-mono text-[10px]`}
                     placeholder="https://res.cloudinary.com/.../photo.webp"
                   />
+                  <AdminUploadGuidelines spec={HOME_CONTENT_UPLOAD_SPECS.craftSupporting} compact />
                 </div>
               </div>
             </div>
@@ -1228,6 +1307,7 @@ export default function AdminContentHomePage() {
                           }}
                         />
                       </label>
+                      <AdminUploadGuidelines spec={getSpotlightSpecByIndex(idx)} compact className="mt-2" />
                     </div>
 
                     {/* Inputs */}
@@ -1461,6 +1541,7 @@ export default function AdminContentHomePage() {
                           />
                         </div>
                       </div>
+                      <AdminUploadGuidelines spec={HOME_CONTENT_UPLOAD_SPECS.reelPoster} compact />
 
                       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                         <div>

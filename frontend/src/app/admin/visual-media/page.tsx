@@ -6,6 +6,9 @@ import { RefreshCw, ExternalLink } from 'lucide-react';
 import { apiFetch } from '@/lib/api';
 import { uploadDirectToCloudinary } from '@/lib/cloudinaryDirectUpload';
 import { validateMp4File } from '@/lib/mp4Validation';
+import { VISUAL_MEDIA_UPLOAD_SPECS } from '@/lib/adminMediaSpecs';
+import { prepareImageForUpload } from '@/lib/imageUploadOptimizer';
+import { AdminUploadGuidelines } from '@/components/admin/AdminUploadGuidelines';
 import { useAdminTheme } from '@/context/AdminThemeContext';
 import { ShopByProfessionManager } from '@/components/admin/ShopByProfessionManager';
 import { StorefrontItemDevicePreview } from '@/components/admin/StorefrontMediaPreview';
@@ -367,6 +370,9 @@ export default function VisualMediaManagerPage() {
     const isVideoExpected = secDef?.mediaType === 'video';
     const lowerName = file.name.toLowerCase();
 
+    let finalFile = file;
+    let detectedDims: { width: number; height: number } | undefined;
+
     if (isVideoExpected) {
       const mp4Result = await validateMp4File(file);
       if (selectionSeqRef.current[key] !== seq) return;
@@ -398,6 +404,28 @@ export default function VisualMediaManagerPage() {
         }
         return;
       }
+
+      const spec = VISUAL_MEDIA_UPLOAD_SPECS[key];
+      if (spec) {
+        try {
+          const prepared = await prepareImageForUpload(file, spec, { strictWebpOnly: true });
+          if (selectionSeqRef.current[key] !== seq) return;
+          finalFile = prepared.file;
+          if (prepared.width && prepared.height) {
+            detectedDims = { width: prepared.width, height: prepared.height };
+          }
+        } catch (optErr: any) {
+          if (selectionSeqRef.current[key] !== seq) return;
+          setNotification({
+            type: 'error',
+            text: optErr?.message || 'Unable to process selected WebP image.',
+          });
+          if (fileInputRefs.current[key]) {
+            fileInputRefs.current[key]!.value = '';
+          }
+          return;
+        }
+      }
     }
 
     const prev = stagedUploads[key];
@@ -405,14 +433,14 @@ export default function VisualMediaManagerPage() {
       URL.revokeObjectURL(prev.previewUrl);
     }
 
-    const previewUrl = URL.createObjectURL(file);
-    if (!isVideoExpected) {
+    const previewUrl = URL.createObjectURL(finalFile);
+    if (!isVideoExpected && !detectedDims) {
       const img = new window.Image();
       img.onload = () => {
         setStagedUploads((curr) => ({
           ...curr,
           [key]: {
-            file,
+            file: finalFile,
             previewUrl,
             dimensions: { width: img.naturalWidth, height: img.naturalHeight },
           },
@@ -423,7 +451,7 @@ export default function VisualMediaManagerPage() {
 
     setStagedUploads((curr) => ({
       ...curr,
-      [key]: { file, previewUrl },
+      [key]: { file: finalFile, previewUrl, dimensions: detectedDims },
     }));
   };
 
@@ -816,6 +844,13 @@ export default function VisualMediaManagerPage() {
                         onDragStateChange={(dragging) => setDraggingSection(dragging ? key : null)}
                         onSelectFile={(file) => handleFileSelection(key, file)}
                       />
+
+                      {VISUAL_MEDIA_UPLOAD_SPECS[key] && (
+                        <AdminUploadGuidelines
+                          spec={VISUAL_MEDIA_UPLOAD_SPECS[key]}
+                          compact
+                        />
+                      )}
                     </div>
 
                     <div className="md:col-span-5 space-y-1.5">

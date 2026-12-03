@@ -246,7 +246,8 @@ export class MongoDatabaseProvider implements DatabaseProvider {
 
   async createOrder(data: CreateOrderInput): Promise<Order> {
     await connectToDatabase();
-    const orderNumber = `ZMR-2026-${Math.floor(1000 + Math.random() * 9000)}`;
+    const todayStr = new Date().toISOString().slice(0, 10).replace(/-/g, '');
+    const orderNumber = `ZMR-${todayStr}-${Math.floor(1000 + Math.random() * 9000)}`;
     const newOrder = await OrderModel.create({
       orderNumber,
       date: new Date().toLocaleDateString('en-US', {
@@ -258,8 +259,8 @@ export class MongoDatabaseProvider implements DatabaseProvider {
         productId: i.productId,
         name: i.productName,
         slug: i.slug,
-        image: i.image || '/products/delo-1.webp',
-        size: 'Standard',
+        image: i.image || '/media/image/v1794917830/zimor/products/delo-1.webp',
+        size: (i as any).selectedSize || 'Standard',
         price: i.price,
         quantity: i.quantity,
       })),
@@ -274,6 +275,11 @@ export class MongoDatabaseProvider implements DatabaseProvider {
       },
       shippingMethod: data.shipping > 0 ? 'Priority Express' : 'Complimentary Air Express',
       paymentMethod: data.paymentMethod || 'Online (Razorpay / Mock)',
+      paymentStatus: (data as any).paymentStatus || 'Pending',
+      promoCode: (data as any).promoCode || '',
+      inventoryDeducted: true,
+      customerId: (data as any).customer?.id || '',
+      customerEmail: (data as any).customer?.email?.toLowerCase().trim() || '',
       subtotal: data.subtotal,
       discount: data.discount,
       shippingFee: data.shipping,

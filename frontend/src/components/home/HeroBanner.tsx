@@ -15,6 +15,7 @@ export interface HeroSlide {
   subtitle: string;
   description?: string;
   image?: string;
+  mobileImage?: string;
   editorialImage?: string;
   editorialAlt?: string;
   ctaText?: string;
@@ -137,6 +138,7 @@ export const HeroBanner: React.FC<HeroBannerProps> = ({ initialSlides }) => {
       title: s.title ?? s.headline ?? staticBase.title ?? '',
       subtitle: s.subtitle ?? s.description ?? staticBase.subtitle ?? '',
       image: s.image || s.editorialImage || '',
+      mobileImage: s.mobileImage || '',
       ctaText: s.ctaText || staticBase.ctaText || 'Shop Collection',
       ctaLink: s.ctaLink || s.slug || staticBase.ctaLink || '/shop',
       isActive: s.isActive !== false,
@@ -214,7 +216,9 @@ export const HeroBanner: React.FC<HeroBannerProps> = ({ initialSlides }) => {
           const titleText = slide.title || '';
           const subtitleText = slide.subtitle || '';
           const imageUrl = (slide.image || slide.editorialImage || '').trim();
-          const hasImage = Boolean(imageUrl);
+          const mobileImageUrl = (slide.mobileImage || '').trim();
+          const hasDedicatedMobile = Boolean(mobileImageUrl && mobileImageUrl !== imageUrl);
+          const hasImage = Boolean(imageUrl || mobileImageUrl);
           const ctaLink = slide.ctaLink || '/shop';
           const ctaText = slide.ctaText || 'Shop Collection';
 
@@ -235,20 +239,53 @@ export const HeroBanner: React.FC<HeroBannerProps> = ({ initialSlides }) => {
               {/* Background Editorial Image or Neutral Luxury Fallback */}
               <div className="absolute inset-0 overflow-hidden bg-[#141312]">
                 {hasImage && (index === 0 || isCurrent || isPrevious || mountedSlides) ? (
-                  <Image
-                    src={imageUrl}
-                    alt={titleText || 'Zimor World Editorial Campaign'}
-                    fill
-                    priority={index === 0}
-                    fetchPriority={index === 0 ? 'high' : 'low'}
-                    loading={index === 0 ? 'eager' : 'lazy'}
-                    decoding="async"
-                    sizes="(max-width: 768px) 100vw, (max-width: 1440px) 100vw, 1440px"
-                    className="object-cover object-center scale-100 transition-transform duration-[5000ms] ease-out"
-                    style={{
-                      transform: isCurrent ? 'scale(1.035)' : 'scale(1.0)',
-                    }}
-                  />
+                  hasDedicatedMobile ? (
+                    <>
+                      <Image
+                        src={imageUrl || mobileImageUrl}
+                        alt={titleText || 'Zimor World Editorial Campaign'}
+                        fill
+                        priority={index === 0}
+                        fetchPriority={index === 0 ? 'high' : 'low'}
+                        loading={index === 0 ? 'eager' : 'lazy'}
+                        decoding="async"
+                        sizes="100vw"
+                        className="hidden md:block object-cover object-center scale-100 transition-transform duration-[5000ms] ease-out"
+                        style={{
+                          transform: isCurrent ? 'scale(1.035)' : 'scale(1.0)',
+                        }}
+                      />
+                      <Image
+                        src={mobileImageUrl}
+                        alt={titleText || 'Zimor World Editorial Campaign'}
+                        fill
+                        priority={index === 0}
+                        fetchPriority={index === 0 ? 'high' : 'low'}
+                        loading={index === 0 ? 'eager' : 'lazy'}
+                        decoding="async"
+                        sizes="100vw"
+                        className="block md:hidden object-cover object-center scale-100 transition-transform duration-[5000ms] ease-out"
+                        style={{
+                          transform: isCurrent ? 'scale(1.035)' : 'scale(1.0)',
+                        }}
+                      />
+                    </>
+                  ) : (
+                    <Image
+                      src={imageUrl || mobileImageUrl}
+                      alt={titleText || 'Zimor World Editorial Campaign'}
+                      fill
+                      priority={index === 0}
+                      fetchPriority={index === 0 ? 'high' : 'low'}
+                      loading={index === 0 ? 'eager' : 'lazy'}
+                      decoding="async"
+                      sizes="100vw"
+                      className="object-cover object-center scale-100 transition-transform duration-[5000ms] ease-out"
+                      style={{
+                        transform: isCurrent ? 'scale(1.035)' : 'scale(1.0)',
+                      }}
+                    />
+                  )
                 ) : (
                   /* Neutral Media Fallback: Preserves container & visual design when image is unavailable */
                   <div

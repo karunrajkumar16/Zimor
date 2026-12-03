@@ -38,6 +38,9 @@ import {
 } from 'lucide-react';
 import { apiFetch } from '@/lib/api';
 import { uploadAndRegisterMedia } from '@/lib/cloudinaryDirectUpload';
+import { PRODUCT_UPLOAD_SPEC } from '@/lib/adminMediaSpecs';
+import { prepareImageForUpload } from '@/lib/imageUploadOptimizer';
+import { AdminUploadGuidelines } from '@/components/admin/AdminUploadGuidelines';
 import { useAdminTheme } from '@/context/AdminThemeContext';
 import { ProductReorderList } from '@/components/admin/ProductReorderList';
 import type { Product } from '@/types';
@@ -242,13 +245,15 @@ export default function AdminProductsPage() {
     setMessage(null);
 
     const newUploadedImages: { url: string; alt: string }[] = [];
+    const failedMessages: string[] = [];
 
     for (let i = 0; i < files.length; i++) {
       const file = files[i];
       try {
+        const prepared = await prepareImageForUpload(file, PRODUCT_UPLOAD_SPEC);
         const altText = formName || file.name.replace(/\.[^/.]+$/, '');
         // Direct browser-to-Cloudinary upload bypassing Vercel body limits
-        const uploaded = await uploadAndRegisterMedia(file, {
+        const uploaded = await uploadAndRegisterMedia(prepared.file, {
           folder: 'zimor/products',
           alt: altText,
         });
@@ -257,22 +262,22 @@ export default function AdminProductsPage() {
           newUploadedImages.push({ url: uploaded.secureUrl, alt: altText });
         }
       } catch (err: any) {
-        console.error('Direct Cloudinary upload failed, falling back:', err);
-        // Fallback to FileReader DataURL for local preview if network / auth offline
-        const dataUrl = await new Promise<string>((resolve) => {
-          const reader = new FileReader();
-          reader.onload = (ev) => resolve(ev.target?.result as string);
-          reader.readAsDataURL(file);
-        });
-        if (dataUrl) {
-          newUploadedImages.push({ url: dataUrl, alt: formName || file.name.replace(/\.[^/.]+$/, '') });
-        }
+        console.error('Product image upload failed:', err);
+        failedMessages.push(err?.message || `Failed to upload "${file.name}"`);
       }
     }
 
     if (newUploadedImages.length > 0) {
       setFormImages((prev) => [...prev, ...newUploadedImages]);
-      setMessage({ type: 'success', text: `${newUploadedImages.length} image(s) uploaded and added to product!` });
+      setMessage({
+        type: failedMessages.length > 0 ? 'error' : 'success',
+        text:
+          failedMessages.length > 0
+            ? `${newUploadedImages.length} image(s) uploaded; ${failedMessages[0]}`
+            : `${newUploadedImages.length} image(s) optimized and added to product!`,
+      });
+    } else if (failedMessages.length > 0) {
+      setMessage({ type: 'error', text: failedMessages[0] });
     }
 
     setUploadingProductImages(false);
@@ -1023,7 +1028,7 @@ export default function AdminProductsPage() {
             <input
               ref={productImageInputRef}
               type="file"
-              accept="image/*"
+              accept="image/webp,image/png,image/jpeg,.webp,.png,.jpg,.jpeg"
               multiple
               className="hidden"
               onChange={handleProductImageUpload}
@@ -1038,7 +1043,7 @@ export default function AdminProductsPage() {
                 className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-md bg-[#5146E5] hover:bg-[#4338CA] text-white text-xs font-semibold shadow-xs transition-colors cursor-pointer"
               >
                 <Upload className="w-3.5 h-3.5" />
-                <span>{uploadingProductImages ? 'Uploading Images...' : 'Upload Images from Computer'}</span>
+                <span>{uploadingProductImages ? 'Optimizing & Uploading...' : 'Upload Images from Computer'}</span>
               </button>
 
               <button
@@ -1050,6 +1055,8 @@ export default function AdminProductsPage() {
                 <span>Browse Catalog / Library</span>
               </button>
             </div>
+
+            <AdminUploadGuidelines spec={PRODUCT_UPLOAD_SPEC} compact />
 
             {/* Optional URL Input */}
             <div className="flex flex-col sm:flex-row gap-2 pt-1">

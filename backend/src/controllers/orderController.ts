@@ -10,6 +10,11 @@ import { AuthenticatedRequest } from '../middleware/auth.js';
 import { createNotification } from '../services/notificationService.js';
 import { OrderReturnItem } from '../types/index.js';
 import { calculateServerPromoDiscount } from './promotionController.js';
+import { config } from '../config/index.js';
+import { connectToDatabase } from '../db/mongodb.js';
+import { CustomerModel } from '../db/models/Customer.js';
+import { readCache } from '../utils/readCache.js';
+import { DEFAULT_PUBLIC_PRODUCT_IMAGE, toPublicMediaUrl } from '../utils/mediaUrl.js';
 
 export async function getOrders(req: Request, res: Response) {
   try {
@@ -66,15 +71,56 @@ export async function createOrder(req: Request, res: Response) {
   try {
     const db = await getDatabaseProvider();
     const orderData = req.body;
+    const incomingItems = Array.isArray(orderData?.items) ? orderData.items : [];
+    if (incomingItems.length === 0) {
+      return res.status(400).json({ success: false, error: 'Order items are required' });
+    }
 
-    // Server-side validation of products and price calculation
+    // Batched server-side validation of products, stock & price calculation (eliminates N+1 loops)
     let calculatedSubtotal = 0;
     const validatedItems: any[] = [];
+    const productByIdOrSlug = new Map<string, any>();
 
-    for (const item of orderData.items) {
+    if (!config.useMockDb) {
+      await connectToDatabase();
+      const objectIds: string[] = [];
+      const slugs: string[] = [];
+      for (const item of incomingItems) {
+        const rawId = String(item?.productId || '');
+        if (/^[0-9a-fA-F]{24}$/.test(rawId)) objectIds.push(rawId);
+        else if (rawId) slugs.push(rawId);
+        if (item?.slug) slugs.push(String(item.slug));
+      }
+      const orFilters: any[] = [];
+      if (objectIds.length > 0) orFilters.push({ _id: { $in: Array.from(new Set(objectIds)) } });
+      if (slugs.length > 0) orFilters.push({ slug: { $in: Array.from(new Set(slugs)) } });
+      if (orFilters.length > 0) {
+        const docs = await ProductModel.find({ $or: orFilters })
+          .select('_id name slug price stock images')
+          .lean();
+        for (const doc of docs) {
+          productByIdOrSlug.set(String((doc as any)._id), doc);
+          if ((doc as any).slug) productByIdOrSlug.set(String((doc as any).slug), doc);
+        }
+      }
+    } else {
+      const resolved = await Promise.all(
+        incomingItems.map(async (item: any) =>
+          (await db.getProductById(item.productId)) || (await db.getProductBySlug(item.slug || item.productId))
+        )
+      );
+      for (const doc of resolved) {
+        if (doc) {
+          productByIdOrSlug.set(String(doc.id), doc);
+          if (doc.slug) productByIdOrSlug.set(String(doc.slug), doc);
+        }
+      }
+    }
+
+    for (const item of incomingItems) {
       const product =
-        (await db.getProductById(item.productId)) ||
-        (await db.getProductBySlug(item.slug || item.productId));
+        productByIdOrSlug.get(String(item.productId || '')) ||
+        productByIdOrSlug.get(String(item.slug || ''));
 
       if (!product) {
         return res.status(400).json({ success: false, error: `Product ${item.productName || item.productId} not found` });
@@ -87,19 +133,23 @@ export async function createOrder(req: Request, res: Response) {
         });
       }
 
+      const resolvedId = product._id ? product._id.toString() : product.id;
       calculatedSubtotal += product.price * item.quantity;
       validatedItems.push({
         ...item,
-        productId: product.id,
+        productId: resolvedId,
         price: product.price,
         productName: product.name,
         slug: product.slug,
-        image: product.images[0]?.url || item.image,
+        image: toPublicMediaUrl(product.images?.[0]?.url || item.image, DEFAULT_PUBLIC_PRODUCT_IMAGE),
       });
     }
 
     const shipping = orderData.shipping ?? (calculatedSubtotal >= 2000 ? 0 : 250);
-    const promoResult = await calculateServerPromoDiscount(orderData.promoCode, calculatedSubtotal);
+    const promoResult =
+      orderData.promoCode && String(orderData.promoCode).trim()
+        ? await calculateServerPromoDiscount(orderData.promoCode, calculatedSubtotal)
+        : { discountAmount: 0 };
     const discount = promoResult.discountAmount;
     const finalTotal = Math.max(0, calculatedSubtotal + shipping - discount);
 
@@ -112,29 +162,73 @@ export async function createOrder(req: Request, res: Response) {
       total: finalTotal,
     });
 
-    // Deduct inventory
-    for (const item of validatedItems) {
-      const prod = await db.getProductById(item.productId);
-      if (prod) {
-        const remainingStock = Math.max(0, prod.stock - item.quantity);
-        await db.updateProduct(prod.id, {
-          stock: remainingStock,
-        });
+    // Deduct inventory atomically in parallel & link order to customer profile
+    const postTasks: Promise<any>[] = [];
+    if (!config.useMockDb) {
+      postTasks.push(
+        Promise.all(
+          validatedItems.map(async (item) => {
+            const updatedProd = await ProductModel.findOneAndUpdate(
+              { _id: item.productId, stock: { $gte: item.quantity } },
+              { $inc: { stock: -item.quantity } },
+              { new: true }
+            );
+            const remainingStock = updatedProd ? updatedProd.stock : 0;
+            if (!updatedProd) {
+              await ProductModel.findByIdAndUpdate(item.productId, { $max: { stock: 0 } });
+            }
+            if (remainingStock <= 5) {
+              createNotification({
+                type: 'inventory_alert',
+                title: remainingStock === 0 ? `Out of Stock: ${item.productName}` : `Low Stock Alert: ${item.productName}`,
+                message: remainingStock === 0 ? 'Inventory depleted (0 units remaining)' : `Only ${remainingStock} units remaining`,
+                entityId: item.productId,
+                entityType: 'product',
+                metadata: { productId: item.productId, stock: remainingStock, slug: item.slug },
+                dedupKey: `inventory_${item.productId}_stock_${remainingStock}`,
+              }).catch((err) => console.error('[Notification Trigger Error]', err));
+            }
+          })
+        ).then(() => {
+          readCache.invalidatePrefix('products:');
+          readCache.invalidatePrefix('product:');
+        })
+      );
 
-        // Trigger inventory alert if low or depleted
-        if (remainingStock <= 5) {
-          createNotification({
-            type: 'inventory_alert',
-            title: remainingStock === 0 ? `Out of Stock: ${prod.name}` : `Low Stock Alert: ${prod.name}`,
-            message: remainingStock === 0 ? `Inventory depleted (0 units remaining)` : `Only ${remainingStock} units remaining`,
-            entityId: prod.id,
-            entityType: 'product',
-            metadata: { productId: prod.id, stock: remainingStock, slug: prod.slug },
-            dedupKey: `inventory_${prod.id}_stock_${remainingStock}`,
-          }).catch((err) => console.error('[Notification Trigger Error]', err));
-        }
+      const emailLower = orderData.customer?.email?.toLowerCase().trim();
+      if (emailLower) {
+        postTasks.push(
+          CustomerModel.updateOne(
+            { email: emailLower },
+            { $addToSet: { orders: order.orderNumber } }
+          ).catch((cErr) => console.error('[Customer COD Order Link Error]', cErr?.message || cErr))
+        );
       }
+    } else {
+      postTasks.push(
+        Promise.all(
+          validatedItems.map(async (item) => {
+            const prod = productByIdOrSlug.get(item.productId);
+            if (!prod) return;
+            const remainingStock = Math.max(0, prod.stock - item.quantity);
+            await db.updateProduct(prod.id, { stock: remainingStock });
+            if (remainingStock <= 5) {
+              createNotification({
+                type: 'inventory_alert',
+                title: remainingStock === 0 ? `Out of Stock: ${prod.name}` : `Low Stock Alert: ${prod.name}`,
+                message: remainingStock === 0 ? 'Inventory depleted (0 units remaining)' : `Only ${remainingStock} units remaining`,
+                entityId: prod.id,
+                entityType: 'product',
+                metadata: { productId: prod.id, stock: remainingStock, slug: prod.slug },
+                dedupKey: `inventory_${prod.id}_stock_${remainingStock}`,
+              }).catch((err) => console.error('[Notification Trigger Error]', err));
+            }
+          })
+        )
+      );
     }
+
+    await Promise.all(postTasks);
 
     // Trigger Admin Notification strictly for legitimate confirmed orders (COD or verified Paid)
     // Prevents unpaid online checkout attempts from generating spurious order_created notifications

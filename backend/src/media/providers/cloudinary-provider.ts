@@ -83,9 +83,13 @@ export class CloudinaryProvider implements MediaProvider {
   }
   
   async listFiles(folder: string): Promise<UploadResult[]> {
+    const cleanFolder = folder.trim().replace(/^\/+/, '');
+    const prefix = cleanFolder.startsWith('zimor/') || cleanFolder === 'zimor'
+      ? cleanFolder
+      : `zimor/${cleanFolder}`;
     const result = await cloudinary.api.resources({
       type: 'upload',
-      prefix: `zimor/${folder}`,
+      prefix,
       max_results: 500,
     });
     return result.resources.map((r: Record<string, unknown>) => ({

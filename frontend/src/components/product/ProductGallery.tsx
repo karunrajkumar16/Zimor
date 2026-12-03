@@ -97,7 +97,7 @@ export const ProductGallery: React.FC<ProductGalleryProps> = ({ images, productN
                 loading={idx === 0 ? 'eager' : 'lazy'}
                 decoding="async"
                 sizes="(max-width: 1024px) 100vw, 50vw"
-                className={`object-cover ${isComingSoon ? 'filter blur-[7px] scale-105' : ''}`}
+                className={`object-contain p-2 sm:p-3 ${isComingSoon ? 'filter blur-[7px] scale-105' : ''}`}
               />
 
               {/* Status Badge on First Slide */}
@@ -171,9 +171,8 @@ export const ProductGallery: React.FC<ProductGalleryProps> = ({ images, productN
           <div
             key={'desktop-grid-' + img.url + idx}
             onClick={() => openLightbox(idx)}
-            className={`group relative w-full bg-white overflow-hidden cursor-pointer min-h-[460px] xl:min-h-[520px] 2xl:min-h-[560px] ${
-              images.length === 1 ? 'col-span-2' : ''
-            }`}
+            className={`group relative w-full bg-white overflow-hidden cursor-pointer min-h-[460px] xl:min-h-[520px] 2xl:min-h-[560px] ${images.length === 1 ? 'col-span-2' : ''
+              }`}
             style={{ aspectRatio: '3 / 4' }}
           >
             <Image
@@ -184,9 +183,8 @@ export const ProductGallery: React.FC<ProductGalleryProps> = ({ images, productN
               fetchPriority={idx === 0 ? 'high' : undefined}
               decoding="async"
               sizes="(max-width: 1200px) 48vw, 560px"
-              className={`object-contain p-4 sm:p-5 xl:p-6 ${
-                isComingSoon ? 'filter blur-[7px] scale-105' : ''
-              }`}
+              className={`object-contain p-4 sm:p-5 xl:p-6 ${isComingSoon ? 'filter blur-[7px] scale-105' : ''
+                }`}
             />
 
             {/* Top-Left Badge (First Image) */}
@@ -238,6 +236,7 @@ export const ProductGallery: React.FC<ProductGalleryProps> = ({ images, productN
               src={images[lightboxIndex]?.url || images[0]?.url}
               alt={images[lightboxIndex]?.alt || productName}
               fill
+              sizes="(max-width: 768px) 96vw, 896px"
               className="object-contain"
               priority
             />

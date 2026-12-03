@@ -1,18 +1,62 @@
 'use client';
 
-import React, { Suspense } from 'react';
+import React, { Suspense, useEffect, useState } from 'react';
 import Link from 'next/link';
 import Image from 'next/image';
 import { useSearchParams } from 'next/navigation';
 import { CheckCircle, ArrowRight } from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
+import { apiFetch } from '@/lib/api';
+import { DEFAULT_PRODUCT_MEDIA_URL } from '@/lib/cloudinaryUrl';
+import type { Order } from '@/types';
 
 function SuccessContent() {
   const searchParams = useSearchParams();
   const orderId = searchParams.get('orderId');
-  const { orders } = useAuth();
+  const { orders, isAuthenticated, refreshSession } = useAuth();
 
-  const currentOrder = orders.find((o) => o.orderNumber === orderId || o.id === orderId) || orders[0];
+  const matchedSessionOrder = orderId
+    ? orders.find((o) => o.orderNumber === orderId || o.id === orderId)
+    : undefined;
+
+  const [fetchedOrder, setFetchedOrder] = useState<Order | null>(null);
+  const [loadingOrder, setLoadingOrder] = useState<boolean>(Boolean(orderId && !matchedSessionOrder));
+
+  useEffect(() => {
+    if (!orderId) {
+      setLoadingOrder(false);
+      return;
+    }
+    if (matchedSessionOrder) {
+      setLoadingOrder(false);
+      return;
+    }
+
+    let cancelled = false;
+    setLoadingOrder(true);
+
+    apiFetch(`/api/orders/track?orderNumber=${encodeURIComponent(orderId)}`)
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (!cancelled && data?.order) {
+          setFetchedOrder(data.order);
+        }
+      })
+      .catch(() => {})
+      .finally(() => {
+        if (!cancelled) setLoadingOrder(false);
+      });
+
+    if (isAuthenticated) {
+      refreshSession().catch(() => {});
+    }
+
+    return () => {
+      cancelled = true;
+    };
+  }, [orderId, matchedSessionOrder, isAuthenticated, refreshSession]);
+
+  const currentOrder = matchedSessionOrder || fetchedOrder;
 
   return (
     <div className="bg-canvas min-h-screen py-12 sm:py-20 border-b border-line">
@@ -77,6 +121,12 @@ function SuccessContent() {
         </div>
 
         {/* Order Details Card */}
+        {loadingOrder && !currentOrder && (
+          <div className="bg-canvas-card border border-line rounded-lg p-6 sm:p-8 space-y-4 animate-pulse">
+            <div className="h-4 w-40 bg-canvas-alt rounded" />
+            <div className="h-16 bg-canvas-alt rounded" />
+          </div>
+        )}
         {currentOrder && (
           <div className="bg-canvas-card border border-line rounded-lg p-6 sm:p-8 space-y-6 shadow-xs">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between border-b border-line pb-4 gap-2">
@@ -110,7 +160,13 @@ function SuccessContent() {
                   <div key={idx} className="py-3 flex items-center justify-between gap-4">
                     <div className="flex items-center gap-3">
                       <div className="relative w-14 h-14 bg-canvas-alt rounded border border-line overflow-hidden shrink-0">
-                        <Image src={item.image} alt={item.name} fill className="object-cover" />
+                        <Image
+                          src={item.image || DEFAULT_PRODUCT_MEDIA_URL}
+                          alt={item.name}
+                          fill
+                          sizes="56px"
+                          className="object-cover"
+                        />
                       </div>
                       <div className="text-xs">
                         <p className="font-bold text-ink">{item.name}</p>
@@ -141,7 +197,11 @@ function SuccessContent() {
               )}
               <div className="flex justify-between">
                 <span>Shipping</span>
-                <span className="text-emerald-700 font-semibold">FREE</span>
+                {(currentOrder.shippingFee || 0) > 0 ? (
+                  <span className="font-semibold text-ink">₹{currentOrder.shippingFee}</span>
+                ) : (
+                  <span className="text-emerald-700 font-semibold">FREE</span>
+                )}
               </div>
               <div className="flex justify-between text-base font-bold text-ink border-t border-line pt-2">
                 <span>Total Paid</span>

@@ -4,6 +4,10 @@ import React, { useState, useEffect, useRef } from 'react';
 import Image from 'next/image';
 import { apiFetch } from '@/lib/api';
 import { uploadAndRegisterMedia } from '@/lib/cloudinaryDirectUpload';
+import { getMediaVaultSpecForFolder } from '@/lib/adminMediaSpecs';
+import { prepareImageForUpload } from '@/lib/imageUploadOptimizer';
+import { validateMp4File } from '@/lib/mp4Validation';
+import { AdminUploadGuidelines } from '@/components/admin/AdminUploadGuidelines';
 import {
   Upload,
   Folder,
@@ -75,18 +79,38 @@ export default function AdminMediaPage() {
     setMessage(null);
 
     try {
-      const file = files[0];
-      const isVideo = file.type.startsWith('video/') || /\.(mp4|webm|mov)$/i.test(file.name);
+      const rawFile = files[0];
+      const isVideo = rawFile.type.startsWith('video/') || /\.(mp4|webm|mov)$/i.test(rawFile.name);
+      const spec = getMediaVaultSpecForFolder(selectedFolder);
+
+      let uploadFile = rawFile;
+      if (selectedFolder === 'zimor/videos') {
+        const mp4Check = await validateMp4File(rawFile);
+        if (!mp4Check.valid) {
+          throw new Error(mp4Check.error || 'Only MP4 (.mp4) videos are allowed in zimor/videos.');
+        }
+      } else if (!isVideo) {
+        const prepared = await prepareImageForUpload(rawFile, spec, {
+          strictWebpOnly: selectedFolder === 'zimor/about',
+        });
+        uploadFile = prepared.file;
+      }
 
       // Direct browser-to-Cloudinary upload bypassing Vercel body limits
-      const uploaded = await uploadAndRegisterMedia(file, {
+      const uploaded = await uploadAndRegisterMedia(uploadFile, {
         folder: selectedFolder,
         resourceType: isVideo ? 'video' : 'image',
+        allowedFormats:
+          selectedFolder === 'zimor/videos'
+            ? ['mp4']
+            : selectedFolder === 'zimor/about'
+              ? ['webp']
+              : undefined,
         onProgress: (percent) => setUploadProgress(percent),
       });
 
       if (uploaded.secureUrl) {
-        setMessage({ type: 'success', text: `Media asset "${file.name}" uploaded successfully.` });
+        setMessage({ type: 'success', text: `Media asset "${rawFile.name}" uploaded successfully.` });
         fetchMedia();
       }
     } catch (err: any) {
@@ -169,6 +193,8 @@ export default function AdminMediaPage() {
           </button>
         </div>
       )}
+
+      <AdminUploadGuidelines spec={getMediaVaultSpecForFolder(selectedFolder)} compact />
 
       {/* Cloudinary Folder Structure Navigation */}
       <div className={`p-4 rounded-lg border ${cardBg}`}>

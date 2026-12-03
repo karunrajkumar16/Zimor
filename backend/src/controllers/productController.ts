@@ -5,6 +5,7 @@ import { createNotification } from '../services/notificationService.js';
 import { setPublicCacheHeaders } from '../utils/cacheHeaders.js';
 import { computeCatalogOrderVersion } from '../utils/productOrder.js';
 import { isAllowedStorefrontMediaUrl, toPublicMediaUrl } from '../utils/mediaUrl.js';
+import { readCache } from '../utils/readCache.js';
 
 function sanitizeIncomingProductImages(body: any): string | null {
   if (!Array.isArray(body?.images)) return null;
@@ -64,6 +65,9 @@ export async function getProducts(req: Request, res: Response) {
 export async function getProductBySlug(req: Request, res: Response) {
   try {
     const db = await getDatabaseProvider();
+    if (req.query.fresh === '1') {
+      readCache.invalidatePrefix(`product:slug:${req.params.slug}`);
+    }
     const product = await db.getProductBySlug(req.params.slug);
     if (!product) {
       return res.status(404).json({ error: 'Product not found' });

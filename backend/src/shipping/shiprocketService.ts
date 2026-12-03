@@ -104,7 +104,12 @@ export interface TrackingResult {
 class ShiprocketService {
   private token: string | null = null;
   private tokenExpiresAt: number = 0; // timestamp ms
+  private tokenInFlight: Promise<string> | null = null;
   private primaryPickupLocation: string | null = null;
+  private primaryPickupPincode: string | null = null;
+  private pickupFetchedAt: number = 0;
+  private static readonly REQUEST_TIMEOUT_MS = 8000;
+  private static readonly PICKUP_CACHE_TTL_MS = 30 * 60 * 1000;
 
   /**
    * Order creation permission in Shiprocket
@@ -164,32 +169,44 @@ class ShiprocketService {
       return this.token;
     }
 
-    try {
-      const response = await fetch(`${baseUrl}/auth/login`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'Accept': 'application/json',
-        },
-        body: JSON.stringify({ email, password }),
-      });
-
-      const data = (await response.json()) as any;
-
-      if (!response.ok || !data.token) {
-        const errorMsg = data.message || (data.errors ? JSON.stringify(data.errors) : `HTTP ${response.status}`);
-        throw new Error(`Shiprocket API authentication failed (${response.status}): ${errorMsg}`);
-      }
-
-      this.token = data.token;
-      // Shiprocket tokens expire in 10 days (240 hours). Refresh at 9 days.
-      this.tokenExpiresAt = now + 9 * 24 * 60 * 60 * 1000;
-      return this.token as string;
-    } catch (err: any) {
-      this.token = null;
-      this.tokenExpiresAt = 0;
-      throw err;
+    if (!forceRefresh && this.tokenInFlight) {
+      return this.tokenInFlight;
     }
+
+    const authPromise = (async () => {
+      try {
+        const response = await fetch(`${baseUrl}/auth/login`, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'Accept': 'application/json',
+          },
+          body: JSON.stringify({ email, password }),
+          signal: AbortSignal.timeout(ShiprocketService.REQUEST_TIMEOUT_MS),
+        });
+
+        const data = (await response.json()) as any;
+
+        if (!response.ok || !data.token) {
+          const errorMsg = data.message || (data.errors ? JSON.stringify(data.errors) : `HTTP ${response.status}`);
+          throw new Error(`Shiprocket API authentication failed (${response.status}): ${errorMsg}`);
+        }
+
+        this.token = data.token;
+        // Shiprocket tokens expire in 10 days (240 hours). Refresh at 9 days.
+        this.tokenExpiresAt = Date.now() + 9 * 24 * 60 * 60 * 1000;
+        return this.token as string;
+      } catch (err: any) {
+        this.token = null;
+        this.tokenExpiresAt = 0;
+        throw err;
+      } finally {
+        this.tokenInFlight = null;
+      }
+    })();
+
+    this.tokenInFlight = authPromise;
+    return authPromise;
   }
 
   /**
@@ -206,13 +223,21 @@ class ShiprocketService {
       ...(options.headers as Record<string, string> || {}),
     };
 
-    let response = await fetch(url, { ...options, headers });
+    let response = await fetch(url, {
+      ...options,
+      headers,
+      signal: options.signal ?? AbortSignal.timeout(ShiprocketService.REQUEST_TIMEOUT_MS),
+    });
 
     // Handle token expiration / 401
     if (response.status === 401) {
       const freshToken = await this.getAuthToken(true);
       headers['Authorization'] = `Bearer ${freshToken}`;
-      response = await fetch(url, { ...options, headers });
+      response = await fetch(url, {
+        ...options,
+        headers,
+        signal: options.signal ?? AbortSignal.timeout(ShiprocketService.REQUEST_TIMEOUT_MS),
+      });
     }
 
     const data: any = await response.json().catch(() => ({}));
@@ -286,8 +311,13 @@ class ShiprocketService {
    * Determine primary pickup location nickname and pincode
    */
   public async getPrimaryPickupDetails(): Promise<{ nickname: string; pincode: string }> {
-    if (this.primaryPickupLocation) {
-      return { nickname: this.primaryPickupLocation, pincode: '221103' };
+    const now = Date.now();
+    if (
+      this.primaryPickupLocation &&
+      this.primaryPickupPincode &&
+      now - this.pickupFetchedAt < ShiprocketService.PICKUP_CACHE_TTL_MS
+    ) {
+      return { nickname: this.primaryPickupLocation, pincode: this.primaryPickupPincode };
     }
 
     try {
@@ -298,13 +328,18 @@ class ShiprocketService {
         const nickname = addr.pickup_location || addr.address_name || 'Primary';
         const pincode = String(addr.pin_code || addr.pincode || '221103');
         this.primaryPickupLocation = nickname;
+        this.primaryPickupPincode = pincode;
+        this.pickupFetchedAt = now;
         return { nickname, pincode };
       }
     } catch {
-      // Fallback to default
+      // Fallback to cached or default
     }
 
-    return { nickname: 'Primary', pincode: '221103' };
+    return {
+      nickname: this.primaryPickupLocation || 'Primary',
+      pincode: this.primaryPickupPincode || '221103',
+    };
   }
 
   /**

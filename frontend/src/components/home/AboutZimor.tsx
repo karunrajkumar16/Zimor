@@ -398,7 +398,11 @@ export const AboutZimor: React.FC<AboutZimorProps> = ({
                     unoptimized={Boolean(forcedViewport)}
                     loading="lazy"
                     decoding="async"
-                    sizes="(max-width: 768px) 100vw, (max-width: 1200px) 50vw, 33vw"
+                    sizes={
+                      gridClass.includes('col-span-7') || gridClass.includes('col-end-13') || idx === 3
+                        ? '(max-width: 768px) 100vw, 58vw'
+                        : '(max-width: 768px) 100vw, (max-width: 1200px) 50vw, 42vw'
+                    }
                     className={`object-cover ${
                       frame.objectPosition || 'object-center'
                     } transition-transform duration-700 ease-out group-hover:scale-105`}

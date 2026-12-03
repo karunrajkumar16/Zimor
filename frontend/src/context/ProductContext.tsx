@@ -3,6 +3,7 @@
 import React, { createContext, useContext, useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { Product, Category } from '@/types';
 import { apiFetch } from '@/lib/api';
+import { toPublicMediaUrl, DEFAULT_PRODUCT_MEDIA_URL } from '@/lib/cloudinaryUrl';
 
 interface ProductContextType {
   products: Product[]; // Published live products from MongoDB Atlas
@@ -29,7 +30,12 @@ function normalizeClientProduct(p: any): Product {
         : p.category === 'laptop-bags'
           ? 'Laptop Bags'
           : 'Shoulder Bags'),
-    images: Array.isArray(p.images) ? p.images : [],
+    images: Array.isArray(p.images)
+      ? p.images.map((img: any) => ({
+          ...img,
+          url: toPublicMediaUrl(img?.url, { fallback: img?.url || DEFAULT_PRODUCT_MEDIA_URL }),
+        }))
+      : [],
     suitableProfessions: p.suitableProfessions || [],
     isPublished: p.isPublished !== false,
     isFeatured: Boolean(p.isFeatured),

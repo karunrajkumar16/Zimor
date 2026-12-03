@@ -616,6 +616,7 @@ export function ShopClient({
                   key={product.id}
                   product={product}
                   priority={index === 0}
+                  columns={columns}
                   onQuickView={(p) => setQuickViewProduct(p)}
                 />
               ))}

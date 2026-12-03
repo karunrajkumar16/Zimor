@@ -48,6 +48,7 @@ export interface FulfillmentExecutionResult {
   shiprocketShipmentId?: number;
   awbCode?: string;
   courierName?: string;
+  updatedOrder?: any;
 }
 
 /**
@@ -59,6 +60,7 @@ export async function processOrderFulfillment(
     actor?: string;
     force?: boolean;
     pickupLocation?: string;
+    prefetchedProductsMap?: Map<string, any>;
   }
 ): Promise<FulfillmentExecutionResult> {
   const actor = options?.actor || 'SYSTEM_AUTO_FULFILLMENT';
@@ -139,39 +141,15 @@ export async function processOrderFulfillment(
     };
   }
 
-  // Atomic concurrency guard: prevent simultaneous webhook + checkout callback from pushing twice
-  if (!options?.force && order._id) {
-    const claimed = await OrderModel.findOneAndUpdate(
-      {
-        _id: order._id,
-        shiprocketShipmentId: null,
-        fulfillmentStatus: { $ne: 'processing' },
-      },
-      { $set: { fulfillmentStatus: 'processing' } },
-      { new: true }
-    );
-    if (!claimed) {
-      return {
-        success: true,
-        status: 'already_fulfilled',
-        message: 'Shiprocket synchronization is already in progress or completed for this order.',
-        orderNumber: order.orderNumber,
-      };
-    }
-    order = claimed;
-  }
-
-  // 3. Mark as Fulfillment Eligible
-  addOrderAuditLog(
-    order,
-    actor,
-    'FULFILLMENT_ELIGIBILITY_CONFIRMED',
-    `Verified payment received (Status: ${order.paymentStatus}, Method: ${order.paymentMethod}). Order confirmed eligible for Shiprocket New Orders sync.`
-  );
-
-  // 4. Order Creation Permission Check
+  // 3. Order Creation Permission Check before syncing to Shiprocket
   if (!shiprocket.isOrderCreationEnabled()) {
     order.fulfillmentStatus = 'held';
+    addOrderAuditLog(
+      order,
+      actor,
+      'FULFILLMENT_ELIGIBILITY_CONFIRMED',
+      `Verified payment received (Status: ${order.paymentStatus}, Method: ${order.paymentMethod}).`
+    );
     addOrderAuditLog(
       order,
       actor,
@@ -187,21 +165,86 @@ export async function processOrderFulfillment(
     };
   }
 
-  // 5. Send order details to Shiprocket Production Account
-  order.fulfillmentStatus = 'processing';
-  addOrderAuditLog(
-    order,
-    actor,
-    'FULFILLMENT_PROCESSING',
-    'Executing automated logistics synchronization: pushing order details to Shiprocket New Orders.'
-  );
-  await order.save();
+  // Atomic concurrency guard + eligibility audit entry in one write
+  if (!options?.force && order._id) {
+    const claimed = await OrderModel.findOneAndUpdate(
+      {
+        _id: order._id,
+        shiprocketShipmentId: null,
+        fulfillmentStatus: { $ne: 'processing' },
+      },
+      {
+        $set: { fulfillmentStatus: 'processing' },
+        $push: {
+          auditLogs: {
+            $each: [
+              {
+                timestamp: new Date().toISOString(),
+                actor,
+                action: 'FULFILLMENT_ELIGIBILITY_CONFIRMED',
+                message: `Verified payment received (Status: ${order.paymentStatus}, Method: ${order.paymentMethod}). Order confirmed eligible for Shiprocket New Orders sync.`,
+              },
+              {
+                timestamp: new Date().toISOString(),
+                actor,
+                action: 'FULFILLMENT_PROCESSING',
+                message: 'Executing automated logistics synchronization: pushing order details to Shiprocket New Orders.',
+              },
+            ],
+          },
+        },
+      },
+      { new: true }
+    );
+    if (!claimed) {
+      return {
+        success: true,
+        status: 'already_fulfilled',
+        message: 'Shiprocket synchronization is already in progress or completed for this order.',
+        orderNumber: order.orderNumber,
+      };
+    }
+    order = claimed;
+  } else {
+    order.fulfillmentStatus = 'processing';
+    addOrderAuditLog(
+      order,
+      actor,
+      'FULFILLMENT_PROCESSING',
+      'Executing automated logistics synchronization: pushing order details to Shiprocket New Orders.'
+    );
+  }
 
   try {
     // Determine registered pickup location
     const pickupDetails = await shiprocket.getPrimaryPickupDetails();
     const selectedPickupLocation =
       options?.pickupLocation || order.pickupLocation || pickupDetails.nickname || 'warehouse';
+
+    // Batch-resolve product dimensions & SKUs once if not pre-fetched
+    let productsByKey = options?.prefetchedProductsMap;
+    if (!productsByKey) {
+      productsByKey = new Map<string, any>();
+      const objectIds = order.items
+        .map((i: any) => String(i.productId || ''))
+        .filter((id: string) => mongoose.Types.ObjectId.isValid(id));
+      const slugs = order.items
+        .map((i: any) => String(i.slug || ''))
+        .filter(Boolean);
+
+      if (objectIds.length > 0 || slugs.length > 0) {
+        const orFilters: any[] = [];
+        if (objectIds.length > 0) orFilters.push({ _id: { $in: objectIds } });
+        if (slugs.length > 0) orFilters.push({ slug: { $in: slugs } });
+        const docs = await ProductModel.find({ $or: orFilters })
+          .select('_id slug sku dimensions')
+          .lean();
+        for (const doc of docs) {
+          productsByKey.set(String((doc as any)._id), doc);
+          if ((doc as any).slug) productsByKey.set(String((doc as any).slug), doc);
+        }
+      }
+    }
 
     // Parse product dimensions and weight
     let totalWeight = 0;
@@ -211,13 +254,10 @@ export async function processOrderFulfillment(
     const shipmentItems: any[] = [];
 
     for (const item of order.items) {
-      let prod: any = null;
-      if (item.productId && mongoose.Types.ObjectId.isValid(String(item.productId))) {
-        prod = await ProductModel.findById(item.productId).lean();
-      }
-      if (!prod && item.slug) {
-        prod = await ProductModel.findOne({ slug: item.slug }).lean();
-      }
+      const prod =
+        (item.productId ? productsByKey.get(String(item.productId)) : null) ||
+        (item.slug ? productsByKey.get(String(item.slug)) : null) ||
+        null;
 
       const dims = shiprocket.parseProductDimensions(prod?.dimensions || (item as any).dimensions);
       const itemWeight = (item as any).weight || dims.weight;
@@ -306,6 +346,8 @@ export async function processOrderFulfillment(
       message: `Order successfully pushed to Shiprocket production account (Shipment ID: ${shipmentResult.shipmentId}). Available under New Orders with 'Ship Now' option.${isTestPayment ? ' (Marked as TEST ORDER)' : ''}`,
       orderNumber: order.orderNumber,
       shiprocketShipmentId: Number(shipmentResult.shipmentId),
+      shiprocketOrderId: String(shipmentResult.orderId),
+      updatedOrder: order,
     };
   } catch (fulfillmentErr: any) {
     order.fulfillmentStatus = 'failed';

@@ -11,11 +11,13 @@ interface ProductCardProps {
   product: Product;
   onQuickView?: (product: Product) => void;
   priority?: boolean;
+  columns?: 2 | 3 | 4;
 }
 
 export const ProductCard: React.FC<ProductCardProps> = ({
   product,
   priority = false,
+  columns = 4,
 }) => {
   const { isInWishlist, toggleWishlist } = useWishlist();
   const [selectedImageIndex, setSelectedImageIndex] = useState(0);
@@ -55,7 +57,11 @@ export const ProductCard: React.FC<ProductCardProps> = ({
             fetchPriority={priority ? 'high' : undefined}
             loading={priority ? 'eager' : 'lazy'}
             decoding="async"
-            sizes="(max-width: 640px) 48vw, (max-width: 1024px) 33vw, 25vw"
+            sizes={
+              columns === 2
+                ? '(max-width: 640px) 48vw, 50vw'
+                : '(max-width: 640px) 48vw, (max-width: 1024px) 33vw, 25vw'
+            }
             className={`object-contain p-3 sm:p-5 lg:p-6 ${product.isComingSoon ? 'filter blur-[7px] scale-105' : ''
               }`}
           />

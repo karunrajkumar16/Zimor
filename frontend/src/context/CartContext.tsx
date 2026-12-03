@@ -25,6 +25,7 @@ interface CartContextType {
   promoError: string | null;
   applyPromoCode: (code: string) => Promise<boolean> | boolean;
   removePromoCode: () => void;
+  isCartLoaded: boolean;
   isCartDrawerOpen: boolean;
   openCartDrawer: () => void;
   closeCartDrawer: () => void;
@@ -149,12 +150,15 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children
       });
 
       const data = await res.json();
-      if (res.ok && data.valid && data.promo) {
-        setAppliedPromo(data.promo.code);
+      const promoPayload = data?.promo || (data?.valid ? data : null);
+      if (res.ok && data.valid && promoPayload) {
+        const resolvedCode = promoPayload.code || clean;
+        const resolvedPercent = Number(promoPayload.discountPercent || 0);
+        setAppliedPromo(resolvedCode);
         setPromoDetails({
-          code: data.promo.code,
-          description: data.promo.description,
-          discountPercent: Number(data.promo.discountPercent || 0),
+          code: resolvedCode,
+          description: promoPayload.description || `${resolvedPercent}% Discount Applied`,
+          discountPercent: resolvedPercent,
         });
         setPromoError(null);
         return true;
@@ -204,6 +208,7 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children
       promoError,
       applyPromoCode,
       removePromoCode,
+      isCartLoaded: isLoaded,
       isCartDrawerOpen,
       openCartDrawer,
       closeCartDrawer,
@@ -223,6 +228,7 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children
       promoError,
       applyPromoCode,
       removePromoCode,
+      isLoaded,
       isCartDrawerOpen,
       openCartDrawer,
       closeCartDrawer,

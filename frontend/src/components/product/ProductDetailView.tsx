@@ -19,6 +19,7 @@ import { useCart } from '@/context/CartContext';
 import { useWishlist } from '@/context/WishlistContext';
 import { useProducts } from '@/context/ProductContext';
 import { apiFetch } from '@/lib/api';
+import { getProductStockIndicator } from '@/lib/stockStatus';
 import { ProductGallery } from '@/components/product/ProductGallery';
 import { ProductCard } from '@/components/product/ProductCard';
 import { ProductMoreInformation } from '@/components/product/ProductMoreInformation';
@@ -63,8 +64,50 @@ export function ProductDetailView({
   const [isWriteReviewOpen, setIsWriteReviewOpen] = useState(false);
   const [copiedLink, setCopiedLink] = useState(false);
   const [showStickyBottomBar, setShowStickyBottomBar] = useState(false);
+  const [liveStock, setLiveStock] = useState<number>(() =>
+    Math.max(0, Math.floor(Number(product.stock ?? 0)))
+  );
 
   const { products, hydrateCatalog } = useProducts();
+
+  useEffect(() => {
+    setLiveStock(Math.max(0, Math.floor(Number(product.stock ?? 0))));
+  }, [product.slug, product.stock]);
+
+  // Always hydrate latest inventory count from backend DB to prevent stale ISR/frontend stock
+  useEffect(() => {
+    let isMounted = true;
+    const refreshLiveInventory = () => {
+      apiFetch(`/api/products/slug/${encodeURIComponent(product.slug)}?fresh=1`, {
+        cache: 'no-store',
+      })
+        .then((res) => (res.ok ? res.json() : null))
+        .then((data) => {
+          if (isMounted && typeof data?.product?.stock === 'number') {
+            setLiveStock(Math.max(0, Math.floor(data.product.stock)));
+          }
+        })
+        .catch(() => {});
+    };
+
+    refreshLiveInventory();
+
+    const handleVisibility = () => {
+      if (document.visibilityState === 'visible') {
+        refreshLiveInventory();
+      }
+    };
+
+    window.addEventListener('focus', refreshLiveInventory);
+    document.addEventListener('visibilitychange', handleVisibility);
+    return () => {
+      isMounted = false;
+      window.removeEventListener('focus', refreshLiveInventory);
+      document.removeEventListener('visibilitychange', handleVisibility);
+    };
+  }, [product.slug]);
+
+  const stockIndicator = useMemo(() => getProductStockIndicator(liveStock), [liveStock]);
 
   useEffect(() => {
     if (initialProducts && initialProducts.length > 0) {
@@ -140,11 +183,13 @@ export function ProductDetailView({
   }, []);
 
   const handleAddToCart = () => {
-    addItem(product, quantity, selectedSize);
+    if (stockIndicator.isOutOfStock) return;
+    addItem({ ...product, stock: liveStock }, quantity, selectedSize);
   };
 
   const handleBuyNow = () => {
-    addItem(product, quantity, selectedSize);
+    if (stockIndicator.isOutOfStock) return;
+    addItem({ ...product, stock: liveStock }, quantity, selectedSize);
     router.push('/checkout');
   };
 
@@ -398,8 +443,9 @@ export function ProductDetailView({
                     {/* Primary ADD TO CART Button: Full-width Solid Black */}
                     <button
                       type="button"
+                      disabled={stockIndicator.isOutOfStock}
                       onClick={handleAddToCart}
-                      className="flex-1 h-12 bg-black hover:bg-neutral-800 text-white font-medium text-xs sm:text-sm tracking-wider uppercase flex items-center justify-center transition-colors active:scale-[0.99]"
+                      className="flex-1 h-12 bg-black hover:bg-neutral-800 text-white font-medium text-xs sm:text-sm tracking-wider uppercase flex items-center justify-center transition-colors active:scale-[0.99] disabled:opacity-45 disabled:cursor-not-allowed disabled:hover:bg-black"
                     >
                       ADD TO CART
                     </button>
@@ -408,8 +454,9 @@ export function ProductDetailView({
                   {/* Instant Buy Now Direct Button */}
                   <button
                     type="button"
+                    disabled={stockIndicator.isOutOfStock}
                     onClick={handleBuyNow}
-                    className="w-full h-11 bg-white border border-black hover:bg-neutral-100 text-black font-medium text-xs sm:text-sm tracking-wider uppercase flex items-center justify-center transition-colors"
+                    className="w-full h-11 bg-white border border-black hover:bg-neutral-100 text-black font-medium text-xs sm:text-sm tracking-wider uppercase flex items-center justify-center transition-colors disabled:opacity-45 disabled:cursor-not-allowed disabled:hover:bg-white"
                   >
                     Instant Buy Now
                   </button>
@@ -428,7 +475,15 @@ export function ProductDetailView({
 
                   <div className="flex items-center justify-between text-xs text-ink-muted pt-1">
                     <span>Quantity: {quantity}</span>
-                    <span className="text-black font-semibold">• Only {product.stock} pieces left in stock</span>
+                    {stockIndicator.showWarning && stockIndicator.text && (
+                      <span
+                        className={`font-semibold ${
+                          stockIndicator.tone === 'danger' ? 'text-red-600' : 'text-black'
+                        }`}
+                      >
+                        {stockIndicator.text}
+                      </span>
+                    )}
                   </div>
                 </>
               )}
@@ -977,10 +1032,11 @@ export function ProductDetailView({
           ) : (
             <button
               type="button"
+              disabled={stockIndicator.isOutOfStock}
               onClick={handleAddToCart}
-              className="bg-black hover:bg-ink-secondary text-white font-medium text-xs tracking-wider uppercase py-2.5 px-4 flex items-center gap-1.5 shrink-0 transition-colors"
+              className="bg-black hover:bg-ink-secondary text-white font-medium text-xs tracking-wider uppercase py-2.5 px-4 flex items-center gap-1.5 shrink-0 transition-colors disabled:opacity-45 disabled:cursor-not-allowed disabled:hover:bg-black"
             >
-              ADD TO CART
+              {stockIndicator.isOutOfStock ? 'OUT OF STOCK' : 'ADD TO CART'}
             </button>
           )}
         </div>

@@ -12,19 +12,71 @@ import { processOrderFulfillment, addOrderAuditLog } from '../shipping/fulfillme
 import { createNotification } from '../services/notificationService.js';
 import { calculateServerPromoDiscount } from './promotionController.js';
 import { DEFAULT_PUBLIC_PRODUCT_IMAGE, toPublicMediaUrl } from '../utils/mediaUrl.js';
+import { readCache } from '../utils/readCache.js';
+
+/**
+ * Resolves all checkout items in a SINGLE batched MongoDB query (eliminates N+1 roundtrips).
+ */
+async function resolveCheckoutProductsBatch(
+  items: any[]
+): Promise<{
+  productByIdOrSlug: Map<string, any>;
+}> {
+  const productByIdOrSlug = new Map<string, any>();
+  if (!Array.isArray(items) || items.length === 0) {
+    return { productByIdOrSlug };
+  }
+
+  const objectIds: string[] = [];
+  const slugs: string[] = [];
+  for (const item of items) {
+    const rawId = String(item?.productId || '');
+    if (/^[0-9a-fA-F]{24}$/.test(rawId)) {
+      objectIds.push(rawId);
+    } else if (rawId) {
+      slugs.push(rawId);
+    }
+    if (item?.slug) {
+      slugs.push(String(item.slug));
+    }
+  }
+
+  const orFilters: any[] = [];
+  if (objectIds.length > 0) orFilters.push({ _id: { $in: Array.from(new Set(objectIds)) } });
+  if (slugs.length > 0) orFilters.push({ slug: { $in: Array.from(new Set(slugs)) } });
+
+  if (orFilters.length > 0) {
+    const docs = await ProductModel.find({ $or: orFilters })
+      .select('_id name slug sku price stock images dimensions')
+      .lean();
+    for (const doc of docs) {
+      productByIdOrSlug.set(String((doc as any)._id), doc);
+      if ((doc as any).slug) productByIdOrSlug.set(String((doc as any).slug), doc);
+    }
+  }
+
+  return { productByIdOrSlug };
+}
 
 /**
  * Runs Shiprocket New Orders synchronization inside try/catch so serverless
  * runtimes wait for fulfillment to finish without risking payment response failure.
  */
-async function syncOrderToShiprocketSafely(orderId: string, actor: string): Promise<void> {
+async function syncOrderToShiprocketSafely(
+  orderOrId: string | any,
+  actor: string,
+  prefetchedProductsMap?: Map<string, any>
+): Promise<any | null> {
   try {
-    const result = await processOrderFulfillment(orderId, { actor });
+    const result = await processOrderFulfillment(orderOrId, { actor, prefetchedProductsMap });
     if (!result.success && result.status !== 'held') {
-      console.error(`[Automated Fulfillment Sync Warning] [${actor}] Order ${orderId}: ${result.message}`);
+      const label = typeof orderOrId === 'string' ? orderOrId : orderOrId?.orderNumber || orderOrId?._id;
+      console.error(`[Automated Fulfillment Sync Warning] [${actor}] Order ${label}: ${result.message}`);
     }
+    return result.updatedOrder || null;
   } catch (fErr: any) {
     console.error(`[Automated Fulfillment Trigger Error] [${actor}]:`, fErr?.message || fErr);
+    return null;
   }
 }
 
@@ -70,13 +122,14 @@ export async function createPaymentOrder(req: Request, res: Response) {
     let discountAmount = 0;
     const validatedItems: any[] = [];
 
-    // 1. Strict Server-Side Price & Stock Calculation
+    // 1. Strict Server-Side Price & Stock Calculation (Single Batched Query)
     if (Array.isArray(items) && items.length > 0) {
+      const { productByIdOrSlug } = await resolveCheckoutProductsBatch(items);
+
       for (const item of items) {
-        const isObjectId = /^[0-9a-fA-F]{24}$/.test(String(item.productId));
-        const prod = isObjectId
-          ? (await ProductModel.findById(item.productId)) || (await ProductModel.findOne({ slug: item.slug || item.productId }))
-          : await ProductModel.findOne({ slug: item.slug || item.productId });
+        const prod =
+          productByIdOrSlug.get(String(item.productId || '')) ||
+          productByIdOrSlug.get(String(item.slug || ''));
 
         if (!prod) {
           return res.status(400).json({
@@ -114,9 +167,11 @@ export async function createPaymentOrder(req: Request, res: Response) {
         shippingCharge = calculatedSubtotal >= 2000 ? 0 : 250;
       }
 
-      // Calculate Promo Discount
-      const promoResult = await calculateServerPromoDiscount(promoCode, calculatedSubtotal);
-      discountAmount = promoResult.discountAmount;
+      // Calculate Promo Discount (skip DB query if no promo code applied)
+      if (promoCode && String(promoCode).trim()) {
+        const promoResult = await calculateServerPromoDiscount(promoCode, calculatedSubtotal);
+        discountAmount = promoResult.discountAmount;
+      }
 
       finalPayable = Math.max(0, calculatedSubtotal + shippingCharge - discountAmount);
     } else if (clientAmount && clientAmount > 0) {
@@ -229,13 +284,21 @@ export async function verifyPayment(req: Request, res: Response) {
       });
     }
 
-    // 2. Idempotency Check: Prevent duplicate order creation on retried callbacks
-    const existingOrder = await OrderModel.findOne({
-      $or: [
-        { razorpayPaymentId },
-        { razorpayOrderId, paymentStatus: 'Paid' },
-      ],
-    }).lean();
+    // 2. Execute Idempotency Check, Batched Catalog Lookup & Razorpay Verification IN PARALLEL
+    const paymentProvider = getPaymentProvider();
+    const [existingOrder, batchProducts, paymentDetails] = await Promise.all([
+      OrderModel.findOne({
+        $or: [
+          { razorpayPaymentId },
+          { razorpayOrderId, paymentStatus: 'Paid' },
+        ],
+      }).lean(),
+      resolveCheckoutProductsBatch(items),
+      paymentProvider.getPayment(razorpayPaymentId).catch((fetchErr: any) => {
+        console.warn('[PAYMENT API FETCH ERROR]', fetchErr.message);
+        return null;
+      }),
+    ]);
 
     if (existingOrder) {
       return res.json({
@@ -252,13 +315,13 @@ export async function verifyPayment(req: Request, res: Response) {
     // 3. Server-side validation of expected payable amount & items
     let calculatedSubtotal = 0;
     const validatedItems: any[] = [];
+    const { productByIdOrSlug } = batchProducts;
 
     if (Array.isArray(items) && items.length > 0) {
       for (const item of items) {
-        const isObjectId = /^[0-9a-fA-F]{24}$/.test(String(item.productId));
-        const prod = isObjectId
-          ? (await ProductModel.findById(item.productId)) || (await ProductModel.findOne({ slug: item.slug || item.productId }))
-          : await ProductModel.findOne({ slug: item.slug || item.productId });
+        const prod =
+          productByIdOrSlug.get(String(item.productId || '')) ||
+          productByIdOrSlug.get(String(item.slug || ''));
 
         if (prod) {
           const itemSubtotal = prod.price * item.quantity;
@@ -279,24 +342,15 @@ export async function verifyPayment(req: Request, res: Response) {
     }
 
     const shippingCharge = shippingMethod === 'priority' ? 199 : (calculatedSubtotal >= 2000 ? 0 : 250);
-    const promoResult = await calculateServerPromoDiscount(promoCode, calculatedSubtotal);
+    const promoResult = promoCode && String(promoCode).trim()
+      ? await calculateServerPromoDiscount(promoCode, calculatedSubtotal)
+      : { discountAmount: 0 };
     const discountAmount = promoResult.discountAmount;
     const finalTotal = Math.max(0, calculatedSubtotal + shippingCharge - discountAmount);
     const expectedAmountPaise = Math.round(finalTotal * 100);
 
-    // 4. Verification with Razorpay API (HMAC alone is not treated as proof of capture)
-    const paymentProvider = getPaymentProvider();
-    let paymentDetails: any = null;
-
-    try {
-      paymentDetails = await paymentProvider.getPayment(razorpayPaymentId);
-    } catch (fetchErr: any) {
-      console.warn('[PAYMENT API FETCH ERROR]', fetchErr.message);
-      // In isolated test environments where external API call may fail, log warning
-    }
-
+    // 4. Validate Razorpay Payment Gateway Details (HMAC alone is not treated as proof of capture)
     if (paymentDetails) {
-      // Verify payment order ID matches
       if (paymentDetails.order_id && paymentDetails.order_id !== razorpayOrderId) {
         return res.status(400).json({
           success: false,
@@ -304,7 +358,6 @@ export async function verifyPayment(req: Request, res: Response) {
         });
       }
 
-      // Verify currency matches
       if (paymentDetails.currency && paymentDetails.currency !== 'INR') {
         return res.status(400).json({
           success: false,
@@ -312,7 +365,6 @@ export async function verifyPayment(req: Request, res: Response) {
         });
       }
 
-      // Verify amount matches expected amount
       if (paymentDetails.amount && expectedAmountPaise > 0 && paymentDetails.amount !== expectedAmountPaise) {
         return res.status(400).json({
           success: false,
@@ -320,7 +372,6 @@ export async function verifyPayment(req: Request, res: Response) {
         });
       }
 
-      // Reject failed payments
       if (paymentDetails.status === 'failed') {
         return res.status(400).json({
           success: false,
@@ -335,47 +386,52 @@ export async function verifyPayment(req: Request, res: Response) {
     const keyId = process.env.RAZORPAY_KEY_ID || config.razorpay.keyId || '';
     const paymentMode = keyId.startsWith('rzp_test_') ? 'test' : 'live';
 
-    // 5. Atomic Inventory Decrement in MongoDB Atlas (Prevents race conditions & negative stock)
+    // 5. Concurrent Atomic Inventory Decrement in MongoDB Atlas (Prevents race conditions & negative stock)
     let inventoryDeducted = false;
     const thresholdCrossedItems: Array<{ prod: any; prevStock: number; newStock: number }> = [];
     if (isCaptured && validatedItems.length > 0) {
-      for (const item of validatedItems) {
-        const prevDoc = await ProductModel.findById(item.productId).lean();
-        const prevStock = typeof prevDoc?.stock === 'number' ? prevDoc.stock : 0;
-
-        const updateResult = await ProductModel.findOneAndUpdate(
-          {
-            _id: item.productId,
-            stock: { $gte: item.quantity },
-          },
-          {
-            $inc: { stock: -item.quantity },
-          },
-          { new: true }
-        );
-
-        let finalStock = updateResult ? updateResult.stock : 0;
-        if (!updateResult) {
-          // If stock was less than requested quantity, decrement safely to 0
-          const zeroDoc = await ProductModel.findByIdAndUpdate(
-            item.productId,
-            { $max: { stock: 0 } },
+      await Promise.all(
+        validatedItems.map(async (item) => {
+          const cachedProd = productByIdOrSlug.get(item.productId);
+          const updateResult = await ProductModel.findOneAndUpdate(
+            {
+              _id: item.productId,
+              stock: { $gte: item.quantity },
+            },
+            {
+              $inc: { stock: -item.quantity },
+            },
             { new: true }
           );
-          finalStock = zeroDoc?.stock ?? 0;
-        }
 
-        const crossedZero = prevStock > 0 && finalStock === 0;
-        const crossedLow = prevStock > 5 && finalStock > 0 && finalStock <= 5;
-        if (crossedZero || crossedLow) {
-          thresholdCrossedItems.push({
-            prod: updateResult || prevDoc,
-            prevStock,
-            newStock: finalStock,
-          });
-        }
-      }
+          let finalStock = updateResult ? updateResult.stock : 0;
+          let prevStock = updateResult
+            ? updateResult.stock + item.quantity
+            : (typeof cachedProd?.stock === 'number' ? cachedProd.stock : 0);
+
+          if (!updateResult) {
+            const zeroDoc = await ProductModel.findByIdAndUpdate(
+              item.productId,
+              { $max: { stock: 0 } },
+              { new: true }
+            );
+            finalStock = zeroDoc?.stock ?? 0;
+          }
+
+          const crossedZero = prevStock > 0 && finalStock === 0;
+          const crossedLow = prevStock > 5 && finalStock > 0 && finalStock <= 5;
+          if (crossedZero || crossedLow) {
+            thresholdCrossedItems.push({
+              prod: updateResult || cachedProd,
+              prevStock,
+              newStock: finalStock,
+            });
+          }
+        })
+      );
       inventoryDeducted = true;
+      readCache.invalidatePrefix('products:');
+      readCache.invalidatePrefix('product:');
     }
 
     // 6. Generate unique ZIMOR Order Number (e.g. ZMR-YYYYMMDD-XXXX)
@@ -433,27 +489,17 @@ export async function verifyPayment(req: Request, res: Response) {
       customerId: customerId || customer?.id || customer?._id || '',
       customerEmail: customer?.email?.toLowerCase().trim() || '',
       isDemo: false,
+      auditLogs: [
+        {
+          timestamp: new Date().toISOString(),
+          actor: 'SYSTEM_PAYMENT_VERIFIED',
+          action: 'PAYMENT_CAPTURED',
+          message: `Payment successfully captured via Razorpay (${paymentMode === 'test' ? 'Test Mode' : 'Live'}). Amount: ₹${finalTotal.toLocaleString('en-IN')}, Order ID: ${razorpayOrderId}, Payment ID: ${razorpayPaymentId}`,
+        },
+      ],
     });
 
-    // 8. Update Customer Record in MongoDB
-    if (customer?.email) {
-      const normalizedEmail = customer.email.toLowerCase().trim();
-      await CustomerModel.updateOne(
-        { email: normalizedEmail },
-        { $addToSet: { orders: orderNumber } }
-      );
-    }
-
-    // 9. Audit Logging & Automated Fulfillment Eligibility Trigger
-    addOrderAuditLog(
-      newOrder,
-      'SYSTEM_PAYMENT_VERIFIED',
-      'PAYMENT_CAPTURED',
-      `Payment successfully captured via Razorpay (${paymentMode === 'test' ? 'Test Mode' : 'Live'}). Amount: ₹${finalTotal.toLocaleString('en-IN')}, Order ID: ${razorpayOrderId}, Payment ID: ${razorpayPaymentId}`
-    );
-    await newOrder.save();
-
-    // Notify Admin: Genuine Order Created & Verified Payment Received
+    // Notify Admin: Genuine Order Created & Verified Payment Received (non-blocking)
     createNotification({
       type: 'order_created',
       title: 'New Order Placed',
@@ -508,26 +554,28 @@ export async function verifyPayment(req: Request, res: Response) {
       }
     }
 
-    // Await fulfillment pipeline safely before responding so serverless runtimes complete Shiprocket sync
-    await syncOrderToShiprocketSafely(newOrder._id.toString(), 'SYSTEM_PAYMENT_VERIFIED');
+    // 8 & 9. Run Customer record link and Shiprocket fulfillment sync in parallel without redundant OrderModel reads
+    const customerUpdatePromise = customer?.email
+      ? CustomerModel.updateOne(
+          { email: customer.email.toLowerCase().trim() },
+          { $addToSet: { orders: orderNumber } }
+        ).catch((cErr) => console.error('[Customer Order Link Error]', cErr?.message || cErr))
+      : Promise.resolve();
 
-    let responseOrder = newOrder;
-    try {
-      const latestOrder = await OrderModel.findById(newOrder._id);
-      if (latestOrder) {
-        responseOrder = latestOrder;
-      }
-    } catch (refreshErr: any) {
-      console.error('[Order Refresh After Fulfillment Error]', refreshErr?.message || refreshErr);
-    }
+    const [syncedOrder] = await Promise.all([
+      syncOrderToShiprocketSafely(newOrder, 'SYSTEM_PAYMENT_VERIFIED', productByIdOrSlug),
+      customerUpdatePromise,
+    ]);
+
+    const finalOrderDoc = syncedOrder || newOrder;
 
     return res.status(200).json({
       success: true,
       verified: true,
       paymentMode,
       order: {
-        ...responseOrder.toJSON(),
-        id: (responseOrder as any)._id?.toString() || responseOrder.id,
+        ...finalOrderDoc.toJSON(),
+        id: (finalOrderDoc as any)._id?.toString() || finalOrderDoc.id,
       },
     });
   } catch (err: any) {

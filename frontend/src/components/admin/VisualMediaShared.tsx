@@ -638,8 +638,13 @@ export function MediaLibraryPickerModal({
     apiFetch('/api/media?limit=60')
       .then((res) => (res.ok ? res.json() : null))
       .then((data) => {
-        if (Array.isArray(data?.items)) {
-          setItems(data.items.filter((m: MediaItem) => (m.mimeType || '').startsWith('image/')));
+        const list = Array.isArray(data?.items)
+          ? data.items
+          : Array.isArray(data?.media)
+            ? data.media
+            : [];
+        if (list.length > 0) {
+          setItems(list.filter((m: MediaItem) => (m.mimeType || '').startsWith('image/')));
         }
       })
       .finally(() => setLoading(false));

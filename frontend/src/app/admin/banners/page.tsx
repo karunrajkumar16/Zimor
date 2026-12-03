@@ -18,6 +18,9 @@ import {
 } from 'lucide-react';
 import { apiFetch } from '@/lib/api';
 import { uploadAndRegisterMedia } from '@/lib/cloudinaryDirectUpload';
+import { BANNER_UPLOAD_SPECS } from '@/lib/adminMediaSpecs';
+import { prepareImageForUpload } from '@/lib/imageUploadOptimizer';
+import { AdminUploadGuidelines } from '@/components/admin/AdminUploadGuidelines';
 import { useAdminTheme } from '@/context/AdminThemeContext';
 
 interface HeroSlide {
@@ -26,6 +29,7 @@ interface HeroSlide {
   title: string;
   subtitle: string;
   image: string;
+  mobileImage?: string;
   ctaText: string;
   ctaLink: string;
   isActive?: boolean;
@@ -125,6 +129,7 @@ export default function AdminHeroBannersPage() {
 
   const [activeSlideIdx, setActiveSlideIdx] = useState(0);
   const [previewMode, setPreviewMode] = useState<'desktop' | 'mobile'>('desktop');
+  const [imageVariant, setImageVariant] = useState<'desktop' | 'mobile'>('desktop');
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [uploadingImage, setUploadingImage] = useState(false);
@@ -153,6 +158,7 @@ export default function AdminHeroBannersPage() {
             title: s.title ?? s.headline ?? '',
             subtitle: s.subtitle ?? s.description ?? '',
             image: s.image || s.editorialImage || '',
+            mobileImage: s.mobileImage || '',
             ctaText: s.ctaText || 'Shop Collection',
             ctaLink: s.ctaLink || s.slug || '/shop',
             isActive: s.isActive !== false,
@@ -274,34 +280,29 @@ export default function AdminHeroBannersPage() {
 
     setUploadingImage(true);
     setMessage(null);
+    const targetVariant = imageVariant;
+    const fieldName = targetVariant === 'mobile' ? 'mobileImage' : 'image';
 
     try {
-      const uploaded = await uploadAndRegisterMedia(file, {
+      const prepared = await prepareImageForUpload(file, BANNER_UPLOAD_SPECS[targetVariant]);
+      const uploaded = await uploadAndRegisterMedia(prepared.file, {
         folder: 'zimor/banners',
         alt: slides[activeSlideIdx]?.title || file.name.replace(/\.[^/.]+$/, ''),
       });
 
       if (uploaded.secureUrl) {
-        updateActiveSlide('image', uploaded.secureUrl);
+        updateActiveSlide(fieldName, uploaded.secureUrl);
         setMessage({
           type: 'success',
-          text: `Uploaded "${file.name}" for Slide ${activeSlideIdx + 1}.`,
+          text: `Uploaded ${targetVariant} banner image "${file.name}" for Slide ${activeSlideIdx + 1}.`,
         });
       }
     } catch (err: any) {
-      console.error('Direct Cloudinary banner upload failed, falling back:', err);
-      const reader = new FileReader();
-      reader.onload = (event) => {
-        const dataUrl = event.target?.result as string;
-        if (dataUrl) {
-          updateActiveSlide('image', dataUrl);
-          setMessage({
-            type: 'success',
-            text: `Loaded "${file.name}" for Slide ${activeSlideIdx + 1}.`,
-          });
-        }
-      };
-      reader.readAsDataURL(file);
+      console.error('Direct Cloudinary banner upload failed:', err);
+      setMessage({
+        type: 'error',
+        text: err?.message || `Failed to upload "${file.name}". Please ensure it is a valid WebP, PNG, or JPG image.`,
+      });
     } finally {
       setUploadingImage(false);
       if (fileInputRef.current) fileInputRef.current.value = '';
@@ -309,11 +310,12 @@ export default function AdminHeroBannersPage() {
   };
 
   const selectImageFromPreset = (url: string) => {
-    updateActiveSlide('image', url);
+    const fieldName = imageVariant === 'mobile' ? 'mobileImage' : 'image';
+    updateActiveSlide(fieldName, url);
     setIsMediaModalOpen(false);
     setMessage({
       type: 'success',
-      text: `Artwork selected for Slide ${activeSlideIdx + 1}.`,
+      text: `${imageVariant === 'mobile' ? 'Mobile' : 'Desktop'} artwork selected for Slide ${activeSlideIdx + 1}.`,
     });
   };
 
@@ -338,7 +340,7 @@ export default function AdminHeroBannersPage() {
       <input
         ref={fileInputRef}
         type="file"
-        accept="image/*"
+        accept="image/webp,image/png,image/jpeg,.webp,.png,.jpg,.jpeg"
         className="hidden"
         onChange={handleImageUpload}
       />
@@ -517,9 +519,9 @@ export default function AdminHeroBannersPage() {
                   : 'aspect-[16/9] w-full'
               }`}
             >
-              {activeSlide.image ? (
+              {(previewMode === 'mobile' ? activeSlide.mobileImage || activeSlide.image : activeSlide.image) ? (
                 <Image
-                  src={activeSlide.image}
+                  src={(previewMode === 'mobile' ? activeSlide.mobileImage || activeSlide.image : activeSlide.image)!}
                   alt={activeSlide.title || 'Billboard Preview'}
                   fill
                   unoptimized
@@ -644,28 +646,56 @@ export default function AdminHeroBannersPage() {
               </label>
             </div>
 
-            {/* Background Image Upload / Replacement */}
-            <div className="space-y-1.5">
-              <div className="flex items-center justify-between">
-                <label className="text-xs font-medium text-[#5A534E] dark:text-[#D6D3D1]">
-                  Background Image
-                </label>
-                {activeSlide.image && (
+            {/* Background Image Upload / Replacement (Desktop & Mobile Variants) */}
+            <div className="space-y-2">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <label className="text-xs font-medium text-[#5A534E] dark:text-[#D6D3D1]">
+                    Background Image
+                  </label>
+                  <div className="inline-flex rounded-md bg-[#F4F1EB] dark:bg-[#141210] p-0.5 text-[11px]">
+                    <button
+                      type="button"
+                      onClick={() => setImageVariant('desktop')}
+                      className={`px-2 py-0.5 rounded cursor-pointer transition-colors ${
+                        imageVariant === 'desktop'
+                          ? 'bg-white dark:bg-[#282420] text-[#1C2434] dark:text-[#F5F5F4] font-medium shadow-2xs'
+                          : 'text-[#78716C] dark:text-[#A8A29E]'
+                      }`}
+                    >
+                      Desktop
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setImageVariant('mobile')}
+                      className={`px-2 py-0.5 rounded cursor-pointer transition-colors ${
+                        imageVariant === 'mobile'
+                          ? 'bg-white dark:bg-[#282420] text-[#1C2434] dark:text-[#F5F5F4] font-medium shadow-2xs'
+                          : 'text-[#78716C] dark:text-[#A8A29E]'
+                      }`}
+                    >
+                      Mobile
+                    </button>
+                  </div>
+                </div>
+                {(imageVariant === 'mobile' ? activeSlide.mobileImage : activeSlide.image) && (
                   <button
                     type="button"
-                    onClick={() => updateActiveSlide('image', '')}
+                    onClick={() =>
+                      updateActiveSlide(imageVariant === 'mobile' ? 'mobileImage' : 'image', '')
+                    }
                     className="text-[11px] font-medium text-rose-600 dark:text-rose-400 hover:underline cursor-pointer"
                   >
-                    Clear
+                    {imageVariant === 'mobile' ? 'Reset to Desktop Inherit' : 'Clear'}
                   </button>
                 )}
               </div>
 
-              {activeSlide.image ? (
+              {(imageVariant === 'mobile' ? activeSlide.mobileImage : activeSlide.image) ? (
                 <div className="flex items-center gap-3 p-2 rounded-xl bg-[#FAF9F6] dark:bg-[#13110F] border border-[#E2DDD5] dark:border-[#2F2A25]">
                   <div className="relative w-16 h-10 rounded-lg overflow-hidden bg-black shrink-0">
                     <Image
-                      src={activeSlide.image}
+                      src={(imageVariant === 'mobile' ? activeSlide.mobileImage : activeSlide.image)!}
                       alt="Selected Banner"
                       fill
                       unoptimized
@@ -673,9 +703,10 @@ export default function AdminHeroBannersPage() {
                     />
                   </div>
                   <span className="flex-1 min-w-0 text-xs font-medium truncate text-[#1C2434] dark:text-[#E8E1DA]">
-                    {activeSlide.image.startsWith('data:')
-                      ? 'Uploaded image'
-                      : activeSlide.image.split('/').pop()?.split('?')[0] || 'Selected image'}
+                    {(imageVariant === 'mobile' ? activeSlide.mobileImage : activeSlide.image)!
+                      .split('/')
+                      .pop()
+                      ?.split('?')[0] || 'Selected image'}
                   </span>
                   <div className="flex items-center gap-1.5 shrink-0">
                     <button
@@ -698,7 +729,9 @@ export default function AdminHeroBannersPage() {
               ) : (
                 <div className="flex items-center justify-between gap-2 p-3 rounded-xl border border-dashed border-[#DCD6CC] dark:border-[#332E29] bg-[#FAF9F6] dark:bg-[#13110F]">
                   <span className="text-xs text-[#78716C] dark:text-[#A8A29E]">
-                    No image selected
+                    {imageVariant === 'mobile'
+                      ? 'Inheriting Desktop image on mobile (optional override)'
+                      : 'No image selected'}
                   </span>
                   <div className="flex items-center gap-1.5 shrink-0">
                     <button
@@ -721,16 +754,20 @@ export default function AdminHeroBannersPage() {
                 </div>
               )}
 
+              <AdminUploadGuidelines spec={BANNER_UPLOAD_SPECS[imageVariant]} compact />
+
               <details className="text-[11px] text-[#8C837A] dark:text-[#78716C]">
                 <summary className="cursor-pointer hover:text-[#1C2434] dark:hover:text-[#E8E1DA] select-none">
-                  Paste image URL manually
+                  Paste {imageVariant} image URL manually
                 </summary>
                 <div className="pt-1.5">
                   <input
                     type="text"
-                    value={activeSlide.image || ''}
-                    onChange={(e) => updateActiveSlide('image', e.target.value)}
-                    placeholder="https://res.cloudinary.com/..."
+                    value={(imageVariant === 'mobile' ? activeSlide.mobileImage : activeSlide.image) || ''}
+                    onChange={(e) =>
+                      updateActiveSlide(imageVariant === 'mobile' ? 'mobileImage' : 'image', e.target.value)
+                    }
+                    placeholder="/media/image/... or https://res.cloudinary.com/..."
                     className={inputClass}
                   />
                 </div>
