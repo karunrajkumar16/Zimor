@@ -80,7 +80,7 @@ export const ProductCard: React.FC<ProductCardProps> = ({
           onClick={(e) => {
             e.preventDefault();
             e.stopPropagation();
-            toggleWishlist(product.id);
+            toggleWishlist(product.id, product);
           }}
           className="absolute top-2 right-2 sm:top-3 sm:right-3 z-10 text-ink/80 hover:text-ink transition-colors p-1.5"
           aria-label={inWishlist ? 'Remove from wishlist' : 'Add to wishlist'}

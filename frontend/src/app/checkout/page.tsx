@@ -19,6 +19,13 @@ import { useCart } from '@/context/CartContext';
 import { apiFetch } from '@/lib/api';
 import { useAuth, type UserAddress } from '@/context/AuthContext';
 import { DEFAULT_PRODUCT_MEDIA_URL, toPublicAbsoluteMediaUrl } from '@/lib/cloudinaryUrl';
+import {
+  getMetaBrowserIdentifiers,
+  trackMetaAddPaymentInfo,
+  trackMetaInitiateCheckout,
+  trackMetaPurchaseFromVerifiedOrder,
+} from '@/lib/metaPixel';
+import { getMetaTrackingConsent, useMetaTrackingConsent } from '@/lib/metaConsent';
 import type { CartItem } from '@/types';
 
 const INDIAN_STATES = [
@@ -322,6 +329,7 @@ export default function CheckoutPage() {
     isCartLoaded,
   } = useCart();
   const { user, isAuthenticated, loginWithGoogle, refreshSession } = useAuth();
+  const hasTrackingConsent = useMetaTrackingConsent();
 
   const [step, setStep] = useState<1 | 2 | 3>(1);
   const [shippingMethod, setShippingMethod] = useState<'standard' | 'priority'>('standard');
@@ -380,6 +388,23 @@ export default function CheckoutPage() {
     shippingMethod === 'priority' ? 199 : subtotal >= 2000 ? 0 : items.length > 0 ? 250 : 0;
   const finalTotal = total + shippingCharge;
   const isBusy = checkoutPhase !== 'idle';
+
+  // Track Meta `InitiateCheckout` once per checkout cart signature when consent is granted
+  useEffect(() => {
+    if (!isCartLoaded || items.length === 0 || !hasTrackingConsent) return;
+    trackMetaInitiateCheckout(
+      items,
+      finalTotal,
+      user
+        ? {
+            email: user.email,
+            phone: user.phone,
+            fullName: user.name,
+            externalId: user.id,
+          }
+        : undefined
+    );
+  }, [isCartLoaded, items, finalTotal, user, hasTrackingConsent]);
 
   const scrollStepIntoView = useCallback(() => {
     if (typeof window !== 'undefined' && formCardRef.current && window.innerWidth < 1024) {
@@ -491,6 +516,17 @@ export default function CheckoutPage() {
             ? 'Net Banking (Razorpay Test Mode)'
             : 'Cash on Delivery';
 
+    // Track Meta `AddPaymentInfo` when valid payment information is submitted
+    trackMetaAddPaymentInfo(items, finalTotal, paymentMethod, {
+      email: formData.email.trim(),
+      phone: normalizedPhone,
+      fullName: formData.fullName.trim(),
+      city: formData.city.trim(),
+      state: formData.state.trim(),
+      pincode: formData.pincode.trim(),
+      externalId: user?.id,
+    });
+
     try {
       // 1. CASH ON DELIVERY FLOW
       if (paymentMethod === 'cod') {
@@ -591,6 +627,7 @@ export default function CheckoutPage() {
         handler: async (response: any) => {
           setCheckoutPhase('verifying_payment');
           try {
+            const { fbp, fbc } = getMetaBrowserIdentifiers();
             const verifyRes = await apiFetch('/api/checkout/verify-payment', {
               method: 'POST',
               headers: { 'Content-Type': 'application/json' },
@@ -608,12 +645,26 @@ export default function CheckoutPage() {
                 shippingAddress: serializedAddress,
                 shippingMethod,
                 promoCode: appliedPromo,
+                trackingConsent: getMetaTrackingConsent(),
+                metaFbp: fbp,
+                metaFbc: fbc,
               }),
             });
 
             const verifyData = await verifyRes.json();
             if (!verifyRes.ok || !verifyData.success || !verifyData.order) {
               throw new Error(verifyData.error || 'Server-side payment verification failed.');
+            }
+
+            if (
+              verifyData.verified &&
+              !verifyData.duplicate &&
+              verifyData.order.paymentStatus === 'Paid'
+            ) {
+              trackMetaPurchaseFromVerifiedOrder(
+                verifyData.order,
+                verifyData.metaPurchaseEventId
+              );
             }
 
             setCheckoutPhase('redirecting');

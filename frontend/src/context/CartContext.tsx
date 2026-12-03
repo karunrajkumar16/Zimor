@@ -3,6 +3,7 @@
 import React, { createContext, useContext, useState, useEffect, useCallback, useMemo } from 'react';
 import { CartItem, Product } from '@/types';
 import { apiFetch } from '@/lib/api';
+import { clearMetaCheckoutDedupState, trackMetaAddToCart } from '@/lib/metaPixel';
 
 interface PromoDetails {
   code: string;
@@ -108,13 +109,17 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children
       ];
     });
     setIsCartDrawerOpen(true);
+    clearMetaCheckoutDedupState();
+    trackMetaAddToCart(product, quantity);
   }, []);
 
   const removeItem = useCallback((itemId: string) => {
     setItems((prev) => prev.filter((i) => i.id !== itemId));
+    clearMetaCheckoutDedupState();
   }, []);
 
   const updateQuantity = useCallback((itemId: string, quantity: number) => {
+    clearMetaCheckoutDedupState();
     if (quantity <= 0) {
       setItems((prev) => prev.filter((i) => i.id !== itemId));
       return;
@@ -128,6 +133,7 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children
     setItems([]);
     setAppliedPromo(null);
     setPromoDetails(null);
+    clearMetaCheckoutDedupState();
   }, []);
 
   const subtotal = useMemo(

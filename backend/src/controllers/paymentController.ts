@@ -13,6 +13,11 @@ import { createNotification } from '../services/notificationService.js';
 import { calculateServerPromoDiscount } from './promotionController.js';
 import { DEFAULT_PUBLIC_PRODUCT_IMAGE, toPublicMediaUrl } from '../utils/mediaUrl.js';
 import { readCache } from '../utils/readCache.js';
+import {
+  extractClientIpFromRequest,
+  isTrackingConsentDenied,
+  sendMetaConversionEvent,
+} from '../services/metaConversionsService.js';
 
 /**
  * Resolves all checkout items in a SINGLE batched MongoDB query (eliminates N+1 roundtrips).
@@ -482,6 +487,7 @@ export async function verifyPayment(req: Request, res: Response) {
       razorpayOrderId,
       razorpayPaymentId,
       razorpaySignature,
+      metaTrackingConsentGranted: !isTrackingConsentDenied(req, req.body?.trackingConsent),
       promoCode: promoCode || '',
       trackingNumber: '',
       courierName: '',
@@ -554,7 +560,7 @@ export async function verifyPayment(req: Request, res: Response) {
       }
     }
 
-    // 8 & 9. Run Customer record link and Shiprocket fulfillment sync in parallel without redundant OrderModel reads
+    // 8 & 9. Run Customer record link, Shiprocket fulfillment sync, and Meta CAPI Purchase (only when Paid & verified)
     const customerUpdatePromise = customer?.email
       ? CustomerModel.updateOne(
           { email: customer.email.toLowerCase().trim() },
@@ -562,9 +568,75 @@ export async function verifyPayment(req: Request, res: Response) {
         ).catch((cErr) => console.error('[Customer Order Link Error]', cErr?.message || cErr))
       : Promise.resolve();
 
+    const consentDenied = isTrackingConsentDenied(req, req.body?.trackingConsent);
+    const shouldTrackMetaPurchase = !consentDenied && isCaptured && newOrder.paymentStatus === 'Paid';
+    const metaPurchaseEventId = shouldTrackMetaPurchase ? `purchase_${orderNumber}` : undefined;
+
+    const metaPurchasePromise = shouldTrackMetaPurchase && metaPurchaseEventId
+      ? OrderModel.findOneAndUpdate(
+          { _id: newOrder._id, metaPurchaseSentAt: null },
+          {
+            $set: {
+              metaPurchaseEventId,
+              metaPurchaseSentAt: new Date(),
+            },
+          }
+        )
+          .then((claimed) => {
+            if (!claimed) return null;
+            const totalQty = validatedItems.reduce((sum, i) => sum + Number(i.quantity || 1), 0);
+            const fbp =
+              (typeof req.cookies?._fbp === 'string' && req.cookies._fbp) ||
+              (typeof req.body?.metaFbp === 'string' && req.body.metaFbp) ||
+              undefined;
+            const fbc =
+              (typeof req.cookies?._fbc === 'string' && req.cookies._fbc) ||
+              (typeof req.body?.metaFbc === 'string' && req.body.metaFbc) ||
+              undefined;
+            return sendMetaConversionEvent({
+              eventName: 'Purchase',
+              eventId: metaPurchaseEventId,
+              eventSourceUrl: `${config.clientUrl}/checkout/success?orderId=${encodeURIComponent(orderNumber)}`,
+              customer: {
+                email: newOrder.customerEmail,
+                phone: newOrder.shippingAddress?.phone,
+                fullName: newOrder.shippingAddress?.fullName,
+                city: newOrder.shippingAddress?.city,
+                state: newOrder.shippingAddress?.state,
+                pincode: newOrder.shippingAddress?.pincode,
+                externalId: newOrder.customerId,
+              },
+              customData: {
+                currency: 'INR',
+                value: finalTotal,
+                order_id: orderNumber,
+                content_type: 'product',
+                content_ids: validatedItems.map((i) => i.productId),
+                content_name: validatedItems.map((i) => i.name).join(', '),
+                contents: validatedItems.map((i) => ({
+                  id: i.productId,
+                  quantity: i.quantity,
+                  item_price: i.price,
+                })),
+                num_items: totalQty,
+              },
+              fbp,
+              fbc,
+              clientIpAddress: extractClientIpFromRequest(req),
+              clientUserAgent:
+                typeof req.headers['user-agent'] === 'string' ? req.headers['user-agent'] : undefined,
+            });
+          })
+          .catch((mErr) => {
+            console.error('[Meta CAPI Purchase Error]', mErr?.message || mErr);
+            return null;
+          })
+      : Promise.resolve(null);
+
     const [syncedOrder] = await Promise.all([
       syncOrderToShiprocketSafely(newOrder, 'SYSTEM_PAYMENT_VERIFIED', productByIdOrSlug),
       customerUpdatePromise,
+      metaPurchasePromise,
     ]);
 
     const finalOrderDoc = syncedOrder || newOrder;
@@ -573,6 +645,7 @@ export async function verifyPayment(req: Request, res: Response) {
       success: true,
       verified: true,
       paymentMode,
+      ...(metaPurchaseEventId ? { metaPurchaseEventId } : {}),
       order: {
         ...finalOrderDoc.toJSON(),
         id: (finalOrderDoc as any)._id?.toString() || finalOrderDoc.id,
@@ -723,8 +796,68 @@ export async function handleWebhook(req: Request, res: Response) {
               }
             }
 
-            // Await automated fulfillment eligibility & Shiprocket New Orders sync inside try/catch
-            await syncOrderToShiprocketSafely(order._id.toString(), 'RAZORPAY_WEBHOOK');
+            // Await automated fulfillment eligibility & Shiprocket New Orders sync + Meta CAPI Purchase fallback (if verifyPayment did not already send it)
+            const webhookMetaEventId = `purchase_${order.orderNumber}`;
+            const webhookMetaPromise =
+              order.paymentStatus === 'Paid' && (order as any).metaTrackingConsentGranted !== false
+                ? OrderModel.findOneAndUpdate(
+                    {
+                      _id: order._id,
+                      paymentStatus: 'Paid',
+                      metaPurchaseSentAt: null,
+                    },
+                    {
+                      $set: {
+                        metaPurchaseEventId: webhookMetaEventId,
+                        metaPurchaseSentAt: new Date(),
+                      },
+                    }
+                  )
+                    .then((claimed) => {
+                      if (!claimed || !order.items?.length) return null;
+                      const totalQty = order.items.reduce(
+                        (sum, it) => sum + Number(it.quantity || 1),
+                        0
+                      );
+                      return sendMetaConversionEvent({
+                        eventName: 'Purchase',
+                        eventId: webhookMetaEventId,
+                        eventSourceUrl: `${config.clientUrl}/checkout/success?orderId=${encodeURIComponent(order.orderNumber)}`,
+                        customer: {
+                          email: order.customerEmail,
+                          phone: order.shippingAddress?.phone,
+                          fullName: order.shippingAddress?.fullName,
+                          city: order.shippingAddress?.city,
+                          state: order.shippingAddress?.state,
+                          pincode: order.shippingAddress?.pincode,
+                          externalId: order.customerId,
+                        },
+                        customData: {
+                          currency: 'INR',
+                          value: order.amountPaid || order.total,
+                          order_id: order.orderNumber,
+                          content_type: 'product',
+                          content_ids: order.items.map((it) => it.productId),
+                          content_name: order.items.map((it) => it.name).join(', '),
+                          contents: order.items.map((it) => ({
+                            id: it.productId,
+                            quantity: it.quantity,
+                            item_price: it.price,
+                          })),
+                          num_items: totalQty,
+                        },
+                      });
+                    })
+                    .catch((mErr) => {
+                      console.error('[Meta CAPI Webhook Purchase Error]', mErr?.message || mErr);
+                      return null;
+                    })
+                : Promise.resolve(null);
+
+            await Promise.all([
+              syncOrderToShiprocketSafely(order._id.toString(), 'RAZORPAY_WEBHOOK'),
+              webhookMetaPromise,
+            ]);
           } else if (
             !order.shiprocketShipmentId &&
             (!order.fulfillmentStatus ||

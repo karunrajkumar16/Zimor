@@ -14,6 +14,7 @@ import shippingRoutes from './shippingRoutes.js';
 import aboutMediaRoutes from './aboutMediaRoutes.js';
 import visualMediaRoutes from './visualMediaRoutes.js';
 import promotionRoutes from './promotionRoutes.js';
+import metaRoutes from './metaRoutes.js';
 import { getHomepageMedia } from '../controllers/visualMediaController.js';
 import { validatePromotion } from '../controllers/promotionController.js';
 
@@ -57,6 +58,7 @@ apiRouter.get('/health', (_req, res) => {
   });
 });
 apiRouter.use('/reviews', reviewRoutes);
+apiRouter.use('/meta', privateNoStore, metaRoutes);
 apiRouter.use('/auth', privateNoStore, authRoutes);
 apiRouter.use('/admin', privateNoStore, adminRoutes);
 

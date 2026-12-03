@@ -4,6 +4,9 @@ import { Order } from '../../types/index.js';
 
 export interface OrderDocument extends Omit<Order, 'id'>, Document {
   id: string;
+  metaPurchaseEventId?: string;
+  metaPurchaseSentAt?: Date;
+  metaTrackingConsentGranted?: boolean;
 }
 
 const OrderItemSchema = new Schema(
@@ -178,6 +181,9 @@ const OrderSchema = new Schema(
     razorpayOrderId: { type: String, sparse: true, index: true },
     razorpayPaymentId: { type: String, sparse: true, index: true },
     razorpaySignature: { type: String },
+    metaPurchaseEventId: { type: String, sparse: true },
+    metaPurchaseSentAt: { type: Date },
+    metaTrackingConsentGranted: { type: Boolean },
     promoCode: { type: String },
     trackingNumber: { type: String, default: '' },
     courierName: { type: String, default: 'BlueDart Express' },

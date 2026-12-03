@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import Link from 'next/link';
 import Image from 'next/image';
 import dynamic from 'next/dynamic';
@@ -11,6 +11,7 @@ import { useWishlist } from '@/context/WishlistContext';
 import { useProducts } from '@/context/ProductContext';
 import { useLenisScroll } from './SmoothScroll';
 import { useWhatsAppUrl } from '@/lib/whatsapp';
+import { trackMetaSearch } from '@/lib/metaPixel';
 
 const MobileNav = dynamic(() => import('./MobileNav').then((m) => m.MobileNav), {
   ssr: false,
@@ -32,6 +33,7 @@ export const Header: React.FC = () => {
   const [isContactHovered, setIsContactHovered] = useState(false);
   const [isScrolled, setIsScrolled] = useState(false);
   const [isProfessionActive, setIsProfessionActive] = useState(false);
+  const lastTrackedSearchRef = useRef<string>('');
 
   const isHome = pathname === '/';
 
@@ -205,6 +207,22 @@ export const Header: React.FC = () => {
           p.suitableProfessions.some((pr) => pr.toLowerCase().includes(q)))
     );
   }, [isSearchOpen, searchQuery, products]);
+
+  // Track Meta `Search` after typing settles (700ms debounce, min 2 chars, deduplicated)
+  useEffect(() => {
+    const clean = searchQuery.trim();
+    if (!isSearchOpen || clean.length < 2) return;
+    const normalized = clean.toLowerCase();
+    if (lastTrackedSearchRef.current === normalized) return;
+
+    const timer = setTimeout(() => {
+      if (lastTrackedSearchRef.current === normalized) return;
+      lastTrackedSearchRef.current = normalized;
+      trackMetaSearch(clean, filteredSearch);
+    }, 700);
+
+    return () => clearTimeout(timer);
+  }, [isSearchOpen, searchQuery, filteredSearch]);
 
   return (
     <>
@@ -602,6 +620,16 @@ export const Header: React.FC = () => {
                   placeholder="Search silhouettes, laptop sizes, professions (Delo, Rabota, Crescent)..."
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') {
+                      const clean = searchQuery.trim();
+                      const normalized = clean.toLowerCase();
+                      if (clean.length >= 2 && lastTrackedSearchRef.current !== normalized) {
+                        lastTrackedSearchRef.current = normalized;
+                        trackMetaSearch(clean, filteredSearch);
+                      }
+                    }
+                  }}
                   className="w-full pl-10 pr-10 py-3 bg-canvas text-sm border border-line rounded-none focus:outline-none focus:border-ink transition-colors font-secondary"
                 />
                 <button
@@ -628,7 +656,15 @@ export const Header: React.FC = () => {
                         <Link
                           key={p.id}
                           href={`/product/${p.slug}`}
-                          onClick={() => setIsSearchOpen(false)}
+                          onClick={() => {
+                            const clean = searchQuery.trim();
+                            const normalized = clean.toLowerCase();
+                            if (clean.length >= 2 && lastTrackedSearchRef.current !== normalized) {
+                              lastTrackedSearchRef.current = normalized;
+                              trackMetaSearch(clean, filteredSearch);
+                            }
+                            setIsSearchOpen(false);
+                          }}
                           className="flex items-center gap-3 p-2 hover:bg-canvas rounded transition-colors group"
                         >
                           <div className="relative w-12 h-12 bg-canvas-alt shrink-0 border border-line">

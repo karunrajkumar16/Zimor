@@ -6,6 +6,7 @@ import Image from 'next/image';
 import { MapPin, Mail, MessageCircle, Truck, ShieldCheck, RefreshCw, Award, ChevronDown } from 'lucide-react';
 import { SOCIAL_LINKS } from '@/data/social';
 import { useWhatsAppUrl } from '@/lib/whatsapp';
+import { openMetaCookiePreferences } from '@/lib/metaConsent';
 
 export function InstagramIcon({ className = 'w-4 h-4' }: { className?: string }) {
   return (
@@ -360,6 +361,14 @@ export const Footer: React.FC = () => {
             <Link href="/terms-of-service" className="hover:text-white transition-colors">
               Terms of Service
             </Link>
+            <span>•</span>
+            <button
+              type="button"
+              onClick={openMetaCookiePreferences}
+              className="hover:text-white transition-colors cursor-pointer"
+            >
+              Cookie Preferences
+            </button>
             <span>•</span>
             <span>Marketed by VS Creation</span>
             <span>•</span>

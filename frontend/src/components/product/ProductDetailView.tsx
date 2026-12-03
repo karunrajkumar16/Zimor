@@ -20,6 +20,8 @@ import { useWishlist } from '@/context/WishlistContext';
 import { useProducts } from '@/context/ProductContext';
 import { apiFetch } from '@/lib/api';
 import { getProductStockIndicator } from '@/lib/stockStatus';
+import { trackMetaViewContent } from '@/lib/metaPixel';
+import { useMetaTrackingConsent } from '@/lib/metaConsent';
 import { ProductGallery } from '@/components/product/ProductGallery';
 import { ProductCard } from '@/components/product/ProductCard';
 import { ProductMoreInformation } from '@/components/product/ProductMoreInformation';
@@ -136,6 +138,15 @@ export function ProductDetailView({
   const [pincodeStatus, setPincodeStatus] = useState<'idle' | 'valid' | 'invalid'>('idle');
 
   const buyBoxRef = useRef<HTMLDivElement | null>(null);
+  const lastTrackedViewIdRef = useRef<string | null>(null);
+  const hasTrackingConsent = useMetaTrackingConsent();
+
+  useEffect(() => {
+    if (!product?.id || !hasTrackingConsent) return;
+    if (lastTrackedViewIdRef.current === product.id) return;
+    lastTrackedViewIdRef.current = product.id;
+    trackMetaViewContent(product);
+  }, [product, hasTrackingConsent]);
 
   const effectiveProducts = products.length > 0 ? products : (initialProducts || []);
   const inWishlist = isInWishlist(product.id);
@@ -379,7 +390,7 @@ export function ProductDetailView({
                     {/* Wishlist Button: Clean square border with heart */}
                     <button
                       type="button"
-                      onClick={() => toggleWishlist(product.id)}
+                      onClick={() => toggleWishlist(product.id, product)}
                       className={`w-12 h-12 shrink-0 border flex items-center justify-center transition-colors ${inWishlist
                         ? 'border-black text-black'
                         : 'border-line text-ink hover:border-black'
@@ -401,7 +412,7 @@ export function ProductDetailView({
                   <button
                     type="button"
                     onClick={() => {
-                      toggleWishlist(product.id);
+                      toggleWishlist(product.id, product);
                     }}
                     className="w-full h-11 bg-black text-white hover:bg-neutral-800 font-medium text-xs sm:text-sm tracking-wider uppercase flex items-center justify-center transition-colors"
                   >
@@ -430,7 +441,7 @@ export function ProductDetailView({
                     {/* Wishlist Button: Clean square border with heart */}
                     <button
                       type="button"
-                      onClick={() => toggleWishlist(product.id)}
+                      onClick={() => toggleWishlist(product.id, product)}
                       className={`w-12 h-12 shrink-0 border flex items-center justify-center transition-colors ${inWishlist
                         ? 'border-black text-black'
                         : 'border-line text-ink hover:border-black'

@@ -93,6 +93,11 @@ export default function RootLayout({
 }) {
   const organizationJsonLd = buildOrganizationJsonLd();
   const webSiteJsonLd = buildWebSiteJsonLd();
+  const metaPixelId = (
+    process.env.NEXT_PUBLIC_META_PIXEL_ID ||
+    process.env.META_PIXEL_ID ||
+    '1565867585601395'
+  ).trim();
 
   return (
     <html lang="en" className={inter.variable}>
@@ -110,7 +115,7 @@ export default function RootLayout({
         />
       </head>
       <body className="font-sans antialiased bg-canvas text-ink flex flex-col min-h-screen font-normal tracking-[-0.011em]">
-        <StorefrontLayoutWrapper>{children}</StorefrontLayoutWrapper>
+        <StorefrontLayoutWrapper metaPixelId={metaPixelId}>{children}</StorefrontLayoutWrapper>
       </body>
     </html>
   );

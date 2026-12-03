@@ -1,12 +1,14 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import Link from 'next/link';
 import Image from 'next/image';
 import { X, Heart, ShoppingBag, Check, Star } from 'lucide-react';
 import { Product } from '@/types';
 import { useCart } from '@/context/CartContext';
 import { useWishlist } from '@/context/WishlistContext';
+import { trackMetaViewContent } from '@/lib/metaPixel';
+import { useMetaTrackingConsent } from '@/lib/metaConsent';
 
 interface QuickViewModalProps {
   product: Product | null;
@@ -17,7 +19,16 @@ export const QuickViewModal: React.FC<QuickViewModalProps> = ({ product, onClose
   const { addItem } = useCart();
   const { isInWishlist, toggleWishlist } = useWishlist();
   const [selectedImage, setSelectedImage] = useState(0);
+  const lastTrackedProductIdRef = useRef<string | null>(null);
+  const hasTrackingConsent = useMetaTrackingConsent();
   const quantity = 1;
+
+  useEffect(() => {
+    if (!product?.id || !hasTrackingConsent) return;
+    if (lastTrackedProductIdRef.current === product.id) return;
+    lastTrackedProductIdRef.current = product.id;
+    trackMetaViewContent(product);
+  }, [product, hasTrackingConsent]);
 
   if (!product) return null;
 
@@ -143,7 +154,7 @@ export const QuickViewModal: React.FC<QuickViewModalProps> = ({ product, onClose
 
                 <button
                   type="button"
-                  onClick={() => toggleWishlist(product.id)}
+                  onClick={() => toggleWishlist(product.id, product)}
                   className={`p-3 rounded border transition-colors ${inWishlist ? 'border-black text-black bg-black/5' : 'border-line text-ink hover:border-ink'
                     }`}
                   aria-label="Wishlist toggle"

@@ -94,4 +94,12 @@ export const config = {
     clientSecret: process.env.GOOGLE_CLIENT_SECRET || '',
     callbackUrl: process.env.GOOGLE_CALLBACK_URL || 'http://localhost:5001/api/auth/google/callback',
   },
+
+  // Meta Pixel & Conversions API (Access token must remain strictly server-side)
+  meta: {
+    pixelId: (process.env.META_PIXEL_ID || '1565867585601395').trim(),
+    accessToken: (process.env.META_CONVERSIONS_ACCESS_TOKEN || '').trim(),
+    testEventCode: (process.env.META_TEST_EVENT_CODE || '').trim(),
+    graphVersion: (process.env.META_GRAPH_API_VERSION || 'v21.0').trim(),
+  },
 };
