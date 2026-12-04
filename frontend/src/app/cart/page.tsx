@@ -34,15 +34,22 @@ export default function CartPage() {
   } = useCart();
 
   const [promoCodeInput, setPromoCodeInput] = useState('');
+  const [isApplyingPromo, setIsApplyingPromo] = useState(false);
   const { isProceeding, navigationError, goToCheckout } = useCheckoutNavigation({
     hasItems: items.length > 0,
   });
 
-  const handleApplyPromo = (e: React.FormEvent) => {
+  const handleApplyPromo = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (promoCodeInput.trim()) {
-      applyPromoCode(promoCodeInput);
-      setPromoCodeInput('');
+    if (!promoCodeInput.trim() || isApplyingPromo) return;
+    setIsApplyingPromo(true);
+    try {
+      const ok = await applyPromoCode(promoCodeInput);
+      if (ok) {
+        setPromoCodeInput('');
+      }
+    } finally {
+      setIsApplyingPromo(false);
     }
   };
 
@@ -205,14 +212,16 @@ export default function CartPage() {
                       type="text"
                       placeholder="Coupon Code"
                       value={promoCodeInput}
+                      disabled={isApplyingPromo}
                       onChange={(e) => setPromoCodeInput(e.target.value)}
-                      className="flex-1 bg-canvas border border-line px-3 py-2 text-xs rounded uppercase focus:outline-none focus:border-ink placeholder:normal-case"
+                      className="flex-1 bg-canvas border border-line px-3 py-2 text-xs rounded uppercase focus:outline-none focus:border-ink placeholder:normal-case disabled:opacity-60"
                     />
                     <button
                       type="submit"
-                      className="bg-ink hover:bg-ink-secondary text-white text-xs font-semibold px-4 py-2 rounded uppercase tracking-wider transition-colors"
+                      disabled={isApplyingPromo || !promoCodeInput.trim()}
+                      className="bg-ink hover:bg-ink-secondary text-white text-xs font-semibold px-4 py-2 rounded uppercase tracking-wider transition-colors disabled:opacity-50"
                     >
-                      Apply
+                      {isApplyingPromo ? '...' : 'Apply'}
                     </button>
                   </form>
                 )}

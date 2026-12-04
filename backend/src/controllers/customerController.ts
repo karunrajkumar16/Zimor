@@ -10,30 +10,57 @@ export async function getCustomers(req: Request, res: Response) {
       db.getOrders(),
     ]);
 
+    // Build O(O) lookup maps so customer enrichment runs in O(C + O) instead of O(C * O)
+    const ordersByCustId = new Map<string, any[]>();
+    const ordersByEmail = new Map<string, any[]>();
+    const ordersByKey = new Map<string, any>();
+
+    const pushMap = (map: Map<string, any[]>, key: string, order: any) => {
+      if (!key) return;
+      const arr = map.get(key);
+      if (arr) arr.push(order);
+      else map.set(key, [order]);
+    };
+
+    for (const o of allOrders as any[]) {
+      const orderCustId = o.customerId ? String(o.customerId) : '';
+      const shippingEmail = o.shippingAddress?.email ? String(o.shippingAddress.email).toLowerCase().trim() : '';
+      const orderEmail = o.customerEmail ? String(o.customerEmail).toLowerCase().trim() : '';
+      const orderNumber = o.orderNumber ? String(o.orderNumber) : '';
+      const orderId = o.id || (o._id ? o._id.toString() : '');
+
+      if (orderCustId) pushMap(ordersByCustId, orderCustId, o);
+      if (shippingEmail) pushMap(ordersByEmail, shippingEmail, o);
+      if (orderEmail && orderEmail !== shippingEmail) pushMap(ordersByEmail, orderEmail, o);
+      if (orderNumber) ordersByKey.set(orderNumber, o);
+      if (orderId) ordersByKey.set(orderId, o);
+    }
+
     const enrichedCustomers = customers.map((customer: any) => {
       const custId = customer.id || (customer._id ? customer._id.toString() : '');
       const custEmail = (customer.email || '').toLowerCase().trim();
 
-      // Match actual genuine orders belonging to this customer
-      const customerOrders = allOrders.filter((o: any) => {
-        const orderCustId = o.customerId ? String(o.customerId) : '';
-        const shippingEmail = o.shippingAddress?.email ? o.shippingAddress.email.toLowerCase().trim() : '';
-        const orderEmail = o.customerEmail ? o.customerEmail.toLowerCase().trim() : '';
-        const orderNumber = o.orderNumber ? String(o.orderNumber) : '';
-        const orderId = o.id || (o._id ? o._id.toString() : '');
+      const seenOrderKeys = new Set<string>();
+      const customerOrders: any[] = [];
+      const addUniqueOrder = (o: any) => {
+        const key = o.id || (o._id ? o._id.toString() : '') || o.orderNumber;
+        if (!key || seenOrderKeys.has(key)) return;
+        seenOrderKeys.add(key);
+        customerOrders.push(o);
+      };
 
-        const inCustomerOrdersList = Array.isArray(customer.orders) && (
-          customer.orders.includes(orderNumber) ||
-          customer.orders.includes(orderId)
-        );
-
-        return (
-          inCustomerOrdersList ||
-          (orderCustId && orderCustId === custId) ||
-          (custEmail && shippingEmail && shippingEmail === custEmail) ||
-          (custEmail && orderEmail && orderEmail === custEmail)
-        );
-      });
+      if (Array.isArray(customer.orders)) {
+        for (const ref of customer.orders) {
+          const matched = ordersByKey.get(String(ref));
+          if (matched) addUniqueOrder(matched);
+        }
+      }
+      if (custId) {
+        for (const o of ordersByCustId.get(custId) || []) addUniqueOrder(o);
+      }
+      if (custEmail) {
+        for (const o of ordersByEmail.get(custEmail) || []) addUniqueOrder(o);
+      }
 
       // Resolved contact phone from customer profile or order shipping address
       const resolvedPhone =

@@ -45,6 +45,19 @@ export const MobileNav: React.FC<MobileNavProps> = ({ isOpen, onClose }) => {
 
   // Progressive disclosure: only one section open at a time, initially all closed
   const [activeSection, setActiveSection] = useState<string | null>(null);
+  const scrollTimerRef = React.useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  React.useEffect(() => {
+    if (!isOpen) return;
+    const handleKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', handleKey);
+    return () => {
+      window.removeEventListener('keydown', handleKey);
+      if (scrollTimerRef.current) clearTimeout(scrollTimerRef.current);
+    };
+  }, [isOpen, onClose]);
 
   if (!isOpen) return null;
 
@@ -54,11 +67,16 @@ export const MobileNav: React.FC<MobileNavProps> = ({ isOpen, onClose }) => {
 
   const handleLifestyleScroll = (targetId: string = 'lifestyle') => {
     if (typeof window !== 'undefined') {
-      sessionStorage.setItem('scroll_to_section', targetId);
+      try {
+        sessionStorage.setItem('scroll_to_section', targetId);
+      } catch {
+        // Ignore storage access errors
+      }
     }
     onClose();
     if (typeof window !== 'undefined' && window.location.pathname === '/shop') {
-      setTimeout(() => {
+      if (scrollTimerRef.current) clearTimeout(scrollTimerRef.current);
+      scrollTimerRef.current = setTimeout(() => {
         const el =
           document.getElementById(targetId) ||
           document.getElementById('lifestyle') ||
@@ -148,7 +166,7 @@ export const MobileNav: React.FC<MobileNavProps> = ({ isOpen, onClose }) => {
   ];
 
   return (
-    <div data-lenis-prevent-modal className="fixed inset-0 z-[60] lg:hidden">
+    <div data-lenis-prevent className="fixed inset-0 z-[60] lg:hidden">
       {/* Dimmed Backdrop */}
       <div
         className="fixed inset-0 bg-black/60 backdrop-blur-xs transition-opacity"
@@ -157,7 +175,7 @@ export const MobileNav: React.FC<MobileNavProps> = ({ isOpen, onClose }) => {
 
       {/* Drawer Canvas — Clean Pure White Architecture with Monochromatic Minimalist Finish */}
       <div
-        data-lenis-prevent-modal
+        data-lenis-prevent
         className="fixed inset-y-0 left-0 w-full max-w-[320px] bg-[#ffffff] text-[#000000] shadow-2xl flex flex-col justify-between animate-in slide-in-from-left duration-300 overflow-y-auto"
       >
         <div>

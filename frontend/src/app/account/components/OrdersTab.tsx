@@ -22,32 +22,51 @@ export const OrdersTab: React.FC<OrdersTabProps> = ({ orders }) => {
   const [reorderMessage, setReorderMessage] = useState<string | null>(null);
   const [invoiceToast, setInvoiceToast] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
 
+  const toastTimerRef = React.useRef<ReturnType<typeof setTimeout> | null>(null);
+  const reorderTimerRef = React.useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  React.useEffect(() => {
+    return () => {
+      if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
+      if (reorderTimerRef.current) clearTimeout(reorderTimerRef.current);
+    };
+  }, []);
+
   const handleDownloadInvoice = async (orderNumber: string) => {
     setDownloadingNumber(orderNumber);
     setInvoiceToast(null);
     const result = await downloadOrderTaxInvoice(orderNumber);
     setDownloadingNumber(null);
+    if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
     if (result.success) {
       setInvoiceToast({
         type: 'success',
         message: `Tax Invoice for Order #${orderNumber} downloaded successfully.`,
       });
-      setTimeout(() => setInvoiceToast(null), 4000);
+      toastTimerRef.current = setTimeout(() => setInvoiceToast(null), 4000);
     } else {
       setInvoiceToast({
         type: 'error',
         message: result.error || 'Failed to download tax invoice. Please try again.',
       });
-      setTimeout(() => setInvoiceToast(null), 5000);
+      toastTimerRef.current = setTimeout(() => setInvoiceToast(null), 5000);
     }
   };
 
   const handleReorder = (item: Order['items'][number]) => {
     const p = getProductBySlug(item.slug);
-    if (p) {
+    if (reorderTimerRef.current) clearTimeout(reorderTimerRef.current);
+    if (p && !p.isComingSoon && (typeof p.stock !== 'number' || p.stock > 0)) {
       addItem(p, item.quantity, item.size);
       setReorderMessage(`Added "${item.name}" to your shopping bag.`);
-      setTimeout(() => setReorderMessage(null), 3000);
+      reorderTimerRef.current = setTimeout(() => setReorderMessage(null), 3000);
+    } else {
+      setInvoiceToast({
+        type: 'error',
+        message: `"${item.name}" is currently unavailable for immediate reorder.`,
+      });
+      if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
+      toastTimerRef.current = setTimeout(() => setInvoiceToast(null), 4000);
     }
   };
 
@@ -272,7 +291,7 @@ export const OrdersTab: React.FC<OrdersTabProps> = ({ orders }) => {
                   {order.items.map((item, idx) => (
                     <div key={idx} className="pt-3 first:pt-0 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                       <div className="flex items-center gap-3.5">
-                        <div className="relative w-16 h-16 sm:w-18 sm:h-18 bg-[#FAF8F5] border border-[#B4B4B4]/30 overflow-hidden shrink-0">
+                        <div className="relative w-16 h-16 sm:w-[72px] sm:h-[72px] bg-[#FAF8F5] border border-[#B4B4B4]/30 overflow-hidden shrink-0">
                           <Image
                             src={item.image || '/media/image/v1794917827/zimor/products/delo-1.webp'}
                             alt={item.name}
@@ -312,12 +331,14 @@ export const OrdersTab: React.FC<OrdersTabProps> = ({ orders }) => {
       )}
 
       {/* Order Details Modal */}
-      <OrderDetailsModal
-        order={selectedOrder}
-        onClose={() => setSelectedOrder(null)}
-        onDownloadInvoice={handleDownloadInvoice}
-        isDownloading={Boolean(downloadingNumber)}
-      />
+      {selectedOrder && (
+        <OrderDetailsModal
+          order={selectedOrder}
+          onClose={() => setSelectedOrder(null)}
+          onDownloadInvoice={handleDownloadInvoice}
+          isDownloading={Boolean(downloadingNumber)}
+        />
+      )}
     </div>
   );
 };

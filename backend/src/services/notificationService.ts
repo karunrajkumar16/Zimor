@@ -1,4 +1,5 @@
 import { EventEmitter } from 'events';
+import mongoose from 'mongoose';
 import { Request, Response } from 'express';
 import { NotificationModel, NotificationType, NotificationDocument } from '../db/models/Notification.js';
 import { connectToDatabase } from '../db/mongodb.js';
@@ -52,25 +53,29 @@ export async function createNotification(
     });
 
     // 3. Broadcast to all active admin SSE connections
-    const broadcastPayload = {
-      _id: notification._id.toString(),
-      id: notification._id.toString(),
-      type: notification.type,
-      title: notification.title,
-      subtitle: notification.message,
-      message: notification.message,
-      entityId: notification.entityId,
-      entityType: notification.entityType,
-      read: notification.read,
-      readAt: notification.readAt,
-      isDemo: notification.isDemo,
-      createdAt: notification.createdAt,
-    };
-    notificationEmitter.emit('notification', broadcastPayload);
+    if (notificationEmitter.listenerCount('notification') > 0) {
+      const broadcastPayload = {
+        _id: notification._id.toString(),
+        id: notification._id.toString(),
+        type: notification.type,
+        title: notification.title,
+        subtitle: notification.message,
+        message: notification.message,
+        entityId: notification.entityId,
+        entityType: notification.entityType,
+        read: notification.read,
+        readAt: notification.readAt,
+        isDemo: notification.isDemo,
+        createdAt: notification.createdAt,
+      };
+      notificationEmitter.emit('notification', broadcastPayload);
+    }
 
-    // Also update unread count
-    const unreadCount = await NotificationModel.countDocuments({ read: false });
-    notificationEmitter.emit('unread_count', { unreadCount, count: unreadCount });
+    // Update unread count only if SSE listeners are actively subscribed
+    if (notificationEmitter.listenerCount('unread_count') > 0) {
+      const unreadCount = await NotificationModel.countDocuments({ read: false });
+      notificationEmitter.emit('unread_count', { unreadCount, count: unreadCount });
+    }
 
     return notification;
   } catch (err: any) {
@@ -158,14 +163,18 @@ export async function getUnreadNotificationCount() {
 export async function markNotificationAsRead(id: string) {
   await connectToDatabase();
 
-  const updated = await NotificationModel.findByIdAndUpdate(
-    id,
-    { read: true, readAt: new Date() },
-    { new: true }
-  );
+  const updated = mongoose.isValidObjectId(id)
+    ? await NotificationModel.findByIdAndUpdate(
+        id,
+        { read: true, readAt: new Date() },
+        { new: true }
+      )
+    : null;
 
   const unreadCount = await NotificationModel.countDocuments({ read: false });
-  notificationEmitter.emit('unread_count', { unreadCount });
+  if (notificationEmitter.listenerCount('unread_count') > 0) {
+    notificationEmitter.emit('unread_count', { unreadCount });
+  }
 
   return { success: Boolean(updated), unreadCount };
 }
@@ -192,7 +201,7 @@ export async function markAllNotificationsAsRead() {
  * In local development, automatically pushes live events and unread counts with keep-alive pings.
  */
 export async function handleNotificationStream(req: Request, res: Response) {
-  const isServerless = Boolean(process.env.VERCEL || process.env.AWS_LAMBDA_FUNCTION_NAME);
+  const isServerless = Boolean(process.env.VERCEL || process.env.AWS_LAMBDA_FUNCTION_NAME || process.env.VERCEL_ENV);
 
   if (isServerless) {
     res.setHeader('Content-Type', 'text/event-stream');
@@ -208,47 +217,58 @@ export async function handleNotificationStream(req: Request, res: Response) {
     return;
   }
 
-  await connectToDatabase();
+  try {
+    await connectToDatabase();
+    if (res.writableEnded || res.destroyed) return;
 
-  res.setHeader('Content-Type', 'text/event-stream');
-  res.setHeader('Cache-Control', 'no-cache, no-transform');
-  res.setHeader('Connection', 'keep-alive');
-  res.setHeader('X-Accel-Buffering', 'no');
-  res.flushHeaders();
+    res.setHeader('Content-Type', 'text/event-stream');
+    res.setHeader('Cache-Control', 'no-cache, no-transform');
+    res.setHeader('Connection', 'keep-alive');
+    res.setHeader('X-Accel-Buffering', 'no');
+    res.flushHeaders();
 
-  // Send initial connected payload
-  const initialUnread = await NotificationModel.countDocuments({ read: false });
-  res.write(
-    `event: init\ndata: ${JSON.stringify({
-      status: 'connected',
-      unreadCount: initialUnread,
-      timestamp: new Date().toISOString(),
-    })}\n\n`
-  );
+    const safeWrite = (chunk: string) => {
+      if (!res.writableEnded && !res.destroyed) {
+        res.write(chunk);
+      }
+    };
 
-  // Listener for new notifications
-  const onNotification = (data: any) => {
-    res.write(`event: notification\ndata: ${JSON.stringify(data)}\n\n`);
-  };
+    const initialUnread = await NotificationModel.countDocuments({ read: false });
+    safeWrite(
+      `event: init\ndata: ${JSON.stringify({
+        status: 'connected',
+        unreadCount: initialUnread,
+        timestamp: new Date().toISOString(),
+      })}\n\n`
+    );
 
-  // Listener for unread count changes
-  const onUnreadCount = (data: any) => {
-    res.write(`event: unread_count\ndata: ${JSON.stringify(data)}\n\n`);
-    res.write(`event: count\ndata: ${JSON.stringify(data)}\n\n`);
-  };
+    const onNotification = (data: any) => {
+      safeWrite(`event: notification\ndata: ${JSON.stringify(data)}\n\n`);
+    };
 
-  notificationEmitter.on('notification', onNotification);
-  notificationEmitter.on('unread_count', onUnreadCount);
+    const onUnreadCount = (data: any) => {
+      safeWrite(`event: unread_count\ndata: ${JSON.stringify(data)}\n\n`);
+      safeWrite(`event: count\ndata: ${JSON.stringify(data)}\n\n`);
+    };
 
-  // Keep-alive heartbeat every 25 seconds
-  const heartbeatTimer = setInterval(() => {
-    res.write(': ping\n\n');
-  }, 25000);
+    notificationEmitter.on('notification', onNotification);
+    notificationEmitter.on('unread_count', onUnreadCount);
 
-  // Clean up on disconnect
-  req.on('close', () => {
-    clearInterval(heartbeatTimer);
-    notificationEmitter.off('notification', onNotification);
-    notificationEmitter.off('unread_count', onUnreadCount);
-  });
+    const heartbeatTimer = setInterval(() => {
+      safeWrite(': ping\n\n');
+    }, 25000);
+
+    req.on('close', () => {
+      clearInterval(heartbeatTimer);
+      notificationEmitter.off('notification', onNotification);
+      notificationEmitter.off('unread_count', onUnreadCount);
+    });
+  } catch (err: any) {
+    console.error('[SSE NotificationStream Error]', err?.message || err);
+    if (!res.headersSent) {
+      res.status(500).json({ error: 'Notification stream unavailable' });
+    } else if (!res.writableEnded && !res.destroyed) {
+      res.end();
+    }
+  }
 }

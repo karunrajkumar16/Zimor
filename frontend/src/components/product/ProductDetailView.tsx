@@ -14,7 +14,7 @@ import {
   Plus,
   Check,
 } from 'lucide-react';
-import { Product, CustomerReview } from '@/types';
+import { Product, Category, CustomerReview } from '@/types';
 import { useCart } from '@/context/CartContext';
 import { useWishlist } from '@/context/WishlistContext';
 import { useProducts } from '@/context/ProductContext';
@@ -40,19 +40,21 @@ const ReviewModal = dynamic(() => import('@/components/product/ReviewModal'), {
 interface ProductDetailViewProps {
   product: Product;
   initialProducts?: Product[];
+  initialCategories?: Category[];
   initialReviews?: CustomerReview[];
 }
 
 export function ProductDetailView({
   product,
   initialProducts,
+  initialCategories,
   initialReviews,
 }: ProductDetailViewProps) {
   const router = useRouter();
   const { addItem } = useCart();
   const { isInWishlist, toggleWishlist } = useWishlist();
 
-  const selectedSize = product.sizes[0];
+  const selectedSize = product.sizes?.[0] || 'Standard';
   const quantity = 1;
   const [openAccordions, setOpenAccordions] = useState<Record<string, boolean>>({
     love: true,
@@ -114,9 +116,9 @@ export function ProductDetailView({
 
   useEffect(() => {
     if (initialProducts && initialProducts.length > 0) {
-      hydrateCatalog(initialProducts);
+      hydrateCatalog(initialProducts, initialCategories);
     }
-  }, [initialProducts, hydrateCatalog]);
+  }, [initialProducts, initialCategories, hydrateCatalog]);
 
   useEffect(() => {
     if (initialReviews !== undefined) return;
@@ -160,23 +162,29 @@ export function ProductDetailView({
     [effectiveProducts, product]
   );
 
+  const [liveProductUrl, setLiveProductUrl] = useState(
+    () => `https://www.zimorworld.com/product/${product.slug}`
+  );
+  useEffect(() => {
+    if (typeof window !== 'undefined' && window.location?.href) {
+      setLiveProductUrl(window.location.href);
+    }
+  }, [product.slug]);
+
   const whatsappEnquiryUrl = useMemo(() => {
-    const productUrl =
-      typeof window !== 'undefined' && window.location?.href
-        ? window.location.href
-        : `https://www.zimorworld.com/product/${product.slug}`;
     return getWhatsAppUrl({
       product: {
         name: product.name,
         slug: product.slug,
-        url: productUrl,
+        url: liveProductUrl,
       },
     });
-  }, [product.name, product.slug]);
+  }, [product.name, product.slug, liveProductUrl]);
 
-  const discountPercent = Math.round(
-    ((product.compareAtPrice - product.price) / product.compareAtPrice) * 100
-  );
+  const discountPercent =
+    product.compareAtPrice > product.price && product.compareAtPrice > 0
+      ? Math.round(((product.compareAtPrice - product.price) / product.compareAtPrice) * 100)
+      : 0;
 
   // Monitor visibility of the primary CTA on mobile to trigger sticky bottom bar
   useEffect(() => {
@@ -211,11 +219,23 @@ export function ProductDetailView({
     navigateInstantCheckout(e);
   };
 
+  const copyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(() => {
+    return () => {
+      if (copyTimerRef.current) clearTimeout(copyTimerRef.current);
+    };
+  }, []);
+
   const handleShare = () => {
-    if (typeof window !== 'undefined') {
-      navigator.clipboard.writeText(window.location.href);
-      setCopiedLink(true);
-      setTimeout(() => setCopiedLink(false), 2000);
+    if (typeof window !== 'undefined' && navigator.clipboard?.writeText) {
+      navigator.clipboard
+        .writeText(window.location.href)
+        .then(() => {
+          setCopiedLink(true);
+          if (copyTimerRef.current) clearTimeout(copyTimerRef.current);
+          copyTimerRef.current = setTimeout(() => setCopiedLink(false), 2000);
+        })
+        .catch(() => {});
     }
   };
 
@@ -365,18 +385,20 @@ export function ProductDetailView({
                 <span className="text-xl sm:text-2xl font-bold text-ink">
                   ₹{product.price.toLocaleString('en-IN')}
                 </span>
-                <span className="text-sm text-ink-muted line-through">
-                  ₹{product.compareAtPrice.toLocaleString('en-IN')}
-                </span>
+                {product.compareAtPrice > product.price && (
+                  <span className="text-sm text-ink-muted line-through">
+                    ₹{product.compareAtPrice.toLocaleString('en-IN')}
+                  </span>
+                )}
                 {product.isComingSoon ? (
                   <span className="text-xs font-semibold text-black uppercase tracking-wider">
                     (COMING SOON)
                   </span>
-                ) : (
+                ) : discountPercent > 0 ? (
                   <span className="text-xs font-semibold text-black">
                     ({discountPercent}% OFF)
                   </span>
-                )}
+                ) : null}
               </div>
               <p className="text-[11px] text-ink-muted">
                 Inclusive of all taxes. Free express shipping across India.

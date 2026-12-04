@@ -187,9 +187,16 @@ export const LifestyleDiscovery: React.FC<LifestyleDiscoveryProps> = ({
     };
   }, [initialLifestyle, initialCrafted, cardsOnlyPreview]);
 
-  // Keep live storefront profession cards fresh if updated via Admin Shop by Profession
+  // Keep live storefront profession cards fresh only when SSR didn't supply them
   useEffect(() => {
-    if (cardsOnlyPreview || craftedOnlyPreview || previewProfessionCards) return;
+    if (
+      cardsOnlyPreview ||
+      craftedOnlyPreview ||
+      previewProfessionCards ||
+      (initialProfessionCards && initialProfessionCards.length > 0)
+    ) {
+      return;
+    }
     let isMounted = true;
     apiFetch('/api/visual-media/profession')
       .then((res) => (res.ok ? res.json() : null))
@@ -203,7 +210,7 @@ export const LifestyleDiscovery: React.FC<LifestyleDiscoveryProps> = ({
     return () => {
       isMounted = false;
     };
-  }, [cardsOnlyPreview, previewProfessionCards]);
+  }, [cardsOnlyPreview, craftedOnlyPreview, previewProfessionCards, initialProfessionCards]);
 
   // Defer downloading the below-the-fold craftsmanship video until near the viewport
   useEffect(() => {
@@ -348,9 +355,9 @@ export const LifestyleDiscovery: React.FC<LifestyleDiscoveryProps> = ({
         const viewportCenter = windowHeight / 2;
         const totalSpan = (windowHeight + rect.height) / 2;
         const rawProgress = (viewportCenter - elementCenter) / (totalSpan || 1);
-        const p = Math.max(-1.15, Math.min(1.15, rawProgress));
+        const p = Math.max(-0.9, Math.min(0.9, rawProgress));
 
-        const speeds = [85, 110, 90];
+        const speeds = [75, 95, 80];
         const offset = p * (speeds[idx % speeds.length] || 85);
         imgEl.style.transform = `translate3d(0, ${offset.toFixed(1)}px, 0)`;
       });
@@ -685,9 +692,9 @@ export const LifestyleDiscovery: React.FC<LifestyleDiscoveryProps> = ({
                 />
               )}
               {(!craftedOnlyPreview || showCraftedVideoInPreview) &&
-              craftedVideoUrl &&
-              craftedVideoUrl.trim() &&
-              (showCraftedVideoInPreview || shouldLoadCraftVideo) ? (
+                craftedVideoUrl &&
+                craftedVideoUrl.trim() &&
+                (showCraftedVideoInPreview || shouldLoadCraftVideo) ? (
                 <video
                   key={craftedVideoUrl}
                   ref={craftVideoRef}

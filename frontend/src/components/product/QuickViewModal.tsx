@@ -9,6 +9,8 @@ import { useCart } from '@/context/CartContext';
 import { useWishlist } from '@/context/WishlistContext';
 import { trackMetaViewContent } from '@/lib/metaPixel';
 import { useMetaTrackingConsent } from '@/lib/metaConsent';
+import { DEFAULT_PRODUCT_MEDIA_URL } from '@/lib/cloudinaryUrl';
+import { getProductStockIndicator } from '@/lib/stockStatus';
 
 interface QuickViewModalProps {
   product: Product | null;
@@ -30,22 +32,36 @@ export const QuickViewModal: React.FC<QuickViewModalProps> = ({ product, onClose
     trackMetaViewContent(product);
   }, [product, hasTrackingConsent]);
 
+  useEffect(() => {
+    if (!product) return;
+    setSelectedImage(0);
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [product, onClose]);
+
   if (!product) return null;
 
   const inWishlist = isInWishlist(product.id);
+  const stockInfo = getProductStockIndicator(product.stock);
+  const safeImages = Array.isArray(product.images) ? product.images : [];
+  const mainImage = safeImages[selectedImage] || safeImages[0];
 
   const handleAddToCart = () => {
+    if (product.isComingSoon || stockInfo.isOutOfStock) return;
     addItem(product, quantity);
     onClose();
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 overflow-y-auto">
+    <div data-lenis-prevent className="fixed inset-0 z-50 flex items-center justify-center p-4 overflow-y-auto">
       {/* Backdrop */}
       <div className="fixed inset-0 bg-black/60 backdrop-blur-xs" onClick={onClose} />
 
       {/* Modal Content */}
-      <div className="relative w-full max-w-3xl bg-canvas-card border border-line rounded-lg shadow-lift overflow-hidden z-10 my-8">
+      <div data-lenis-prevent className="relative w-full max-w-3xl bg-canvas-card border border-line rounded-lg shadow-lift overflow-hidden z-10 my-8">
         <button
           type="button"
           onClick={onClose}
@@ -60,8 +76,8 @@ export const QuickViewModal: React.FC<QuickViewModalProps> = ({ product, onClose
           <div className="p-4 sm:p-6 bg-canvas-alt flex flex-col justify-between">
             <div className="relative aspect-square w-full rounded border border-line overflow-hidden bg-white">
               <Image
-                src={product.images[selectedImage]?.url || product.images[0]?.url}
-                alt={product.images[selectedImage]?.alt || product.name}
+                src={mainImage?.url || DEFAULT_PRODUCT_MEDIA_URL}
+                alt={mainImage?.alt || product.name}
                 fill
                 loading="lazy"
                 decoding="async"
@@ -77,15 +93,15 @@ export const QuickViewModal: React.FC<QuickViewModalProps> = ({ product, onClose
 
             {/* Thumbnail Row */}
             <div className="flex gap-2 mt-3 overflow-x-auto pb-1">
-              {product.images.map((img, idx) => (
+              {safeImages.map((img, idx) => (
                 <button
-                  key={img.url}
+                  key={`${img.url}-${idx}`}
                   type="button"
                   onClick={() => setSelectedImage(idx)}
                   className={`relative w-14 h-14 rounded border shrink-0 overflow-hidden transition-all ${selectedImage === idx ? 'ring-2 ring-black border-transparent' : 'border-line opacity-75 hover:opacity-100'
                     }`}
                 >
-                  <Image src={img.url} alt={img.alt} fill loading="lazy" decoding="async" sizes="56px" className="object-cover" />
+                  <Image src={img.url || DEFAULT_PRODUCT_MEDIA_URL} alt={img.alt || product.name} fill loading="lazy" decoding="async" sizes="56px" className="object-cover" />
                 </button>
               ))}
             </div>
@@ -100,8 +116,8 @@ export const QuickViewModal: React.FC<QuickViewModalProps> = ({ product, onClose
                 </span>
                 <div className="flex items-center gap-1 text-black">
                   <Star className="w-3.5 h-3.5 fill-black text-black" />
-                  <span className="font-semibold text-ink">{product.averageRating.toFixed(1)}</span>
-                  <span>({product.numReviews} reviews)</span>
+                  <span className="font-semibold text-ink">{Number(product.averageRating ?? 0).toFixed(1)}</span>
+                  <span>({product.numReviews ?? 0} reviews)</span>
                 </div>
               </div>
 
@@ -115,12 +131,16 @@ export const QuickViewModal: React.FC<QuickViewModalProps> = ({ product, onClose
                 <span className="text-xl font-bold text-ink">
                   ₹{product.price.toLocaleString('en-IN')}
                 </span>
-                <span className="text-sm text-ink-muted line-through">
-                  ₹{product.compareAtPrice.toLocaleString('en-IN')}
-                </span>
-                <span className="text-xs font-semibold text-black bg-neutral-100 px-2 py-0.5 rounded">
-                  Save ₹{(product.compareAtPrice - product.price).toLocaleString('en-IN')}
-                </span>
+                {product.compareAtPrice > product.price && (
+                  <>
+                    <span className="text-sm text-ink-muted line-through">
+                      ₹{product.compareAtPrice.toLocaleString('en-IN')}
+                    </span>
+                    <span className="text-xs font-semibold text-black bg-neutral-100 px-2 py-0.5 rounded">
+                      Save ₹{(product.compareAtPrice - product.price).toLocaleString('en-IN')}
+                    </span>
+                  </>
+                )}
               </div>
 
               {/* Laptop fit indicator */}
@@ -133,13 +153,13 @@ export const QuickViewModal: React.FC<QuickViewModalProps> = ({ product, onClose
             {/* CTAs */}
             <div className="space-y-3 pt-3 border-t border-line">
               <div className="flex gap-3">
-                {product.isComingSoon ? (
+                {product.isComingSoon || stockInfo.isOutOfStock ? (
                   <button
                     type="button"
                     disabled
                     className="flex-1 bg-[#b4b4b4]/20 text-ink-muted py-3 px-4 rounded font-primary font-medium text-sm tracking-normal flex items-center justify-center gap-2 cursor-not-allowed border border-line"
                   >
-                    <span>Coming Soon</span>
+                    <span>{product.isComingSoon ? 'Coming Soon' : 'Out of Stock'}</span>
                   </button>
                 ) : (
                   <button

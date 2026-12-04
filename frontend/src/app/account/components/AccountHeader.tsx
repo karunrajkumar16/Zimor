@@ -64,7 +64,7 @@ export const AccountHeader: React.FC<AccountHeaderProps> = ({
             title="Sign out of account"
           >
             <LogOut className="w-3.5 h-3.5" />
-            <span className="hidden xs:inline">Sign Out</span>
+            <span className="hidden sm:inline">Sign Out</span>
           </button>
         </div>
       </div>

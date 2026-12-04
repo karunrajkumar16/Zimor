@@ -81,8 +81,9 @@ export default function ContactPage() {
   // Hydrate dynamic contact hero image from MongoDB CMS
   useEffect(() => {
     let isMounted = true;
-    apiFetch('/api/content/contact')
-      .then((res) => (res.ok ? res.json() : null))
+    const controller = new AbortController();
+    apiFetch('/api/content/contact', { signal: controller.signal })
+      .then((res) => (res.ok ? res.json().catch(() => null) : null))
       .then((data) => {
         if (!isMounted || !data?.content?.data) return;
         const d = data.content.data;
@@ -92,11 +93,13 @@ export default function ContactPage() {
         }
       })
       .catch((err) => {
+        if (err?.name === 'AbortError') return;
         console.warn('[ContactPage] Offline or API unavailable; using static layout:', err);
       });
 
     return () => {
       isMounted = false;
+      controller.abort();
     };
   }, []);
 

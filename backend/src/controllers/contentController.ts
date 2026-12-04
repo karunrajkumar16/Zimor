@@ -1,12 +1,16 @@
 import { Request, Response } from 'express';
 import { getDatabaseProvider } from '../db/index.js';
 import { setPublicCacheHeaders } from '../utils/cacheHeaders.js';
+import { readCache } from '../utils/readCache.js';
 
 export async function getContent(req: Request, res: Response) {
   try {
     let { page } = req.params;
     if (page === 'home') page = 'homepage';
-    const { section } = req.query;
+    const { section, fresh } = req.query;
+    if (fresh === '1') {
+      readCache.invalidatePrefix(`content:${page}:`);
+    }
     setPublicCacheHeaders(req, res, 30, 120);
     const db = await getDatabaseProvider();
     const items = await db.getContent(page, section as string);

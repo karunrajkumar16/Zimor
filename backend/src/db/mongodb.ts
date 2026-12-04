@@ -54,12 +54,10 @@ export async function connectToDatabase(): Promise<typeof mongoose> {
     return cached!.conn;
   }
 
-  // Clear stale disconnected handle left behind after serverless idle periods
+  // Clear stale disconnected or disconnecting handles left behind after serverless idle periods
   if (mongoose.connection.readyState === 0 || mongoose.connection.readyState === 3) {
     cached!.conn = null;
-    if (mongoose.connection.readyState === 0) {
-      cached!.promise = null;
-    }
+    cached!.promise = null;
   }
 
   if (!cached!.promise) {

@@ -12,17 +12,23 @@ export default function AdminCustomersPage() {
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
   const [selectedCustomer, setSelectedCustomer] = useState<Customer | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
 
   const fetchCustomers = async () => {
     setLoading(true);
+    setLoadError(null);
     try {
       const res = await apiFetch('/api/customers');
-      const data = await res.json();
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        throw new Error(data.error || 'Failed to load customers');
+      }
       if (data.customers) {
         setCustomers(data.customers);
       }
-    } catch (err) {
+    } catch (err: any) {
       console.error('Failed to load customers:', err);
+      setLoadError(err?.message || 'Unable to load customer records.');
     } finally {
       setLoading(false);
     }
@@ -75,6 +81,20 @@ export default function AdminCustomersPage() {
           </span>
         </div>
       </div>
+
+      {/* Error State Banner */}
+      {loadError && (
+        <div className="p-3.5 rounded-lg border bg-[#B9382C]/10 border-[#B9382C]/30 text-[#B9382C] dark:text-[#F28B82] text-xs flex items-center justify-between gap-3">
+          <span className="font-medium">{loadError}</span>
+          <button
+            type="button"
+            onClick={() => fetchCustomers()}
+            className="px-2.5 py-1 rounded border border-[#B9382C]/40 hover:bg-[#B9382C]/10 font-semibold shrink-0 cursor-pointer"
+          >
+            Retry
+          </button>
+        </div>
+      )}
 
       {/* KPI Cards Row (Matching Payments Overview System) */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">

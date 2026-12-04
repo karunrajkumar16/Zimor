@@ -546,7 +546,8 @@ export function VisualMediaActionBar({
           <button
             type="button"
             onClick={onDiscard}
-            className="px-3 py-2 rounded-lg text-xs font-medium text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/20 transition-colors cursor-pointer"
+            disabled={isUploading || isResetting}
+            className="px-3 py-2 rounded-lg text-xs font-medium text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/20 transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
           >
             Discard
           </button>
@@ -631,23 +632,40 @@ export function MediaLibraryPickerModal({
 }) {
   const [items, setItems] = useState<MediaItem[]>([]);
   const [loading, setLoading] = useState(false);
+  const [fetchError, setFetchError] = useState<string | null>(null);
 
   useEffect(() => {
     if (!isOpen || items.length > 0) return;
+    const controller = new AbortController();
+    let cancelled = false;
     setLoading(true);
-    apiFetch('/api/media?limit=60')
-      .then((res) => (res.ok ? res.json() : null))
+    setFetchError(null);
+    apiFetch('/api/media?limit=60', { signal: controller.signal })
+      .then((res) => (res.ok ? res.json().catch(() => null) : null))
       .then((data) => {
+        if (cancelled) return;
         const list = Array.isArray(data?.items)
           ? data.items
           : Array.isArray(data?.media)
             ? data.media
-            : [];
-        if (list.length > 0) {
-          setItems(list.filter((m: MediaItem) => (m.mimeType || '').startsWith('image/')));
+            : null;
+        if (!list) {
+          setFetchError('Unable to load Media Library assets.');
+          return;
         }
+        setItems(list.filter((m: MediaItem) => (m.mimeType || '').startsWith('image/')));
       })
-      .finally(() => setLoading(false));
+      .catch((err) => {
+        if (cancelled || err?.name === 'AbortError') return;
+        setFetchError('Unable to load Media Library assets.');
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false);
+      });
+    return () => {
+      cancelled = true;
+      controller.abort();
+    };
   }, [isOpen, items.length]);
 
   if (!isOpen) return null;
@@ -679,6 +697,10 @@ export function MediaLibraryPickerModal({
               <Loader2 className="w-4 h-4 animate-spin text-[#5146E5]" />
               <span>Loading Media Library...</span>
             </div>
+          ) : fetchError ? (
+            <p className="py-10 text-center text-xs text-rose-600 dark:text-rose-400">
+              {fetchError}
+            </p>
           ) : items.length === 0 ? (
             <p className="py-10 text-center text-xs text-[#78716C]">
               No registered image assets found in Media Library yet.
@@ -686,7 +708,7 @@ export function MediaLibraryPickerModal({
           ) : (
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
               {items.map((item) => {
-                const thumbUrl = toPublicMediaUrl(item.url, { fallback: item.url });
+                const thumbUrl = toPublicMediaUrl(item.url, { width: 400, fallback: item.url });
                 return (
                   <button
                     key={item.id}

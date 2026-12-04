@@ -15,6 +15,13 @@ export const WishlistTab: React.FC = () => {
   const { addItem } = useCart();
   const { products } = useProducts();
   const [toastMessage, setToastMessage] = useState<string | null>(null);
+  const toastTimerRef = React.useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  React.useEffect(() => {
+    return () => {
+      if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
+    };
+  }, []);
 
   // Match products by id or slug
   const savedProducts = products.filter(
@@ -22,10 +29,17 @@ export const WishlistTab: React.FC = () => {
   );
 
   const handleMoveToBag = (product: Product) => {
+    if (product.isComingSoon || (typeof product.stock === 'number' && product.stock <= 0)) {
+      return;
+    }
     addItem(product, 1);
     removeFromWishlist(product.id);
+    if (product.slug && product.slug !== product.id) {
+      removeFromWishlist(product.slug);
+    }
     setToastMessage(`Moved "${product.name}" to your shopping bag.`);
-    setTimeout(() => setToastMessage(null), 3000);
+    if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
+    toastTimerRef.current = setTimeout(() => setToastMessage(null), 3000);
   };
 
   const handleRemove = (product: Product) => {
@@ -153,11 +167,18 @@ export const WishlistTab: React.FC = () => {
                   <div className="pt-2">
                     <button
                       type="button"
+                      disabled={Boolean(product.isComingSoon || (typeof product.stock === 'number' && product.stock <= 0))}
                       onClick={() => handleMoveToBag(product)}
-                      className="w-full flex items-center justify-center gap-2 px-3 py-2 bg-[#000000] hover:bg-[#333333] text-white text-xs font-medium uppercase tracking-[0.12em] transition-colors cursor-pointer"
+                      className="w-full flex items-center justify-center gap-2 px-3 py-2 bg-[#000000] hover:bg-[#333333] text-white text-xs font-medium uppercase tracking-[0.12em] transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
                     >
                       <ShoppingBag className="w-3.5 h-3.5" />
-                      <span>Move to Bag</span>
+                      <span>
+                        {product.isComingSoon
+                          ? 'Coming Soon'
+                          : typeof product.stock === 'number' && product.stock <= 0
+                            ? 'Out of Stock'
+                            : 'Move to Bag'}
+                      </span>
                     </button>
                   </div>
                 </div>

@@ -16,6 +16,20 @@ import { CustomerModel } from '../db/models/Customer.js';
 import { readCache } from '../utils/readCache.js';
 import { DEFAULT_PUBLIC_PRODUCT_IMAGE, toPublicMediaUrl } from '../utils/mediaUrl.js';
 
+function buildOrderItemProductFilter(productId?: string, slug?: string): Record<string, unknown> {
+  const orConditions: Record<string, unknown>[] = [];
+  if (productId && mongoose.Types.ObjectId.isValid(String(productId))) {
+    orConditions.push({ _id: String(productId) });
+  }
+  if (slug) {
+    orConditions.push({ slug: String(slug) });
+  } else if (productId) {
+    orConditions.push({ slug: String(productId) });
+  }
+  if (orConditions.length === 0) return { _id: { $exists: false } };
+  return orConditions.length === 1 ? orConditions[0] : { $or: orConditions };
+}
+
 export async function getOrders(req: Request, res: Response) {
   try {
     const db = await getDatabaseProvider();
@@ -414,6 +428,7 @@ async function executeRazorpayRefundForOrder(
  */
 export async function cancelOrder(req: AuthenticatedRequest, res: Response) {
   try {
+    await connectToDatabase();
     const { orderNumber } = req.params;
     const { reason, initiateRefund = false } = req.body || {};
     const adminEmail = req.admin?.email || 'admin@zimorworld.com';
@@ -459,7 +474,7 @@ export async function cancelOrder(req: AuthenticatedRequest, res: Response) {
         for (const item of order.items) {
           const qty = Math.max(1, Number(item.quantity) || 1);
           const prod = await ProductModel.findOneAndUpdate(
-            { $or: [{ _id: item.productId }, { slug: item.slug }] },
+            buildOrderItemProductFilter(item.productId, item.slug),
             { $inc: { stock: qty } },
             { new: true }
           );
@@ -480,6 +495,8 @@ export async function cancelOrder(req: AuthenticatedRequest, res: Response) {
           }
         }
         order.inventoryRestored = true;
+        readCache.invalidatePrefix('products:');
+        readCache.invalidatePrefix('product:');
       }
     }
 
@@ -603,6 +620,7 @@ export async function downloadOrderInvoice(req: AuthenticatedRequest, res: Respo
  */
 export async function requestOrderReturn(req: AuthenticatedRequest, res: Response) {
   try {
+    await connectToDatabase();
     const { orderNumber } = req.params;
     const { type = 'return', reason, details, imageUrls = [] } = req.body;
 
@@ -797,6 +815,7 @@ export async function reviewReturnRequest(req: AuthenticatedRequest, res: Respon
       return res.status(400).json({ error: 'A recorded reason is mandatory when rejecting a return request.' });
     }
 
+    await connectToDatabase();
     const order = await OrderModel.findOne({ orderNumber });
     if (!order) {
       return res.status(404).json({ error: 'Order not found.' });
@@ -867,6 +886,7 @@ export async function reviewReturnRequest(req: AuthenticatedRequest, res: Respon
  */
 export async function processOrderRefund(req: AuthenticatedRequest, res: Response) {
   try {
+    await connectToDatabase();
     const { orderNumber } = req.params;
     const { amount, reason } = req.body || {};
     const adminEmail = req.admin?.email || 'admin@zimorworld.com';
@@ -922,6 +942,8 @@ export async function processOrderRefund(req: AuthenticatedRequest, res: Respons
 export async function inspectAndRestockReturnedOrder(req: AuthenticatedRequest, res: Response) {
   let session: mongoose.ClientSession | null = null;
   let useTransaction = false;
+
+  await connectToDatabase();
 
   try {
     session = await mongoose.startSession();
@@ -1068,7 +1090,7 @@ export async function inspectAndRestockReturnedOrder(req: AuthenticatedRequest, 
       // 1. ATOMIC RESTOCKING FOR APPROVED SELLABLE QUANTITY
       if (quantityToRestock > 0 && order.inventoryDeducted) {
         const prodQuery = ProductModel.findOneAndUpdate(
-          { $or: [{ _id: returnItem.productId }, { slug: returnItem.slug }] },
+          buildOrderItemProductFilter(returnItem.productId, returnItem.slug),
           { $inc: { stock: quantityToRestock } },
           { new: true }
         );
@@ -1126,9 +1148,13 @@ export async function inspectAndRestockReturnedOrder(req: AuthenticatedRequest, 
           totalNewlyQuarantined += newQuarantineQty;
 
           // Record QUALITY_HOLD movement (sellable stock NOT incremented!)
-          const existingProduct = await ProductModel.findOne({
-            $or: [{ _id: returnItem.productId }, { slug: returnItem.slug }],
-          });
+          const existingProductQuery = ProductModel.findOne(
+            buildOrderItemProductFilter(returnItem.productId, returnItem.slug)
+          ).select('stock').lean();
+          if (useTransaction && session) {
+            existingProductQuery.session(session);
+          }
+          const existingProduct = await existingProductQuery;
 
           const holdMovement = new InventoryMovementModel({
             productId: returnItem.productId,
@@ -1204,6 +1230,11 @@ export async function inspectAndRestockReturnedOrder(req: AuthenticatedRequest, 
       await order.save();
     }
 
+    if (totalNewlyRestocked > 0) {
+      readCache.invalidatePrefix('products:');
+      readCache.invalidatePrefix('product:');
+    }
+
     return res.json({
       success: true,
       message: `Return inspection completed: ${totalNewlyRestocked} unit(s) restocked to sellable inventory, ${totalNewlyQuarantined} unit(s) placed in quarantine.`,
@@ -1256,6 +1287,8 @@ export async function inspectAndRestockReturnedOrder(req: AuthenticatedRequest, 
 export async function releaseQuarantinedItem(req: AuthenticatedRequest, res: Response) {
   let session: mongoose.ClientSession | null = null;
   let useTransaction = false;
+
+  await connectToDatabase();
 
   try {
     session = await mongoose.startSession();
@@ -1317,7 +1350,7 @@ export async function releaseQuarantinedItem(req: AuthenticatedRequest, res: Res
     if (action === 'restock') {
       // Atomically increment sellable stock
       const prodQuery = ProductModel.findOneAndUpdate(
-        { $or: [{ _id: returnItem.productId }, { slug: returnItem.slug }] },
+        buildOrderItemProductFilter(returnItem.productId, returnItem.slug),
         { $inc: { stock: releaseQty } },
         { new: true }
       );
@@ -1370,9 +1403,11 @@ export async function releaseQuarantinedItem(req: AuthenticatedRequest, res: Res
       returnItem.quarantined = returnItem.quarantinedQuantity > 0;
       returnItem.quarantineReleasedQuantity = (returnItem.quarantineReleasedQuantity || 0) + releaseQty;
 
-      const existingProduct = await ProductModel.findOne({
-        $or: [{ _id: returnItem.productId }, { slug: returnItem.slug }],
-      });
+      const existingProductQuery = ProductModel.findOne(
+        buildOrderItemProductFilter(returnItem.productId, returnItem.slug)
+      ).select('stock').lean();
+      if (useTransaction && session) existingProductQuery.session(session);
+      const existingProduct = await existingProductQuery;
 
       const scrapMovement = new InventoryMovementModel({
         productId: returnItem.productId,
@@ -1413,6 +1448,11 @@ export async function releaseQuarantinedItem(req: AuthenticatedRequest, res: Res
       await session.commitTransaction();
     } else {
       await order.save();
+    }
+
+    if (action === 'restock') {
+      readCache.invalidatePrefix('products:');
+      readCache.invalidatePrefix('product:');
     }
 
     return res.json({

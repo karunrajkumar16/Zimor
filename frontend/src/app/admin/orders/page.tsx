@@ -71,16 +71,40 @@ export default function AdminOrdersPage() {
     setMounted(true);
   }, []);
 
+  const openOrderInspector = (ord: Order) => {
+    setSelectedOrder(ord);
+    setShippingFeedback(null);
+    setShowCancelPrompt(false);
+    setCancelReason('');
+    setCancelWithRefund(false);
+    setShowRejectPrompt(false);
+    setReturnRejectReason('');
+  };
+
+  const closeOrderInspector = () => {
+    setSelectedOrder(null);
+    setShowCancelPrompt(false);
+    setCancelReason('');
+    setCancelWithRefund(false);
+    setShowRejectPrompt(false);
+    setReturnRejectReason('');
+  };
+
   const fetchOrders = async () => {
     setLoading(true);
+    setShippingFeedback(null);
     try {
       const res = await apiFetch('/api/orders');
-      const data = await res.json();
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        throw new Error(data.error || 'Failed to load orders');
+      }
       if (data.orders) {
         setOrders(data.orders);
       }
-    } catch (err) {
+    } catch (err: any) {
       console.error('Failed to load orders', err);
+      setShippingFeedback({ type: 'error', message: err?.message || 'Unable to load orders right now.' });
     } finally {
       setLoading(false);
     }
@@ -96,7 +120,7 @@ export default function AdminOrdersPage() {
     setShippingFeedback(null);
     try {
       const res = await apiFetch(`/api/shipping/orders/${orderId}/track`);
-      const data = await res.json();
+      const data = await res.json().catch(() => ({}));
       if (res.ok && data.order) {
         setOrders((prev) =>
           prev.map((o) => (o.id === orderId || o.orderNumber === orderId ? data.order : o))
@@ -478,13 +502,34 @@ export default function AdminOrdersPage() {
             onClick={() => {
               fetchOrders();
             }}
+            disabled={loading}
             title="Refresh orders"
-            className="p-2 rounded-lg border border-[#E2E8F0] dark:border-[#2E3A47] bg-white dark:bg-[#1E1C1A] text-[#64748B] dark:text-[#94A3B8] hover:text-[#1C2434] dark:hover:text-white transition-colors cursor-pointer"
+            className="p-2 rounded-lg border border-[#E2E8F0] dark:border-[#2E3A47] bg-white dark:bg-[#1E1C1A] text-[#64748B] dark:text-[#94A3B8] hover:text-[#1C2434] dark:hover:text-white transition-colors cursor-pointer disabled:opacity-50"
           >
-            <RefreshCw className="w-4 h-4" />
+            <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
           </button>
         </div>
       </div>
+
+      {/* Table-level Feedback Banner (visible even when no order drawer is open) */}
+      {shippingFeedback && !selectedOrder && (
+        <div
+          className={`p-3.5 rounded-lg border text-xs flex items-center justify-between gap-3 ${
+            shippingFeedback.type === 'success'
+              ? 'bg-[#2E7D5A]/15 border-[#2E7D5A]/30 text-[#2E7D5A] dark:text-[#52B788]'
+              : 'bg-[#B9382C]/15 border-[#B9382C]/30 text-[#B9382C] dark:text-[#F28B82]'
+          }`}
+        >
+          <span className="font-medium">{shippingFeedback.message}</span>
+          <button
+            type="button"
+            onClick={() => fetchOrders()}
+            className="px-2.5 py-1 rounded border border-current/30 hover:bg-black/5 font-semibold shrink-0 cursor-pointer"
+          >
+            Retry
+          </button>
+        </div>
+      )}
 
       {/* Main Container */}
       <div className={`rounded-xl border overflow-hidden ${cardBg}`}>
@@ -584,10 +629,7 @@ export default function AdminOrdersPage() {
                       className={`transition-colors cursor-pointer ${
                         isDark ? 'hover:bg-[#25221F]' : 'hover:bg-[#F8FAFC]'
                       }`}
-                      onClick={() => {
-                        setSelectedOrder(ord);
-                        setShippingFeedback(null);
-                      }}
+                      onClick={() => openOrderInspector(ord)}
                     >
                       {/* 1. Order ID */}
                       <td className="py-3.5 px-4 font-mono font-bold text-[#5146E5] dark:text-[#818CF8]">
@@ -629,6 +671,7 @@ export default function AdminOrdersPage() {
                               }
                               alt={ord.items?.[0]?.name || 'Product'}
                               fill
+                              sizes="32px"
                               className="object-cover"
                             />
                           </div>
@@ -693,8 +736,7 @@ export default function AdminOrdersPage() {
                         <button
                           onClick={(e) => {
                             e.stopPropagation();
-                            setSelectedOrder(ord);
-                            setShippingFeedback(null);
+                            openOrderInspector(ord);
                           }}
                           className="px-3 py-1 rounded bg-[#FAF7F2] dark:bg-[#1E1C1A] text-xs font-semibold hover:bg-[#EFEAE2] dark:hover:bg-[#2A2724] border border-[#E5DFD7] dark:border-[#36312C] text-[#24211F] dark:text-[#E8E1DA] transition-colors cursor-pointer"
                         >
@@ -716,10 +758,12 @@ export default function AdminOrdersPage() {
 
         return (
           <div
-            className="fixed inset-0 z-[9999] flex justify-end bg-black/60 backdrop-blur-xs animate-fadeIn admin-panel-theme"
+            className={`fixed inset-0 z-[9999] flex justify-end bg-black/60 backdrop-blur-xs animate-fadeIn admin-panel-theme ${
+              isDark ? 'dark admin-dark' : 'admin-light'
+            }`}
             onClick={(e) => {
               if (e.target === e.currentTarget) {
-                setSelectedOrder(null);
+                closeOrderInspector();
               }
             }}
           >
@@ -779,7 +823,7 @@ export default function AdminOrdersPage() {
                       </button>
                       <button
                         type="button"
-                        onClick={() => setSelectedOrder(null)}
+                        onClick={closeOrderInspector}
                         title="Close inspection"
                         aria-label="Close inspection"
                         className="h-8 w-8 rounded-md hover:bg-[#FAF7F2] dark:hover:bg-[#24211F] text-[#8C837A] dark:text-[#8A837C] hover:text-[#24211F] dark:hover:text-[#E8E1DA] transition-colors cursor-pointer flex items-center justify-center"
@@ -1292,6 +1336,7 @@ export default function AdminOrdersPage() {
                             }
                             alt={it.name}
                             fill
+                            sizes="48px"
                             className="object-cover"
                           />
                         </div>
@@ -1535,7 +1580,7 @@ export default function AdminOrdersPage() {
                                 rel="noopener noreferrer"
                                 className="block relative w-16 h-16 rounded border border-[#E5DFD7] dark:border-[#36312C] overflow-hidden hover:opacity-80 transition-opacity"
                               >
-                                <Image src={url} alt={`Evidence ${idx + 1}`} fill className="object-cover" />
+                                <Image src={url} alt={`Evidence ${idx + 1}`} fill sizes="64px" className="object-cover" />
                               </a>
                             ))}
                           </div>
@@ -1787,7 +1832,7 @@ export default function AdminOrdersPage() {
               <div className="pt-6">
                 <button
                   type="button"
-                  onClick={() => setSelectedOrder(null)}
+                  onClick={closeOrderInspector}
                   className="w-full py-2.5 rounded bg-[#24211F] text-[#FAF7F2] dark:bg-[#FAF7F2] dark:text-[#24211F] font-semibold text-xs hover:opacity-90 transition-opacity cursor-pointer"
                 >
                   Close Inspector

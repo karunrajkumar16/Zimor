@@ -71,6 +71,9 @@ const NotificationSchema = new Schema(
   { timestamps: true }
 );
 
+NotificationSchema.index({ createdAt: -1 });
+NotificationSchema.index({ read: 1, createdAt: -1 });
+
 export const NotificationModel: Model<NotificationDocument> =
   mongoose.models.Notification ||
   mongoose.model<NotificationDocument>('Notification', NotificationSchema);

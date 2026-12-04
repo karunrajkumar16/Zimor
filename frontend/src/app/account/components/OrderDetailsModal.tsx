@@ -52,7 +52,24 @@ export const OrderDetailsModal: React.FC<OrderDetailsModalProps> = ({
 
   useEffect(() => {
     setOrder(initialOrder);
+    setShowReturnForm(false);
+    setReturnType('return');
+    setReturnReason('Damaged on Arrival (Transit Damage)');
+    setReturnDetails('');
+    setReturnPhotoUrl('');
+    setReturnFeedback(null);
+    setInvoiceFeedback(null);
+    setTrackingFeedback(null);
   }, [initialOrder]);
+
+  useEffect(() => {
+    if (!order) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [order, onClose]);
 
   if (!order) return null;
 
@@ -183,12 +200,18 @@ export const OrderDetailsModal: React.FC<OrderDetailsModalProps> = ({
 
   return (
     <div
+      data-lenis-prevent
       className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs animate-fadeIn"
       role="dialog"
       aria-modal="true"
       aria-labelledby="order-details-title"
+      onClick={onClose}
     >
-      <div className="bg-white max-w-2xl w-full border border-[#000000]/10 max-h-[92vh] flex flex-col shadow-2xl">
+      <div
+        data-lenis-prevent
+        onClick={(e) => e.stopPropagation()}
+        className="bg-white max-w-2xl w-full border border-[#000000]/10 max-h-[92vh] flex flex-col shadow-2xl"
+      >
         {/* Header */}
         <div className="flex items-center justify-between p-5 sm:p-6 border-b border-[#000000]/10 bg-[#FAF8F5]">
           <div>

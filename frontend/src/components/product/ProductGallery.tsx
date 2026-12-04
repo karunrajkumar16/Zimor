@@ -214,7 +214,7 @@ export const ProductGallery: React.FC<ProductGalleryProps> = ({ images, productN
       {/* FULLSCREEN LIGHTBOX MODAL (Shared Clean White/Dark View)     */}
       {/* ============================================================ */}
       {isLightboxOpen && (
-        <div className="fixed inset-0 z-50 bg-black/95 flex flex-col items-center justify-between p-4 sm:p-6 backdrop-blur-md">
+        <div data-lenis-prevent className="fixed inset-0 z-50 bg-black/95 flex flex-col items-center justify-between p-4 sm:p-6 backdrop-blur-md">
           {/* Top Bar */}
           <div className="w-full flex items-center justify-between text-white/90 max-w-6xl">
             <span className="text-xs sm:text-sm font-medium tracking-wide">

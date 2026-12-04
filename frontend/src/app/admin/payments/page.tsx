@@ -28,7 +28,6 @@ import {
   SlidersHorizontal,
   ChevronDown,
 } from 'lucide-react';
-import * as XLSX from 'xlsx';
 import { apiFetch } from '@/lib/api';
 import { useAdminTheme } from '@/context/AdminThemeContext';
 import { downloadOrderTaxInvoice } from '@/lib/invoiceDownload';
@@ -85,6 +84,13 @@ export default function AdminPaymentsPage() {
 
   const actionMenuRef = useRef<HTMLDivElement | null>(null);
   const filterDropdownRef = useRef<HTMLDivElement | null>(null);
+  const copyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (copyTimerRef.current) clearTimeout(copyTimerRef.current);
+    };
+  }, []);
 
   // Close menus on outside click
   useEffect(() => {
@@ -104,12 +110,16 @@ export default function AdminPaymentsPage() {
     setLoading(true);
     try {
       const res = await apiFetch('/api/payments');
-      const data = await res.json();
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        throw new Error(data.error || 'Failed to load transaction records');
+      }
       if (data.payments) {
         setPayments(data.payments);
       }
-    } catch (err) {
+    } catch (err: any) {
       console.warn('Failed to load transaction records', err);
+      setFeedbackMessage({ type: 'error', text: err?.message || 'Unable to load payment records.' });
     } finally {
       setLoading(false);
     }
@@ -289,8 +299,8 @@ export default function AdminPaymentsPage() {
     });
   };
 
-  // Export to Excel (.xlsx) function using SheetJS (xlsx)
-  const handleExportExcel = (exportOnlySelected = false) => {
+  // Export to Excel (.xlsx) function using dynamically loaded SheetJS (xlsx)
+  const handleExportExcel = async (exportOnlySelected = false) => {
     const recordsToExport = exportOnlySelected
       ? filtered.filter((p) => selectedIds.has(p.id))
       : filtered;
@@ -302,6 +312,7 @@ export default function AdminPaymentsPage() {
 
     setExporting(true);
     try {
+      const XLSX = await import('xlsx');
       const exportData = recordsToExport.map((tx) => {
         const isTestRecord = Boolean(
           tx.isTest ||
@@ -420,9 +431,16 @@ export default function AdminPaymentsPage() {
   };
 
   const copyToClipboard = (text: string, id: string) => {
-    navigator.clipboard.writeText(text);
-    setCopiedId(id);
-    setTimeout(() => setCopiedId(null), 2000);
+    if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
+      navigator.clipboard
+        .writeText(text)
+        .then(() => {
+          setCopiedId(id);
+          if (copyTimerRef.current) clearTimeout(copyTimerRef.current);
+          copyTimerRef.current = setTimeout(() => setCopiedId(null), 2000);
+        })
+        .catch(() => {});
+    }
   };
 
   const cardBg = isDark
@@ -458,8 +476,9 @@ export default function AdminPaymentsPage() {
           <div className="flex items-center gap-2">
             <button
               onClick={fetchPayments}
+              disabled={loading}
               title="Refresh transaction data"
-              className="p-2 rounded-lg border border-[#E5DFD7] dark:border-[#36312C] text-[#64748B] dark:text-[#94A3B8] hover:text-[#1C2434] dark:hover:text-white transition-colors cursor-pointer"
+              className="p-2 rounded-lg border border-[#E5DFD7] dark:border-[#36312C] text-[#64748B] dark:text-[#94A3B8] hover:text-[#1C2434] dark:hover:text-white transition-colors cursor-pointer disabled:opacity-50"
             >
               <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
             </button>
@@ -635,7 +654,7 @@ export default function AdminPaymentsPage() {
               {/* Filter Popover Dropdown */}
               {isFilterOpen && (
                 <div
-                  className={`absolute right-0 mt-2 w-72 rounded-xl shadow-xl border p-4 z-30 space-y-3.5 ${
+                  className={`absolute right-0 mt-2 w-[calc(100vw-2rem)] max-w-72 sm:w-72 rounded-xl shadow-xl border p-4 z-30 space-y-3.5 ${
                     isDark ? 'bg-[#1E1C1A] border-[#36312C]' : 'bg-[#FFFFFF] border-[#E5DFD7]'
                   }`}
                 >
@@ -649,6 +668,7 @@ export default function AdminPaymentsPage() {
                         setModeFilter('all');
                         setCustomStartDate('');
                         setCustomEndDate('');
+                        setCurrentPage(1);
                       }}
                       className="text-xs text-[#5146E5] hover:underline cursor-pointer"
                     >
@@ -721,7 +741,10 @@ export default function AdminPaymentsPage() {
                           <input
                             type="date"
                             value={customStartDate}
-                            onChange={(e) => setCustomStartDate(e.target.value)}
+                            onChange={(e) => {
+                              setCustomStartDate(e.target.value);
+                              setCurrentPage(1);
+                            }}
                             className={`w-full px-2 py-1 border rounded text-xs ${
                               isDark
                                 ? 'bg-[#25221F] border-[#36312C] text-[#E2E8F0]'
@@ -734,7 +757,10 @@ export default function AdminPaymentsPage() {
                           <input
                             type="date"
                             value={customEndDate}
-                            onChange={(e) => setCustomEndDate(e.target.value)}
+                            onChange={(e) => {
+                              setCustomEndDate(e.target.value);
+                              setCurrentPage(1);
+                            }}
                             className={`w-full px-2 py-1 border rounded text-xs ${
                               isDark
                                 ? 'bg-[#25221F] border-[#36312C] text-[#E2E8F0]'
@@ -955,7 +981,10 @@ export default function AdminPaymentsPage() {
 
                       {/* Actions (...) */}
                       <td className="py-4 px-6 text-right relative">
-                        <div className="relative inline-block text-left">
+                        <div
+                          ref={actionMenuOpenId === tx.id ? actionMenuRef : undefined}
+                          className="relative inline-block text-left"
+                        >
                           <button
                             type="button"
                             onClick={(e) => {
@@ -971,7 +1000,6 @@ export default function AdminPaymentsPage() {
                           {/* Action Popover Menu */}
                           {actionMenuOpenId === tx.id && (
                             <div
-                              ref={actionMenuRef}
                               className={`absolute right-0 mt-1 w-48 rounded-lg shadow-lg border py-1.5 z-30 ${
                                 isDark ? 'bg-[#1E1C1A] border-[#36312C]' : 'bg-[#FFFFFF] border-[#E2E8F0]'
                               }`}

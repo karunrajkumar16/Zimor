@@ -1,9 +1,13 @@
 import { Request, Response } from 'express';
 import { getDatabaseProvider } from '../db/index.js';
 import { setPublicCacheHeaders } from '../utils/cacheHeaders.js';
+import { readCache } from '../utils/readCache.js';
 
 export async function getCategories(req: Request, res: Response) {
   try {
+    if (req.query.fresh === '1') {
+      readCache.invalidatePrefix('categories:');
+    }
     const db = await getDatabaseProvider();
     const categories = await db.getCategories();
     setPublicCacheHeaders(req, res, 60, 300);

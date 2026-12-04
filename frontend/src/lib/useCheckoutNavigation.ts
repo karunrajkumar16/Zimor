@@ -102,6 +102,7 @@ export function useCheckoutNavigation({
 
       if (pathname === '/checkout') {
         resetNavigation();
+        onArrivedAtCheckout?.();
         return;
       }
 
@@ -125,7 +126,7 @@ export function useCheckoutNavigation({
         }
       }, 2800);
     },
-    [hasItems, onBeforeNavigate, pathname, router, resetNavigation, clearTimer]
+    [hasItems, onArrivedAtCheckout, onBeforeNavigate, pathname, router, resetNavigation, clearTimer]
   );
 
   return {

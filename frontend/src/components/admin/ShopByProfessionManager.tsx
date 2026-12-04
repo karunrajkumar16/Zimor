@@ -100,6 +100,19 @@ export function ShopByProfessionManager() {
   const [notification, setNotification] = useState<VisualMediaNotice | null>(null);
 
   const fileInputRefs = useRef<Partial<Record<VariantKey, HTMLInputElement | null>>>({});
+  const selectionSeqRef = useRef<Partial<Record<VariantKey, number>>>({});
+  const stagedFilesRef = useRef(stagedFiles);
+  stagedFilesRef.current = stagedFiles;
+
+  useEffect(() => {
+    return () => {
+      Object.values(stagedFilesRef.current).forEach((entry) => {
+        if (entry?.previewUrl?.startsWith('blob:')) {
+          URL.revokeObjectURL(entry.previewUrl);
+        }
+      });
+    };
+  }, []);
 
   const cardSurface = isDark
     ? 'bg-[#191715] border-[#2B2723]'
@@ -138,8 +151,7 @@ export function ShopByProfessionManager() {
   }, [fetchProfessionCards]);
 
   const activeViewportMode = viewportModes[selectedCardId] || 'desktop';
-  const activeUploadVariant: 'desktop' | 'mobile' =
-    activeViewportMode === 'mobile' ? 'mobile' : editVariant;
+  const activeUploadVariant: 'desktop' | 'mobile' = editVariant;
   const publishedCard = publishedMap?.[selectedCardId];
   const draftCard = draftMap?.[selectedCardId];
   const stagedDesktop = stagedFiles[`${selectedCardId}:desktop`];
@@ -194,7 +206,13 @@ export function ShopByProfessionManager() {
     const ext = file.name.toLowerCase();
     const isImage =
       file.type.startsWith('image/') || /\.(webp|png|jpe?g)$/i.test(ext);
+    const vKey: VariantKey = `${cardId}:${variant}`;
+    const seq = (selectionSeqRef.current[vKey] || 0) + 1;
+    selectionSeqRef.current[vKey] = seq;
     if (!isImage) {
+      if (fileInputRefs.current[vKey]) {
+        fileInputRefs.current[vKey]!.value = '';
+      }
       setNotification({
         type: 'warning',
         text: 'Please choose a valid WebP, PNG, or JPG image file.',
@@ -206,28 +224,34 @@ export function ShopByProfessionManager() {
     let detectedDims: { width: number; height: number } | undefined;
     try {
       const prepared = await prepareImageForUpload(file, PROFESSION_UPLOAD_SPECS[variant]);
+      if (selectionSeqRef.current[vKey] !== seq) return;
       finalFile = prepared.file;
       if (prepared.width && prepared.height) {
         detectedDims = { width: prepared.width, height: prepared.height };
       }
     } catch (optErr: any) {
+      if (selectionSeqRef.current[vKey] !== seq) return;
+      if (fileInputRefs.current[vKey]) {
+        fileInputRefs.current[vKey]!.value = '';
+      }
       setNotification({
         type: 'warning',
         text: optErr?.message || 'Unable to process selected image.',
       });
       return;
     }
-
-    const vKey: VariantKey = `${cardId}:${variant}`;
-    if (stagedFiles[vKey]?.previewUrl) {
-      URL.revokeObjectURL(stagedFiles[vKey]!.previewUrl);
-    }
+    if (selectionSeqRef.current[vKey] !== seq) return;
 
     const previewUrl = URL.createObjectURL(finalFile);
-    setStagedFiles((curr) => ({
-      ...curr,
-      [vKey]: { file: finalFile, previewUrl, dimensions: detectedDims },
-    }));
+    setStagedFiles((curr) => {
+      if (curr[vKey]?.previewUrl?.startsWith('blob:')) {
+        URL.revokeObjectURL(curr[vKey]!.previewUrl);
+      }
+      return {
+        ...curr,
+        [vKey]: { file: finalFile, previewUrl, dimensions: detectedDims },
+      };
+    });
     setNotification(null);
   };
 
@@ -464,8 +488,9 @@ export function ShopByProfessionManager() {
             <button
               key={id}
               type="button"
+              disabled={publishingCard !== null || resettingCard !== null}
               onClick={() => setSelectedCardId(id)}
-              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium border transition-colors cursor-pointer ${
+              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium border transition-colors cursor-pointer disabled:opacity-50 ${
                 isSelected
                   ? 'border-[#5146E5] bg-[#5146E5]/10 text-[#1C2434] dark:text-[#F5F5F4]'
                   : 'border-[#EAE5DC] dark:border-[#2B2723] bg-white dark:bg-[#191715] text-[#5A534E] dark:text-[#B4B4B4] hover:border-[#5146E5]/50 hover:text-[#1C2434] dark:hover:text-[#F5F5F4]'
@@ -559,7 +584,12 @@ export function ShopByProfessionManager() {
                   <div className="inline-flex rounded-md bg-[#F4F1EB] dark:bg-[#141210] p-0.5 text-[11px]">
                     <button
                       type="button"
-                      onClick={() => setEditVariant('desktop')}
+                      onClick={() => {
+                        setEditVariant('desktop');
+                        if (activeViewportMode === 'mobile') {
+                          setViewportModes((curr) => ({ ...curr, [selectedCardId]: 'desktop' }));
+                        }
+                      }}
                       className={`px-2 py-0.5 rounded cursor-pointer transition-colors ${
                         activeUploadVariant === 'desktop'
                           ? 'bg-white dark:bg-[#282420] text-[#1C2434] dark:text-[#F5F5F4] font-medium shadow-2xs'
@@ -570,7 +600,12 @@ export function ShopByProfessionManager() {
                     </button>
                     <button
                       type="button"
-                      onClick={() => setEditVariant('mobile')}
+                      onClick={() => {
+                        setEditVariant('mobile');
+                        if (activeViewportMode === 'desktop') {
+                          setViewportModes((curr) => ({ ...curr, [selectedCardId]: 'mobile' }));
+                        }
+                      }}
                       className={`px-2 py-0.5 rounded cursor-pointer transition-colors ${
                         activeUploadVariant === 'mobile'
                           ? 'bg-white dark:bg-[#282420] text-[#1C2434] dark:text-[#F5F5F4] font-medium shadow-2xs'

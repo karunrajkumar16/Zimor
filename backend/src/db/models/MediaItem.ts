@@ -34,5 +34,8 @@ const MediaItemSchema = new Schema(
   }
 );
 
+MediaItemSchema.index({ createdAt: -1 });
+MediaItemSchema.index({ folder: 1, createdAt: -1 });
+
 export const MediaItemModel: Model<MediaItemDocument> =
   mongoose.models.MediaItem || mongoose.model<MediaItemDocument>('MediaItem', MediaItemSchema);

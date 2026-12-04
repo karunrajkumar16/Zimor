@@ -298,18 +298,40 @@ export async function createShipmentForOrder(req: Request, res: Response) {
     const pickupDetails = await shiprocket.getPrimaryPickupDetails();
     const selectedPickupLocation = pickupLocation || order.pickupLocation || pickupDetails.nickname || 'Primary';
 
-    // Parse product dimensions and weight
+    // Batch-fetch product dimensions and SKUs in a single query instead of N+1 roundtrips
+    const lookupIds: string[] = [];
+    const lookupSlugs: string[] = [];
+    for (const item of order.items) {
+      if (item.productId && mongoose.Types.ObjectId.isValid(String(item.productId))) {
+        lookupIds.push(String(item.productId));
+      }
+      if (item.slug) {
+        lookupSlugs.push(String(item.slug));
+      }
+    }
+    const productOr: any[] = [];
+    if (lookupIds.length > 0) productOr.push({ _id: { $in: Array.from(new Set(lookupIds)) } });
+    if (lookupSlugs.length > 0) productOr.push({ slug: { $in: Array.from(new Set(lookupSlugs)) } });
+
+    const productLookupMap = new Map<string, any>();
+    if (productOr.length > 0) {
+      const prods = await ProductModel.find({ $or: productOr })
+        .select('_id slug sku dimensions')
+        .lean();
+      for (const p of prods) {
+        productLookupMap.set(String((p as any)._id), p);
+        if ((p as any).slug) productLookupMap.set(String((p as any).slug), p);
+      }
+    }
+
     let totalWeight = 0;
     const shipmentItems: any[] = [];
 
     for (const item of order.items) {
-      let prod: any = null;
-      if (item.productId && mongoose.Types.ObjectId.isValid(String(item.productId))) {
-        prod = await ProductModel.findById(item.productId).lean();
-      }
-      if (!prod && item.slug) {
-        prod = await ProductModel.findOne({ slug: item.slug }).lean();
-      }
+      const prod =
+        productLookupMap.get(String(item.productId || '')) ||
+        productLookupMap.get(String(item.slug || '')) ||
+        null;
 
       const dims = shiprocket.parseProductDimensions(prod?.dimensions || (item as any).dimensions);
       const itemWeight = (item as any).weight || dims.weight;
@@ -1024,8 +1046,6 @@ export async function handleShiprocketWebhook(req: Request, res: Response) {
     return res.status(401).json({ error: 'Unauthorized: Invalid or missing x-api-key header' });
   }
 
-  res.status(200).json({ status: 'ok', received: true });
-
   try {
     await connectToDatabase();
     const payload = req.body;
@@ -1037,7 +1057,7 @@ export async function handleShiprocketWebhook(req: Request, res: Response) {
 
     if (!awb && !shipmentId && !orderNumber) {
       console.warn('[Shiprocket Webhook] Ignored: Missing shipment identifiers');
-      return;
+      return res.status(200).json({ status: 'ok', received: true, ignored: true });
     }
 
     const matchingConditions: any[] = [];
@@ -1068,7 +1088,7 @@ export async function handleShiprocketWebhook(req: Request, res: Response) {
 
     if (!order) {
       console.warn('[Shiprocket Webhook] No registered Shiprocket order found matching identifiers:', { awb, shipmentId, orderNumber });
-      return;
+      return res.status(200).json({ status: 'ok', received: true, ignored: true });
     }
 
     // Security: Test/Demo isolation
@@ -1079,7 +1099,7 @@ export async function handleShiprocketWebhook(req: Request, res: Response) {
     );
     if (isPayloadTest && !order.isDemo && order.paymentMode !== 'test' && !order.isDemoLogistics) {
       console.warn('[Shiprocket Webhook] Prevented test payload from mutating genuine production order:', order.orderNumber);
-      return;
+      return res.status(200).json({ status: 'ok', received: true, ignored: true });
     }
 
     // Webhook Deduplication Guard
@@ -1091,7 +1111,7 @@ export async function handleShiprocketWebhook(req: Request, res: Response) {
 
     if (order.shiprocketWebhookEventsProcessed && order.shiprocketWebhookEventsProcessed.includes(String(eventId))) {
       console.log(`[Shiprocket Webhook] Duplicate event ignored (Event ID: ${eventId}) for order ${order.orderNumber}`);
-      return;
+      return res.status(200).json({ status: 'ok', received: true, duplicate: true });
     }
 
     if (!order.shiprocketWebhookEventsProcessed) {
@@ -1117,10 +1137,11 @@ export async function handleShiprocketWebhook(req: Request, res: Response) {
 
     await order.save();
 
-    // Trigger Admin Notification based on verified status transition
+    // Trigger Admin Notification based on verified status transition (awaited so Vercel doesn't freeze it)
     const upperCurrent = String(currentStatus || '').toUpperCase();
+    let notificationPromise: Promise<any> = Promise.resolve();
     if (order.status === 'Delivered' && previousStatus !== 'Delivered') {
-      createNotification({
+      notificationPromise = createNotification({
         type: 'shipping_delivered',
         title: 'Order Delivered',
         message: `Order ${order.orderNumber} confirmed delivered via Shiprocket`,
@@ -1129,9 +1150,9 @@ export async function handleShiprocketWebhook(req: Request, res: Response) {
         metadata: { orderNumber: order.orderNumber, awb, courier: order.courierPartner },
         dedupKey: `ship_delivered_${order.orderNumber}`,
         isDemo: Boolean(order.isDemo || order.isDemoLogistics),
-      }).catch((err) => console.error('[Notification Trigger Error]', err.message));
+      });
     } else if (order.status === 'Returned' && previousStatus !== 'Returned') {
-      createNotification({
+      notificationPromise = createNotification({
         type: 'order_returned',
         title: 'Return / RTO Alert',
         message: `Order ${order.orderNumber} marked as Returned/RTO by courier`,
@@ -1140,7 +1161,7 @@ export async function handleShiprocketWebhook(req: Request, res: Response) {
         metadata: { orderNumber: order.orderNumber, awb, courier: order.courierPartner },
         dedupKey: `ship_returned_${order.orderNumber}`,
         isDemo: Boolean(order.isDemo || order.isDemoLogistics),
-      }).catch((err) => console.error('[Notification Trigger Error]', err.message));
+      });
     } else if (
       !terminalBlocked &&
       (upperCurrent.includes('PICKED UP') ||
@@ -1148,7 +1169,7 @@ export async function handleShiprocketWebhook(req: Request, res: Response) {
         upperCurrent.includes('DISPATCHED') ||
         upperCurrent.includes('AWB ASSIGNED'))
     ) {
-      createNotification({
+      notificationPromise = createNotification({
         type: 'shipping_dispatched',
         title: 'Order Picked Up / Dispatched',
         message: `Order ${order.orderNumber} update from Shiprocket (${currentStatus})`,
@@ -1157,9 +1178,9 @@ export async function handleShiprocketWebhook(req: Request, res: Response) {
         metadata: { orderNumber: order.orderNumber, awb, courier: order.courierPartner },
         dedupKey: `ship_dispatched_${order.orderNumber}_${awb || 'assigned'}`,
         isDemo: Boolean(order.isDemo || order.isDemoLogistics),
-      }).catch((err) => console.error('[Notification Trigger Error]', err.message));
+      });
     } else if (order.status === 'Cancelled' && previousStatus !== 'Cancelled') {
-      createNotification({
+      notificationPromise = createNotification({
         type: 'order_cancelled',
         title: 'Order Cancelled',
         message: `Shipment for order ${order.orderNumber} cancelled in Shiprocket`,
@@ -1168,11 +1189,14 @@ export async function handleShiprocketWebhook(req: Request, res: Response) {
         metadata: { orderNumber: order.orderNumber, awb },
         dedupKey: `ship_cancelled_${order.orderNumber}`,
         isDemo: Boolean(order.isDemo || order.isDemoLogistics),
-      }).catch((err) => console.error('[Notification Trigger Error]', err.message));
+      });
     }
+    await notificationPromise.catch((err) => console.error('[Notification Trigger Error]', err?.message || err));
 
     console.log(`[Shiprocket Webhook] Order ${order.orderNumber} successfully updated to status: ${order.status} (${order.shiprocketStatus})`);
+    return res.status(200).json({ status: 'ok', received: true });
   } catch (err: any) {
     console.error('[Shiprocket Webhook Processing Error]:', err.message);
+    return res.status(500).json({ error: err.message || 'Shiprocket webhook processing failed' });
   }
 }

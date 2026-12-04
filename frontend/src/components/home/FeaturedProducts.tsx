@@ -24,6 +24,7 @@ export const FeaturedProducts: React.FC<FeaturedProductsProps> = ({
   const { products, hydrateCatalog } = useProducts();
   const [quickViewProduct, setQuickViewProduct] = useState<Product | null>(null);
   const [activeMobileIndex, setActiveMobileIndex] = useState(0);
+  const [canScrollNext, setCanScrollNext] = useState(true);
   const trackRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -38,23 +39,42 @@ export const FeaturedProducts: React.FC<FeaturedProductsProps> = ({
     return effectiveProducts.filter((p) => p.isPublished !== false && p.isFeatured === true);
   }, [effectiveProducts]);
 
-  // Synchronize mobile active index on scroll
+  // Synchronize mobile active index & next-button availability on scroll
   const handleScroll = () => {
-    if (!trackRef.current) return;
-    const { scrollLeft, scrollWidth, clientWidth } = trackRef.current;
+    const track = trackRef.current;
+    if (!track) return;
+    const { scrollLeft, scrollWidth, clientWidth, children } = track;
     if (scrollWidth > clientWidth) {
-      const cardWidth = trackRef.current.children[0]?.clientWidth || clientWidth * 0.48;
-      const index = Math.round(scrollLeft / cardWidth);
-      setActiveMobileIndex(Math.min(featuredList.length - 1, Math.max(0, index)));
+      let closestIdx = 0;
+      let minDist = Infinity;
+      const firstOffset = (children[0] as HTMLElement | undefined)?.offsetLeft ?? 0;
+      for (let i = 0; i < children.length; i++) {
+        const child = children[i] as HTMLElement;
+        const dist = Math.abs(child.offsetLeft - firstOffset - scrollLeft);
+        if (dist < minDist) {
+          minDist = dist;
+          closestIdx = i;
+        }
+      }
+      setActiveMobileIndex(Math.min(featuredList.length - 1, Math.max(0, closestIdx)));
+      setCanScrollNext(scrollLeft + clientWidth < scrollWidth - 4);
+    } else {
+      setCanScrollNext(false);
     }
   };
 
+  useEffect(() => {
+    handleScroll();
+  }, [featuredList.length]);
+
   const scrollToProduct = (index: number) => {
-    if (!trackRef.current) return;
-    const targetCard = trackRef.current.children[index] as HTMLElement;
+    const track = trackRef.current;
+    if (!track) return;
+    const targetCard = track.children[index] as HTMLElement;
     if (targetCard) {
       targetCard.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'start' });
       setActiveMobileIndex(index);
+      setCanScrollNext(index < featuredList.length - 1);
     }
   };
 
@@ -95,8 +115,8 @@ export const FeaturedProducts: React.FC<FeaturedProductsProps> = ({
               <button
                 type="button"
                 onClick={handleNext}
-                disabled={activeMobileIndex >= featuredList.length - 2}
-                className={`w-8 h-8 rounded-full border border-line flex items-center justify-center text-ink transition-all ${activeMobileIndex >= featuredList.length - 2
+                disabled={activeMobileIndex >= featuredList.length - 1 || !canScrollNext}
+                className={`w-8 h-8 rounded-full border border-line flex items-center justify-center text-ink transition-all ${activeMobileIndex >= featuredList.length - 1 || !canScrollNext
                   ? 'opacity-30 cursor-not-allowed'
                   : 'hover:border-black hover:bg-canvas-card active:scale-95'
                   }`}

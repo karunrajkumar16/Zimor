@@ -49,6 +49,9 @@ const InventoryMovementSchema = new Schema(
   }
 );
 
+InventoryMovementSchema.index({ timestamp: -1 });
+InventoryMovementSchema.index({ createdAt: -1 });
+
 export const InventoryMovementModel: Model<InventoryMovementDocument> =
   mongoose.models.InventoryMovement ||
   mongoose.model<InventoryMovementDocument>('InventoryMovement', InventoryMovementSchema);

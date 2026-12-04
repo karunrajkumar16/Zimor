@@ -73,25 +73,45 @@ export const AnnouncementBar: React.FC = () => {
     };
   }, []);
 
-  // Auto-rotate on mobile (< 768px) every 3.2 seconds; skip timer completely on desktop/tablet
-  // or when prefers-reduced-motion is active.
+  // Auto-rotate on mobile (< 768px) every 3.2 seconds and react dynamically to viewport resize
   useEffect(() => {
     if (!items || items.length <= 1 || typeof window === 'undefined') return;
-    const isMobileViewport = window.matchMedia('(max-width: 767px)').matches;
-    const prefersReduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    if (!isMobileViewport || prefersReduced) return;
+    const mobileMq = window.matchMedia('(max-width: 767px)');
+    const reducedMq = window.matchMedia('(prefers-reduced-motion: reduce)');
 
+    let timer: ReturnType<typeof setInterval> | null = null;
     let fadeTimeout: ReturnType<typeof setTimeout> | null = null;
-    const timer = setInterval(() => {
-      setIsFading(true);
-      fadeTimeout = setTimeout(() => {
-        setCurrentIndex((prev) => (prev + 1) % items.length);
+
+    const syncRotation = () => {
+      if (timer) {
+        clearInterval(timer);
+        timer = null;
+      }
+      if (fadeTimeout) {
+        clearTimeout(fadeTimeout);
+        fadeTimeout = null;
+      }
+      if (!mobileMq.matches || reducedMq.matches) {
         setIsFading(false);
-      }, 250);
-    }, 3200);
+        return;
+      }
+      timer = setInterval(() => {
+        setIsFading(true);
+        fadeTimeout = setTimeout(() => {
+          setCurrentIndex((prev) => (prev + 1) % items.length);
+          setIsFading(false);
+        }, 250);
+      }, 3200);
+    };
+
+    syncRotation();
+    mobileMq.addEventListener('change', syncRotation);
+    reducedMq.addEventListener('change', syncRotation);
     return () => {
-      clearInterval(timer);
+      if (timer) clearInterval(timer);
       if (fadeTimeout) clearTimeout(fadeTimeout);
+      mobileMq.removeEventListener('change', syncRotation);
+      reducedMq.removeEventListener('change', syncRotation);
     };
   }, [items]);
 

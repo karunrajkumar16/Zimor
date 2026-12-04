@@ -35,7 +35,7 @@ export async function downloadOrderTaxInvoice(orderNumber: string): Promise<{ su
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
-    window.URL.revokeObjectURL(blobUrl);
+    setTimeout(() => window.URL.revokeObjectURL(blobUrl), 1000);
 
     return { success: true };
   } catch (err: any) {

@@ -33,14 +33,21 @@ export function normalizeProduct(p: any): Product {
   };
 }
 
-async function fetchJsonWithRevalidate<T>(endpoint: string, revalidate = DEFAULT_REVALIDATE_SECONDS): Promise<T | null> {
+async function fetchJsonWithRevalidate<T>(
+  endpoint: string,
+  revalidate = DEFAULT_REVALIDATE_SECONDS,
+  tags: string[] = []
+): Promise<T | null> {
   try {
     const freshEndpoint = endpoint.includes('?') ? `${endpoint}&fresh=1` : `${endpoint}?fresh=1`;
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), 6000);
     try {
       const res = await fetch(apiUrl(freshEndpoint), {
-        next: { revalidate },
+        next: {
+          revalidate,
+          ...(tags.length > 0 ? { tags } : {}),
+        },
         signal: controller.signal,
       });
       if (!res.ok) return null;
@@ -55,7 +62,9 @@ async function fetchJsonWithRevalidate<T>(endpoint: string, revalidate = DEFAULT
 
 export async function getHomepageContentServer(): Promise<Record<string, any> | null> {
   const json = await fetchJsonWithRevalidate<{ content?: { data?: Record<string, any> } }>(
-    '/api/content/homepage'
+    '/api/content/homepage',
+    DEFAULT_REVALIDATE_SECONDS,
+    ['api-content']
   );
   return json?.content?.data || null;
 }
@@ -66,8 +75,8 @@ export async function getStorefrontCatalogServer(): Promise<{
   categories: Category[];
 }> {
   const [prodJson, catJson] = await Promise.all([
-    fetchJsonWithRevalidate<{ products?: any[] }>('/api/products'),
-    fetchJsonWithRevalidate<{ categories?: Category[] }>('/api/categories'),
+    fetchJsonWithRevalidate<{ products?: any[] }>('/api/products', DEFAULT_REVALIDATE_SECONDS, ['api-products']),
+    fetchJsonWithRevalidate<{ categories?: Category[] }>('/api/categories', DEFAULT_REVALIDATE_SECONDS, ['api-categories']),
   ]);
 
   const rawProducts = Array.isArray(prodJson?.products) ? prodJson!.products : [];
@@ -80,7 +89,9 @@ export async function getStorefrontCatalogServer(): Promise<{
 
 export async function getProductBySlugServer(slug: string): Promise<Product | null> {
   const json = await fetchJsonWithRevalidate<{ product?: any }>(
-    `/api/products/slug/${encodeURIComponent(slug)}`
+    `/api/products/slug/${encodeURIComponent(slug)}`,
+    DEFAULT_REVALIDATE_SECONDS,
+    ['api-products']
   );
   if (!json?.product) return null;
   if (json.product.isPublished === false) return null;
@@ -89,7 +100,9 @@ export async function getProductBySlugServer(slug: string): Promise<Product | nu
 
 export async function getProductReviewsServer(slug: string): Promise<CustomerReview[]> {
   const json = await fetchJsonWithRevalidate<{ reviews?: CustomerReview[] }>(
-    `/api/reviews?slug=${encodeURIComponent(slug)}`
+    `/api/reviews?slug=${encodeURIComponent(slug)}`,
+    DEFAULT_REVALIDATE_SECONDS,
+    ['api-reviews']
   );
   return Array.isArray(json?.reviews) ? json!.reviews : [];
 }
@@ -99,8 +112,16 @@ export async function getAboutPageServer(): Promise<{
   aboutMedia: Partial<AboutMediaMapping>;
 }> {
   const [contentJson, mediaJson] = await Promise.all([
-    fetchJsonWithRevalidate<{ content?: { data?: Record<string, any> } }>('/api/content/about'),
-    fetchJsonWithRevalidate<{ media?: Partial<AboutMediaMapping> }>('/api/about-media'),
+    fetchJsonWithRevalidate<{ content?: { data?: Record<string, any> } }>(
+      '/api/content/about',
+      DEFAULT_REVALIDATE_SECONDS,
+      ['api-content']
+    ),
+    fetchJsonWithRevalidate<{ media?: Partial<AboutMediaMapping> }>(
+      '/api/about-media',
+      DEFAULT_REVALIDATE_SECONDS,
+      ['api-media-config']
+    ),
   ]);
 
   return {
@@ -112,7 +133,8 @@ export async function getAboutPageServer(): Promise<{
 export async function getShopByProfessionServer(): Promise<ProfessionCardConfig[] | null> {
   const json = await fetchJsonWithRevalidate<{ cards?: ProfessionCardConfig[] }>(
     '/api/visual-media/profession',
-    15
+    15,
+    ['api-media-config']
   );
   if (!Array.isArray(json?.cards) || json!.cards.length === 0) return null;
 

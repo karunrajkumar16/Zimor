@@ -2,7 +2,7 @@
 
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import Link from 'next/link';
-import Image from 'next/image';
+import Image, { getImageProps } from 'next/image';
 import { ArrowUpRight, ChevronLeft, ChevronRight, Sparkles } from 'lucide-react';
 import { apiFetch } from '@/lib/api';
 
@@ -78,8 +78,10 @@ export const HeroBanner: React.FC<HeroBannerProps> = ({ initialSlides }) => {
     initialSlides && initialSlides.length > 0 ? initialSlides : null
   );
 
-  const [currentSlide, setCurrentSlide] = useState(0);
-  const [prevSlide, setPrevSlide] = useState(0);
+  const [{ current: currentSlide, prev: prevSlide }, setSlideState] = useState({
+    current: 0,
+    prev: 0,
+  });
   // Defer offscreen hero slide mounts well past initial load so Slide 0 LCP wins 100% of bandwidth
   const [mountedSlides, setMountedSlides] = useState<boolean>(false);
   const touchStartX = useRef<number | null>(null);
@@ -149,24 +151,21 @@ export const HeroBanner: React.FC<HeroBannerProps> = ({ initialSlides }) => {
   const totalSlides = effectiveSlides.length;
 
   const goToSlide = useCallback((nextIdx: number) => {
-    setCurrentSlide((curr) => {
-      setPrevSlide(curr);
-      return nextIdx;
-    });
+    setSlideState((s) => ({ current: nextIdx, prev: s.current }));
   }, []);
 
   const handleNext = useCallback(() => {
-    setCurrentSlide((curr) => {
-      setPrevSlide(curr);
-      return (curr + 1) % (totalSlides || 1);
-    });
+    setSlideState((s) => ({
+      current: (s.current + 1) % (totalSlides || 1),
+      prev: s.current,
+    }));
   }, [totalSlides]);
 
   const handlePrev = useCallback(() => {
-    setCurrentSlide((curr) => {
-      setPrevSlide(curr);
-      return (curr - 1 + (totalSlides || 1)) % (totalSlides || 1);
-    });
+    setSlideState((s) => ({
+      current: (s.current - 1 + (totalSlides || 1)) % (totalSlides || 1),
+      prev: s.current,
+    }));
   }, [totalSlides]);
 
   useEffect(() => {
@@ -178,8 +177,7 @@ export const HeroBanner: React.FC<HeroBannerProps> = ({ initialSlides }) => {
   // Keep currentSlide within valid bounds if slides count changes
   useEffect(() => {
     if (currentSlide >= totalSlides && totalSlides > 0) {
-      setCurrentSlide(0);
-      setPrevSlide(0);
+      setSlideState({ current: 0, prev: 0 });
     }
   }, [currentSlide, totalSlides]);
 
@@ -240,36 +238,43 @@ export const HeroBanner: React.FC<HeroBannerProps> = ({ initialSlides }) => {
               <div className="absolute inset-0 overflow-hidden bg-[#141312]">
                 {hasImage && (index === 0 || isCurrent || isPrevious || mountedSlides) ? (
                   hasDedicatedMobile ? (
-                    <>
-                      <Image
-                        src={imageUrl || mobileImageUrl}
-                        alt={titleText || 'Zimor World Editorial Campaign'}
-                        fill
-                        priority={index === 0}
-                        fetchPriority={index === 0 ? 'high' : 'low'}
-                        loading={index === 0 ? 'eager' : 'lazy'}
-                        decoding="async"
-                        sizes="100vw"
-                        className="hidden md:block object-cover object-center scale-100 transition-transform duration-[5000ms] ease-out"
-                        style={{
-                          transform: isCurrent ? 'scale(1.035)' : 'scale(1.0)',
-                        }}
-                      />
-                      <Image
-                        src={mobileImageUrl}
-                        alt={titleText || 'Zimor World Editorial Campaign'}
-                        fill
-                        priority={index === 0}
-                        fetchPriority={index === 0 ? 'high' : 'low'}
-                        loading={index === 0 ? 'eager' : 'lazy'}
-                        decoding="async"
-                        sizes="100vw"
-                        className="block md:hidden object-cover object-center scale-100 transition-transform duration-[5000ms] ease-out"
-                        style={{
-                          transform: isCurrent ? 'scale(1.035)' : 'scale(1.0)',
-                        }}
-                      />
-                    </>
+                    (() => {
+                      const desktopImg = getImageProps({
+                        src: imageUrl || mobileImageUrl,
+                        alt: titleText || 'Zimor World Editorial Campaign',
+                        fill: true,
+                        priority: index === 0,
+                        sizes: '100vw',
+                      });
+                      const mobileImg = getImageProps({
+                        src: mobileImageUrl,
+                        alt: titleText || 'Zimor World Editorial Campaign',
+                        fill: true,
+                        priority: false,
+                        sizes: '100vw',
+                      });
+                      return (
+                        <picture className="block w-full h-full">
+                          <source
+                            media="(min-width: 768px)"
+                            srcSet={desktopImg.props.srcSet || desktopImg.props.src}
+                            sizes={desktopImg.props.sizes}
+                          />
+                          <img
+                            {...mobileImg.props}
+                            alt={titleText || 'Zimor World Editorial Campaign'}
+                            fetchPriority={index === 0 ? 'high' : 'low'}
+                            loading={index === 0 ? 'eager' : 'lazy'}
+                            decoding="async"
+                            className="w-full h-full object-cover object-center scale-100 transition-transform duration-[5000ms] ease-out"
+                            style={{
+                              ...mobileImg.props.style,
+                              transform: isCurrent ? 'scale(1.035)' : 'scale(1.0)',
+                            }}
+                          />
+                        </picture>
+                      );
+                    })()
                   ) : (
                     <Image
                       src={imageUrl || mobileImageUrl}

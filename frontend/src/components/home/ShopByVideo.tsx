@@ -266,12 +266,23 @@ export const ShopByVideo: React.FC<ShopByVideoProps> = ({
     scrollContainerRef.current.scrollBy({ left: offset, behavior: 'smooth' });
   };
 
+  const addedTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(() => {
+    return () => {
+      if (addedTimerRef.current) clearTimeout(addedTimerRef.current);
+    };
+  }, []);
+
   const handleAddToCartFromVideo = (product: Product, e: React.MouseEvent) => {
     e.preventDefault();
     e.stopPropagation();
+    if (product.isComingSoon || (typeof product.stock === 'number' && product.stock <= 0)) {
+      return;
+    }
     addItem(product, 1, product.sizes?.[0] || 'Standard');
     setAddedProductId(product.id);
-    setTimeout(() => {
+    if (addedTimerRef.current) clearTimeout(addedTimerRef.current);
+    addedTimerRef.current = setTimeout(() => {
       setAddedProductId((current) => (current === product.id ? null : current));
     }, 1800);
   };
@@ -342,11 +353,11 @@ export const ShopByVideo: React.FC<ShopByVideoProps> = ({
         >
           {isLoadingReels || (isProductsLoading && effectiveProducts.length === 0)
             ? Array.from({ length: 4 }).map((_, idx) => (
-                <div
-                  key={`video-skeleton-${idx}`}
-                  className="flex-none w-[205px] sm:w-[240px] md:w-[260px] aspect-[9/16] rounded-xl bg-canvas-card animate-pulse border border-line/40"
-                />
-              ))
+              <div
+                key={`video-skeleton-${idx}`}
+                className="flex-none w-[205px] sm:w-[240px] md:w-[260px] aspect-[9/16] rounded-xl bg-canvas-card animate-pulse border border-line/40"
+              />
+            ))
             : shoppableVideos.map((item) => (
               <ShoppableVideoCard
                 key={item.id}

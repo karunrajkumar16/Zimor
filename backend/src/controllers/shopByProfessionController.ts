@@ -277,13 +277,18 @@ async function readProfessionState(): Promise<{
   baseMap: Record<ProfessionCardId, ProfessionCardConfig>;
 }> {
   const db = getDatabaseProvider();
-  const [baseMap, contents] = await Promise.all([
-    buildBaseProfessionCards(),
-    db.getContent(PROFESSION_PAGE, PROFESSION_SECTION),
-  ]);
-
+  const contents = await db.getContent(PROFESSION_PAGE, PROFESSION_SECTION);
   const record = contents.find((c) => c.section === PROFESSION_SECTION);
   const rawData = (record?.data || {}) as Record<string, any>;
+
+  const baseMap =
+    !record || !rawData.published
+      ? await buildBaseProfessionCards()
+      : {
+          everyday: { ...DEFAULT_PROFESSION_CARDS.everyday },
+          work: { ...DEFAULT_PROFESSION_CARDS.work },
+          travel: { ...DEFAULT_PROFESSION_CARDS.travel },
+        };
 
   const published = mergeCardsWithBase(baseMap, rawData.published);
   const draft = rawData.draft
@@ -343,6 +348,9 @@ function buildAdminResponse(state: {
  */
 export async function getPublishedProfessionCards(req: Request, res: Response) {
   try {
+    if (req.query.fresh === '1') {
+      readCache.invalidatePrefix(`content:${PROFESSION_PAGE}:`);
+    }
     setPublicCacheHeaders(req, res, 10, 30);
     const { published } = await readProfessionState();
     res.json({

@@ -1,6 +1,6 @@
 'use client';
 
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import { usePathname } from 'next/navigation';
 import { useProducts } from '@/context/ProductContext';
 
@@ -41,11 +41,7 @@ export function buildWhatsAppMessage(
   if (product && product.name) {
     let productUrl = product.url;
     if (!productUrl && product.slug) {
-      if (typeof window !== 'undefined' && window.location?.origin) {
-        productUrl = `${window.location.origin}/product/${product.slug}`;
-      } else {
-        productUrl = `https://www.zimorworld.com/product/${product.slug}`;
-      }
+      productUrl = `https://www.zimorworld.com/product/${product.slug}`;
     }
 
     if (productUrl) {
@@ -88,6 +84,13 @@ export function useWhatsAppUrl(options?: {
   const pathname = usePathname();
   const productContext = useProducts();
   const phone = options?.phone || DEFAULT_WHATSAPP_PHONE;
+  const [liveHref, setLiveHref] = useState<string>('');
+
+  useEffect(() => {
+    if (typeof window !== 'undefined' && window.location?.href) {
+      setLiveHref(window.location.href);
+    }
+  }, [pathname]);
 
   // If explicit product or message passed in options, use it
   if (options?.message) {
@@ -109,10 +112,8 @@ export function useWhatsAppUrl(options?: {
           .replace(/-/g, ' ')
           .replace(/\b\w/g, (c) => c.toUpperCase());
 
-      const productUrl =
-        typeof window !== 'undefined' && window.location?.href
-          ? window.location.href
-          : `https://www.zimorworld.com/product/${slug}`;
+      // Deterministic URL during SSR & initial hydration; optionally upgraded after mount
+      const productUrl = liveHref || `https://www.zimorworld.com/product/${slug}`;
 
       return getWhatsAppUrl({
         phone,

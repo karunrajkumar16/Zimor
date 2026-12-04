@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useState, useMemo } from 'react';
+import React, { useEffect, useState, useMemo, useRef } from 'react';
 import Link from 'next/link';
 import Image from 'next/image';
 import {
@@ -147,7 +147,7 @@ export default function AdminDashboardPage() {
   const [hoveredOverallIdx, setHoveredOverallIdx] = useState<number | null>(null);
 
   // Graph 2: Single Bag Deep-Dive Controls
-  const [selectedBagSlug, setSelectedBagSlug] = useState<string>('zimor-delo-tote');
+  const [selectedBagSlug, setSelectedBagSlug] = useState<string>('');
   const [singleBagPeriod, setSingleBagPeriod] = useState<'daily' | 'weekly' | 'monthly' | 'yearly'>('monthly');
   const [hoveredBagIdx, setHoveredBagIdx] = useState<number | null>(null);
 
@@ -158,19 +158,31 @@ export default function AdminDashboardPage() {
   const [dateRangeScope, setDateRangeScope] = useState<'all' | 'recent' | 'ytd'>('all');
   const [hoveredBar, setHoveredBar] = useState<{ productSlug: string; periodIdx: number } | null>(null);
 
+  const statsAbortRef = useRef<AbortController | null>(null);
+
   const fetchStats = (rangeVal: string = dateRange) => {
+    statsAbortRef.current?.abort();
+    const controller = new AbortController();
+    statsAbortRef.current = controller;
+
     setLoading(true);
     setError(null);
-    apiFetch(`/api/admin/stats?range=${rangeVal}`)
-      .then((res) => {
-        if (!res.ok) throw new Error(`HTTP ${res.status}: Failed to fetch stats`);
-        return res.json();
+    apiFetch(`/api/admin/stats?range=${rangeVal}`, { signal: controller.signal })
+      .then(async (res) => {
+        const resData = await res.json().catch(() => ({}));
+        if (!res.ok) throw new Error(resData.error || `HTTP ${res.status}: Failed to fetch stats`);
+        return resData;
       })
       .then((resData) => {
+        if (controller.signal.aborted) return;
         if (resData.success && resData.stats) {
           setData(resData.stats);
-          if (resData.stats.bagAnalytics?.length > 0 && !selectedBagSlug) {
-            setSelectedBagSlug(resData.stats.bagAnalytics[0].slug);
+          if (resData.stats.bagAnalytics?.length > 0) {
+            setSelectedBagSlug((curr) =>
+              curr && resData.stats.bagAnalytics.some((b: any) => b.slug === curr)
+                ? curr
+                : resData.stats.bagAnalytics[0].slug
+            );
           }
           if (resData.stats.comparativeAnalysis?.length > 0 && selectedProductSlugs.length === 0) {
             setSelectedProductSlugs(resData.stats.comparativeAnalysis.map((p: any) => p.slug));
@@ -180,14 +192,22 @@ export default function AdminDashboardPage() {
         }
       })
       .catch((err) => {
+        if (controller.signal.aborted || err?.name === 'AbortError') return;
         console.error('Failed fetching stats', err);
         setError(err.message || 'Unable to load analytics.');
       })
-      .finally(() => setLoading(false));
+      .finally(() => {
+        if (!controller.signal.aborted) {
+          setLoading(false);
+        }
+      });
   };
 
   useEffect(() => {
     fetchStats(dateRange);
+    return () => {
+      statsAbortRef.current?.abort();
+    };
   }, [dateRange]);
 
   // Sync product slugs when data first loads
@@ -657,8 +677,8 @@ export default function AdminDashboardPage() {
           </div>
 
           {/* Precision SVG Area Chart */}
-          <div className="pt-6 relative">
-            <div className="w-full h-72">
+          <div className="pt-6 relative overflow-x-auto scrollbar-none">
+            <div className="w-full min-w-[580px] h-72">
               {overallSeries.length > 0 ? (
                 (() => {
                   const paddingX = 40;
@@ -697,6 +717,7 @@ export default function AdminDashboardPage() {
                     <svg
                       viewBox={`0 0 ${chartW} ${chartH}`}
                       className="w-full h-full overflow-visible"
+                      onMouseLeave={() => setHoveredOverallIdx(null)}
                     >
                       {gridLines.map((ratio, idx) => {
                         const y = chartH - paddingY - ratio * (chartH - paddingY * 2);
@@ -965,8 +986,8 @@ export default function AdminDashboardPage() {
           )}
 
           {/* Combination Chart SVG (Bars + Line) */}
-          <div className="pt-6 relative">
-            <div className="w-full h-64">
+          <div className="pt-6 relative overflow-x-auto scrollbar-none">
+            <div className="w-full min-w-[580px] h-64">
               {singleBagSeries.length > 0 ? (
                 (() => {
                   const paddingX = 44;
@@ -1000,6 +1021,7 @@ export default function AdminDashboardPage() {
                     <svg
                       viewBox={`0 0 ${chartW} ${chartH}`}
                       className="w-full h-full overflow-visible"
+                      onMouseLeave={() => setHoveredBagIdx(null)}
                     >
                       {[0, 0.33, 0.66, 1].map((ratio, idx) => {
                         const y = chartH - paddingY - ratio * (chartH - paddingY * 2);
@@ -1287,7 +1309,7 @@ export default function AdminDashboardPage() {
             </div>
 
             {/* Clean Inline Legend */}
-            <div className="flex items-center gap-4 text-xs self-center">
+            <div className="flex flex-wrap items-center gap-3 sm:gap-4 text-xs self-center">
               {reportingPeriods.map((periodLabel, pIdx) => {
                 const colorConfig = periodColors[pIdx % periodColors.length];
                 return (
@@ -1306,8 +1328,8 @@ export default function AdminDashboardPage() {
           </div>
 
           {/* SVG Grouped Vertical Clustered Column Chart */}
-          <div className="pt-6 relative">
-            <div className="w-full h-[360px] sm:h-[420px]">
+          <div className="pt-6 relative overflow-x-auto scrollbar-none">
+            <div className="w-full min-w-[640px] h-[360px] sm:h-[420px]">
               {activeClusteredProducts.length > 0 ? (
                 (() => {
                   const chartW = 860;
@@ -1335,6 +1357,7 @@ export default function AdminDashboardPage() {
                     <svg
                       viewBox={`0 0 ${chartW} ${chartH}`}
                       className="w-full h-full overflow-visible"
+                      onMouseLeave={() => setHoveredBar(null)}
                     >
                       {/* Left Y-Axis Title */}
                       <text

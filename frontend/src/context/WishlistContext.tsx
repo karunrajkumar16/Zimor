@@ -32,7 +32,10 @@ export const WishlistProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     try {
       const saved = localStorage.getItem(STORAGE_KEY);
       if (saved) {
-        setWishlistIds(JSON.parse(saved));
+        const parsed = JSON.parse(saved);
+        if (Array.isArray(parsed)) {
+          setWishlistIds(parsed.filter((id): id is string => typeof id === 'string'));
+        }
       }
     } catch (e) {
       console.error('Failed reading wishlist from localStorage', e);

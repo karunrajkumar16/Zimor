@@ -106,6 +106,7 @@ export default async function ProductPage({
       <ProductDetailView
         product={product}
         initialProducts={catalog.products}
+        initialCategories={catalog.categories}
         initialReviews={reviews}
       />
     </>

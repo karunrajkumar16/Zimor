@@ -38,7 +38,7 @@ export async function syncProductReviewStats(productSlug: string): Promise<Revie
   if (!productSlug) return null;
   await connectToDatabase();
 
-  const product = await ProductModel.findOne({ slug: productSlug }).lean();
+  const product = await ProductModel.findOne({ slug: productSlug }).select('_id').lean();
   const productId = product?._id?.toString();
 
   const matchQuery = productId
@@ -74,18 +74,71 @@ export async function syncAllProductReviewStats(): Promise<
   Array<{ slug: string; name: string; numReviews: number; averageRating: number }>
 > {
   await connectToDatabase();
-  const products = await ProductModel.find({}).select('_id slug name').lean();
+  const [products, approvedDocs] = await Promise.all([
+    ProductModel.find({}).select('_id slug name').lean(),
+    ReviewModel.find({ status: 'approved' }).select('productSlug productId rating').lean(),
+  ]);
+
+  const bySlugOrId = new Map<string, Array<{ rating: number }>>();
+  for (const rev of approvedDocs as any[]) {
+    if (rev.productSlug) {
+      const list = bySlugOrId.get(`slug:${rev.productSlug}`) || [];
+      list.push({ rating: Number(rev.rating || 0) });
+      bySlugOrId.set(`slug:${rev.productSlug}`, list);
+    }
+    if (rev.productId) {
+      const list = bySlugOrId.get(`id:${rev.productId}`) || [];
+      list.push({ rating: Number(rev.rating || 0) });
+      bySlugOrId.set(`id:${rev.productId}`, list);
+    }
+  }
+
+  const bulkOps: any[] = [];
   const results: Array<{ slug: string; name: string; numReviews: number; averageRating: number }> = [];
 
-  for (const p of products) {
-    const stats = await syncProductReviewStats(p.slug);
+  for (const p of products as any[]) {
+    const pid = p._id?.toString();
+    const matchedReviews = [
+      ...(p.slug ? bySlugOrId.get(`slug:${p.slug}`) || [] : []),
+      ...(pid ? bySlugOrId.get(`id:${pid}`) || [] : []),
+    ];
+    // Deduplicate if a review had both productSlug and productId matching the same product
+    const uniqueReviews =
+      p.slug && pid
+        ? approvedDocs
+            .filter((r: any) => r.productSlug === p.slug || r.productId === pid)
+            .map((r: any) => ({ rating: Number(r.rating || 0) }))
+        : matchedReviews;
+
+    const stats = computeReviewStatsFromList(uniqueReviews);
+    if (p._id) {
+      bulkOps.push({
+        updateOne: {
+          filter: { _id: p._id },
+          update: {
+            $set: {
+              averageRating: stats.averageRating,
+              numReviews: stats.numReviews,
+            },
+          },
+        },
+      });
+    }
     results.push({
       slug: p.slug,
       name: p.name,
-      numReviews: stats?.numReviews ?? 0,
-      averageRating: stats?.averageRating ?? 0,
+      numReviews: stats.numReviews,
+      averageRating: stats.averageRating,
     });
   }
+
+  if (bulkOps.length > 0) {
+    await ProductModel.bulkWrite(bulkOps);
+  }
+
+  readCache.invalidatePrefix('reviews:');
+  readCache.invalidatePrefix('products:');
+  readCache.invalidatePrefix('product:');
 
   return results;
 }
@@ -93,9 +146,6 @@ export async function syncAllProductReviewStats(): Promise<
 export async function reconcileLegacyReviewsAndProductRatings() {
   await connectToDatabase();
 
-  // Explicit migration rule for pre-moderation legacy reviews that lack a status field:
-  // They are already live on the storefront (e.g. 3 reviews on ZIMOR Classic Shoulder Bag),
-  // so migrate missing `status` explicitly to `'approved'` without modifying original fields.
   const migrationResult = await ReviewModel.updateMany(
     UNMIGRATED_REVIEW_FILTER,
     {
@@ -106,7 +156,6 @@ export async function reconcileLegacyReviewsAndProductRatings() {
     }
   );
 
-  // Backfill productId where missing and exact product slug matches
   const products = await ProductModel.find({}).select('_id slug').lean();
   const slugToProductId = new Map<string, string>();
   for (const p of products) {
@@ -121,13 +170,23 @@ export async function reconcileLegacyReviewsAndProductRatings() {
     .select('_id productSlug')
     .lean();
 
-  let backfilledProductIds = 0;
+  const bulkOps: any[] = [];
   for (const rev of unlinkedReviews) {
     const matchedId = rev.productSlug ? slugToProductId.get(rev.productSlug) : undefined;
     if (matchedId) {
-      await ReviewModel.updateOne({ _id: rev._id }, { $set: { productId: matchedId } });
-      backfilledProductIds += 1;
+      bulkOps.push({
+        updateOne: {
+          filter: { _id: rev._id },
+          update: { $set: { productId: matchedId } },
+        },
+      });
     }
+  }
+
+  let backfilledProductIds = 0;
+  if (bulkOps.length > 0) {
+    const bulkRes = await ReviewModel.bulkWrite(bulkOps);
+    backfilledProductIds = bulkRes.modifiedCount || bulkOps.length;
   }
 
   const syncedProducts = await syncAllProductReviewStats();

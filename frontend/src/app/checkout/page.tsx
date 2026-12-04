@@ -354,7 +354,7 @@ export default function CheckoutPage() {
     removePromoCode,
     isCartLoaded,
   } = useCart();
-  const { user, isAuthenticated, loginWithGoogle, refreshSession } = useAuth();
+  const { user, isAuthenticated, isLoading: authLoading, loginWithGoogle, refreshSession } = useAuth();
   const hasTrackingConsent = useMetaTrackingConsent();
 
   const [step, setStep] = useState<1 | 2 | 3>(1);
@@ -369,6 +369,16 @@ export default function CheckoutPage() {
   const formCardRef = useRef<HTMLDivElement | null>(null);
 
   const defaultAddr = user?.addresses?.find((a) => a.isDefault) || user?.addresses?.[0];
+  const resolveIndianState = (raw?: string): string => {
+    const clean = (raw || '').trim();
+    if (!clean) return 'Maharashtra';
+    const exact = INDIAN_STATES.find((s) => s.toLowerCase() === clean.toLowerCase());
+    if (exact) return exact;
+    const partial = INDIAN_STATES.find(
+      (s) => s.toLowerCase().includes(clean.toLowerCase()) || clean.toLowerCase().includes(s.toLowerCase())
+    );
+    return partial || 'Maharashtra';
+  };
   const [formData, setFormData] = useState<ShippingFormState>({
     fullName: user?.name || defaultAddr?.fullName || '',
     email: user?.email || '',
@@ -376,7 +386,7 @@ export default function CheckoutPage() {
     addressLine1: defaultAddr?.addressLine1 || '',
     addressLine2: defaultAddr?.addressLine2 || '',
     city: defaultAddr?.city || '',
-    state: defaultAddr?.state || 'Maharashtra',
+    state: defaultAddr?.state ? resolveIndianState(defaultAddr.state) : '',
     pincode: defaultAddr?.pincode || '',
   });
 
@@ -418,11 +428,13 @@ export default function CheckoutPage() {
         addressLine1: prev.addressLine1 || def?.addressLine1 || '',
         addressLine2: prev.addressLine2 || def?.addressLine2 || '',
         city: prev.city || def?.city || '',
-        state: prev.state || def?.state || 'Maharashtra',
+        state: prev.state || resolveIndianState(def?.state),
         pincode: prev.pincode || def?.pincode || '',
       }));
+    } else if (!authLoading) {
+      setFormData((prev) => (prev.state ? prev : { ...prev, state: 'Maharashtra' }));
     }
-  }, [user]);
+  }, [user, authLoading]);
 
   const shippingCharge =
     shippingMethod === 'priority' ? 199 : subtotal >= 2000 ? 0 : items.length > 0 ? 250 : 0;
@@ -477,7 +489,7 @@ export default function CheckoutPage() {
         addressLine1: addr.addressLine1 || '',
         addressLine2: addr.addressLine2 || '',
         city: addr.city || '',
-        state: addr.state || 'Maharashtra',
+        state: resolveIndianState(addr.state),
         pincode: addr.pincode || '',
       }));
     },
@@ -762,7 +774,7 @@ export default function CheckoutPage() {
     );
   }
 
-  if (items.length === 0) {
+  if (items.length === 0 && checkoutPhase !== 'redirecting') {
     return (
       <div className="bg-canvas min-h-screen py-20 text-center">
         <div className="max-w-md mx-auto p-8 bg-canvas-card border border-line rounded space-y-4">
@@ -774,6 +786,18 @@ export default function CheckoutPage() {
           >
             Explore Bags
           </Link>
+        </div>
+      </div>
+    );
+  }
+
+  if (checkoutPhase === 'redirecting') {
+    return (
+      <div className="bg-canvas min-h-screen py-20 flex items-center justify-center">
+        <div className="max-w-md mx-auto p-8 bg-canvas-card border border-line rounded text-center space-y-3">
+          <Loader2 className="w-6 h-6 animate-spin mx-auto text-ink" />
+          <h2 className="text-base font-semibold text-ink">Order Confirmed</h2>
+          <p className="text-xs text-ink-muted">Taking you to your order confirmation...</p>
         </div>
       </div>
     );
@@ -803,49 +827,52 @@ export default function CheckoutPage() {
               className={`flex items-center gap-2 cursor-pointer disabled:opacity-60 ${step >= 1 ? 'text-black' : 'text-ink-muted'}`}
             >
               <span
-                className={`w-6 h-6 rounded-full flex items-center justify-center text-xs ${
+                className={`w-6 h-6 shrink-0 rounded-full flex items-center justify-center text-xs ${
                   step >= 1 ? 'bg-black text-white' : 'bg-canvas-alt text-ink-muted'
                 }`}
               >
                 {step > 1 ? '✓' : '1'}
               </span>
-              <span>Shipping Address</span>
+              <span className="sm:hidden">Address</span>
+              <span className="hidden sm:inline">Shipping Address</span>
             </button>
 
-            <span className="w-8 sm:w-12 h-px bg-line" />
+            <span className="w-5 sm:w-12 h-px bg-line shrink-0" />
 
             <button
               type="button"
               disabled={isBusy}
               onClick={() => goToStep(2)}
-              className={`flex items-center gap-2 cursor-pointer disabled:opacity-60 ${step >= 2 ? 'text-black' : 'text-ink-muted'}`}
+              className={`flex items-center gap-1.5 sm:gap-2 cursor-pointer disabled:opacity-60 ${step >= 2 ? 'text-black' : 'text-ink-muted'}`}
             >
               <span
-                className={`w-6 h-6 rounded-full flex items-center justify-center text-xs ${
+                className={`w-6 h-6 shrink-0 rounded-full flex items-center justify-center text-xs ${
                   step >= 2 ? 'bg-black text-white' : 'bg-canvas-alt text-ink-muted'
                 }`}
               >
                 {step > 2 ? '✓' : '2'}
               </span>
-              <span>Delivery Method</span>
+              <span className="sm:hidden">Delivery</span>
+              <span className="hidden sm:inline">Delivery Method</span>
             </button>
 
-            <span className="w-8 sm:w-12 h-px bg-line" />
+            <span className="w-5 sm:w-12 h-px bg-line shrink-0" />
 
             <button
               type="button"
               disabled={isBusy}
               onClick={() => goToStep(3)}
-              className={`flex items-center gap-2 cursor-pointer disabled:opacity-60 ${step === 3 ? 'text-black' : 'text-ink-muted'}`}
+              className={`flex items-center gap-1.5 sm:gap-2 cursor-pointer disabled:opacity-60 ${step === 3 ? 'text-black' : 'text-ink-muted'}`}
             >
               <span
-                className={`w-6 h-6 rounded-full flex items-center justify-center text-xs ${
+                className={`w-6 h-6 shrink-0 rounded-full flex items-center justify-center text-xs ${
                   step === 3 ? 'bg-black text-white' : 'bg-canvas-alt text-ink-muted'
                 }`}
               >
                 3
               </span>
-              <span>Payment & Review</span>
+              <span className="sm:hidden">Payment</span>
+              <span className="hidden sm:inline">Payment & Review</span>
             </button>
           </div>
         </div>
@@ -1045,7 +1072,7 @@ export default function CheckoutPage() {
                     <label className="block font-semibold text-ink mb-1">State *</label>
                     <select
                       name="state"
-                      value={formData.state}
+                      value={formData.state || 'Maharashtra'}
                       onChange={handleInputChange}
                       className={`w-full p-2.5 bg-canvas border rounded focus:outline-none focus:border-black ${
                         fieldErrors.state ? 'border-red-500' : 'border-line'

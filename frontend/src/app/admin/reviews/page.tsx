@@ -101,7 +101,13 @@ export default function AdminReviewsPage() {
     return () => document.removeEventListener('mousedown', onDocClick);
   }, []);
 
+  const reviewsAbortRef = useRef<AbortController | null>(null);
+
   const fetchReviews = useCallback(async () => {
+    reviewsAbortRef.current?.abort();
+    const controller = new AbortController();
+    reviewsAbortRef.current = controller;
+
     setLoading(true);
     setError(null);
     try {
@@ -116,8 +122,10 @@ export default function AdminReviewsPage() {
 
       const res = await apiFetch(`/api/reviews/admin?${params.toString()}`, {
         cache: 'no-store',
+        signal: controller.signal,
       });
-      const data = await res.json();
+      const data = await res.json().catch(() => ({}));
+      if (controller.signal.aborted) return;
       if (!res.ok) {
         throw new Error(data.error || 'Failed to load reviews');
       }
@@ -130,14 +138,20 @@ export default function AdminReviewsPage() {
       setTotal(Number(data.total || 0));
       setTotalPages(Math.max(1, Number(data.totalPages || 1)));
     } catch (err: any) {
+      if (controller.signal.aborted || err?.name === 'AbortError') return;
       setError(err.message || 'Unable to load customer reviews.');
     } finally {
-      setLoading(false);
+      if (!controller.signal.aborted) {
+        setLoading(false);
+      }
     }
   }, [page, debouncedSearch, selectedProductSlug, ratingFilter, sortBy]);
 
   useEffect(() => {
     fetchReviews();
+    return () => {
+      reviewsAbortRef.current?.abort();
+    };
   }, [fetchReviews]);
 
   const filteredProductOptions = useMemo(() => {
@@ -168,7 +182,7 @@ export default function AdminReviewsPage() {
       const res = await apiFetch(`/api/reviews/admin/${encodeURIComponent(target.id)}`, {
         method: 'DELETE',
       });
-      const data = await res.json();
+      const data = await res.json().catch(() => ({}));
       if (!res.ok) {
         throw new Error(data.error || 'Failed to delete review');
       }
@@ -318,7 +332,7 @@ export default function AdminReviewsPage() {
 
               {isProductMenuOpen && (
                 <div
-                  className={`absolute right-0 lg:left-0 mt-1.5 w-72 rounded-lg border shadow-xl z-40 overflow-hidden ${
+                  className={`absolute right-0 lg:left-0 lg:right-auto mt-1.5 w-[calc(100vw-2rem)] max-w-72 sm:w-72 rounded-lg border shadow-xl z-40 overflow-hidden ${
                     isDark ? 'bg-[#1E1C1A] border-[#36312C]' : 'bg-white border-[#E5DFD7]'
                   }`}
                 >
@@ -785,14 +799,15 @@ export default function AdminReviewsPage() {
                       >
                         {m.type === 'video' ? (
                           <video
-                            src={m.url}
-                            poster={m.thumbnailUrl}
+                            src={optimizeCloudinaryVideoUrl(m.url)}
+                            poster={m.thumbnailUrl ? optimizeCloudinaryImageUrl(m.thumbnailUrl, 400) : undefined}
+                            preload="metadata"
                             className="w-full h-full object-cover"
                             muted
                           />
                         ) : (
                           <Image
-                            src={m.url}
+                            src={optimizeCloudinaryImageUrl(m.url, 400)}
                             alt={m.caption || `Review photo ${idx + 1}`}
                             fill
                             sizes="200px"

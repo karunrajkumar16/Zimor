@@ -6,18 +6,25 @@ import { Heart, ShoppingBag, Trash2, ArrowRight } from 'lucide-react';
 import { useWishlist } from '@/context/WishlistContext';
 import { useCart } from '@/context/CartContext';
 import { useProducts } from '@/context/ProductContext';
+import { DEFAULT_PRODUCT_MEDIA_URL } from '@/lib/cloudinaryUrl';
+import { getProductStockIndicator } from '@/lib/stockStatus';
 import { Product } from '@/types';
 
 export default function WishlistPage() {
   const { wishlistIds, removeFromWishlist, clearWishlist } = useWishlist();
   const { addItem } = useCart();
-  const { products } = useProducts();
+  const { products, isLoading } = useProducts();
 
   const savedProducts = products.filter((p) => wishlistIds.includes(p.id) || (p.slug && wishlistIds.includes(p.slug)));
 
   const handleMoveToCart = (product: Product) => {
+    const stockStatus = getProductStockIndicator(product.stock);
+    if (product.isComingSoon || stockStatus.isOutOfStock) return;
     addItem(product, 1);
     removeFromWishlist(product.id);
+    if (product.slug && product.slug !== product.id) {
+      removeFromWishlist(product.slug);
+    }
   };
 
   return (
@@ -51,7 +58,20 @@ export default function WishlistPage() {
           )}
         </div>
 
-        {savedProducts.length === 0 ? (
+        {wishlistIds.length > 0 && isLoading && savedProducts.length === 0 ? (
+          <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-6">
+            {[1, 2, 3].map((idx) => (
+              <div key={idx} className="bg-canvas-card border border-line rounded-lg overflow-hidden animate-pulse">
+                <div className="aspect-3/4 w-full bg-canvas-alt" />
+                <div className="p-4 space-y-3">
+                  <div className="h-3 w-20 bg-canvas-alt rounded" />
+                  <div className="h-4 w-3/4 bg-canvas-alt rounded" />
+                  <div className="h-10 w-full bg-canvas-alt rounded" />
+                </div>
+              </div>
+            ))}
+          </div>
+        ) : savedProducts.length === 0 ? (
           <div className="text-center py-20 bg-canvas-card rounded-lg border border-line space-y-4 max-w-xl mx-auto p-8">
             <div className="w-16 h-16 mx-auto rounded-full bg-canvas-alt flex items-center justify-center text-ink-muted">
               <Heart className="w-8 h-8 stroke-1" />
@@ -80,11 +100,12 @@ export default function WishlistPage() {
                 <div className="relative aspect-3/4 w-full bg-canvas-alt overflow-hidden">
                   <Link href={`/product/${product.slug}`}>
                     <Image
-                      src={product.images[0].url}
+                      src={product.images?.[0]?.url || DEFAULT_PRODUCT_MEDIA_URL}
                       alt={product.name}
                       fill
                       loading="lazy"
                       decoding="async"
+                      sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 33vw"
                       className="object-cover group-hover:scale-102 transition-transform duration-500"
                     />
                   </Link>
@@ -118,19 +139,34 @@ export default function WishlistPage() {
                     <span className="text-base font-bold text-ink">
                       ₹{product.price.toLocaleString('en-IN')}
                     </span>
-                    <span className="text-xs text-ink-muted line-through">
-                      ₹{product.compareAtPrice.toLocaleString('en-IN')}
-                    </span>
+                    {product.compareAtPrice > product.price && (
+                      <span className="text-xs text-ink-muted line-through">
+                        ₹{product.compareAtPrice.toLocaleString('en-IN')}
+                      </span>
+                    )}
                   </div>
 
-                  <button
-                    type="button"
-                    onClick={() => handleMoveToCart(product)}
-                    className="w-full bg-ink hover:bg-ink-secondary text-white font-primary font-medium text-sm tracking-normal py-3 rounded flex items-center justify-center gap-2 transition-colors shadow-sm"
-                  >
-                    <ShoppingBag className="w-3.5 h-3.5" />
-                    <span>Move to Bag</span>
-                  </button>
+                  {(() => {
+                    const stockInfo = getProductStockIndicator(product.stock);
+                    const unavailable = Boolean(product.isComingSoon || stockInfo.isOutOfStock);
+                    return (
+                      <button
+                        type="button"
+                        disabled={unavailable}
+                        onClick={() => handleMoveToCart(product)}
+                        className="w-full bg-ink hover:bg-ink-secondary text-white font-primary font-medium text-sm tracking-normal py-3 rounded flex items-center justify-center gap-2 transition-colors shadow-sm disabled:opacity-50 disabled:cursor-not-allowed"
+                      >
+                        <ShoppingBag className="w-3.5 h-3.5" />
+                        <span>
+                          {product.isComingSoon
+                            ? 'Coming Soon'
+                            : stockInfo.isOutOfStock
+                              ? 'Out of Stock'
+                              : 'Move to Bag'}
+                        </span>
+                      </button>
+                    );
+                  })()}
                 </div>
               </div>
             ))}

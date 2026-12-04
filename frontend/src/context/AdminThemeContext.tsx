@@ -23,11 +23,14 @@ export function AdminThemeProvider({ children }: { children: React.ReactNode }) 
   const [mounted, setMounted] = useState(false);
 
   useEffect(() => {
-    const saved = localStorage.getItem('zimor_admin_theme') as AdminTheme | null;
-    if (saved === 'dark' || saved === 'light') {
-      setThemeState(saved);
-    } else {
-      // Default to light for clean crisp modern CRM look
+    try {
+      const saved = localStorage.getItem('zimor_admin_theme') as AdminTheme | null;
+      if (saved === 'dark' || saved === 'light') {
+        setThemeState(saved);
+      } else {
+        setThemeState('light');
+      }
+    } catch {
       setThemeState('light');
     }
     setMounted(true);
@@ -35,12 +38,23 @@ export function AdminThemeProvider({ children }: { children: React.ReactNode }) 
 
   const setTheme = (newTheme: AdminTheme) => {
     setThemeState(newTheme);
-    localStorage.setItem('zimor_admin_theme', newTheme);
+    try {
+      localStorage.setItem('zimor_admin_theme', newTheme);
+    } catch {
+      // Ignore storage access errors
+    }
   };
 
   const toggleTheme = () => {
-    const next = theme === 'light' ? 'dark' : 'light';
-    setTheme(next);
+    setThemeState((curr) => {
+      const next = curr === 'light' ? 'dark' : 'light';
+      try {
+        localStorage.setItem('zimor_admin_theme', next);
+      } catch {
+        // Ignore storage access errors
+      }
+      return next;
+    });
   };
 
   return (

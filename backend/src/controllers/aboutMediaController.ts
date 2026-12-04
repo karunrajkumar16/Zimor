@@ -4,6 +4,7 @@ import { getDatabaseProvider } from '../db/index.js';
 import { getMediaProvider } from '../media/index.js';
 import { AboutMediaSection, AboutMediaMapping } from '../types/index.js';
 import { setPublicCacheHeaders } from '../utils/cacheHeaders.js';
+import { readCache } from '../utils/readCache.js';
 
 export const DEFAULT_ABOUT_MEDIA: AboutMediaMapping = {
   brandOverview: {
@@ -87,6 +88,9 @@ export function isWebPBuffer(buffer: Buffer): boolean {
  */
 export async function getAboutMedia(req: Request, res: Response) {
   try {
+    if (req.query.fresh === '1') {
+      readCache.invalidatePrefix('content:about:');
+    }
     setPublicCacheHeaders(req, res, 60, 300);
     const db = await getDatabaseProvider();
     const items = await db.getContent('about', 'media');

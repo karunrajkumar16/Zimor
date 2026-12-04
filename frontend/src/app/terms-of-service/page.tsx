@@ -1,34 +1,10 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
+import React from 'react';
 import Link from 'next/link';
 import { ArrowRight, FileText } from 'lucide-react';
-import { apiFetch } from '@/lib/api';
-import { EXACT_TERMS_OF_SERVICE_TEXT } from '@/data/legalPolicies';
 
 export default function TermsOfServicePage() {
-  const [content, setContent] = useState<string>(EXACT_TERMS_OF_SERVICE_TEXT);
-
-  useEffect(() => {
-    let isMounted = true;
-    apiFetch('/api/content/terms-of-service')
-      .then((res) => {
-        if (!res.ok) throw new Error('Failed to fetch terms from database');
-        return res.json();
-      })
-      .then((json) => {
-        if (isMounted && json.content?.data?.markdown) {
-          setContent(json.content.data.markdown);
-        }
-      })
-      .catch((err) => {
-        console.warn('[Terms of Service] Using authentic built-in legal archive:', err);
-      });
-
-    return () => {
-      isMounted = false;
-    };
-  }, []);
 
   return (
     <div className="bg-white min-h-screen py-8 sm:py-16 border-b border-line/60">

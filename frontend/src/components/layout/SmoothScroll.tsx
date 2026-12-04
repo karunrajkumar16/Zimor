@@ -242,8 +242,17 @@ export function SmoothScroll({ children }: SmoothScrollProps) {
   useEffect(() => {
     if (typeof window === 'undefined') return;
 
-    const storedSection =
-      sessionStorage.getItem('scroll_to_section') || sessionStorage.getItem('scroll_to_profession');
+    const timers: ReturnType<typeof setTimeout>[] = [];
+    let cancelled = false;
+
+    let storedSection: string | null = null;
+    try {
+      storedSection =
+        sessionStorage.getItem('scroll_to_section') || sessionStorage.getItem('scroll_to_profession');
+    } catch {
+      // Ignore storage access errors
+    }
+
     const isTargeted =
       window.location.hash.includes('everyday') ||
       window.location.hash.includes('work') ||
@@ -257,8 +266,12 @@ export function SmoothScroll({ children }: SmoothScrollProps) {
       storedSection !== null;
 
     if (isTargeted) {
-      sessionStorage.removeItem('scroll_to_section');
-      sessionStorage.removeItem('scroll_to_profession');
+      try {
+        sessionStorage.removeItem('scroll_to_section');
+        sessionStorage.removeItem('scroll_to_profession');
+      } catch {
+        // Ignore
+      }
       let attempts = 0;
       let targetId = window.location.hash ? window.location.hash.slice(1) : '';
       if (!targetId && storedSection) targetId = storedSection;
@@ -274,6 +287,7 @@ export function SmoothScroll({ children }: SmoothScrollProps) {
       if (targetId === 'profession') targetId = 'lifestyle';
 
       const pollAndScroll = () => {
+        if (cancelled) return;
         const el =
           document.getElementById(targetId) ||
           document.getElementById('lifestyle') ||
@@ -289,18 +303,21 @@ export function SmoothScroll({ children }: SmoothScrollProps) {
           }
         } else if (attempts < 25) {
           attempts++;
-          setTimeout(pollAndScroll, 50);
+          timers.push(setTimeout(pollAndScroll, 50));
         }
       };
-      setTimeout(pollAndScroll, 60);
-      setTimeout(pollAndScroll, 250);
-      return;
+      timers.push(setTimeout(pollAndScroll, 60));
+      return () => {
+        cancelled = true;
+        timers.forEach(clearTimeout);
+      };
     }
 
     if (window.location.hash) {
       const hashId = window.location.hash.slice(1);
       let attempts = 0;
       const pollAndScroll = () => {
+        if (cancelled) return;
         const el = document.getElementById(hashId);
         if (el) {
           const header = document.querySelector('header');
@@ -313,11 +330,14 @@ export function SmoothScroll({ children }: SmoothScrollProps) {
           }
         } else if (attempts < 25) {
           attempts++;
-          setTimeout(pollAndScroll, 50);
+          timers.push(setTimeout(pollAndScroll, 50));
         }
       };
-      setTimeout(pollAndScroll, 60);
-      return;
+      timers.push(setTimeout(pollAndScroll, 60));
+      return () => {
+        cancelled = true;
+        timers.forEach(clearTimeout);
+      };
     }
 
     if (lenisRef.current) {

@@ -217,6 +217,7 @@ export const ReviewModal: React.FC<ReviewModalProps> = ({
 
     return (
       <div
+        data-lenis-prevent
         className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-xs"
         onClick={onClose}
       >
@@ -459,8 +460,8 @@ export const ReviewModal: React.FC<ReviewModalProps> = ({
     };
 
     return (
-      <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/70 backdrop-blur-xs">
-        <div className="relative w-full max-w-lg bg-canvas-card border border-line rounded-lg shadow-lift p-5 sm:p-6 z-10 max-h-[92vh] overflow-y-auto">
+      <div data-lenis-prevent className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/70 backdrop-blur-xs">
+        <div data-lenis-prevent className="relative w-full max-w-lg bg-canvas-card border border-line rounded-lg shadow-lift p-5 sm:p-6 z-10 max-h-[92vh] overflow-y-auto">
           <button
             type="button"
             onClick={onCloseWriteReview}

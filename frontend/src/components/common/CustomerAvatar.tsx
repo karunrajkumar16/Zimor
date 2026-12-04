@@ -77,7 +77,7 @@ function getSizeStyles(size: 'sm' | 'md' | 'lg' | 'xl' | number = 'lg') {
     case 'xl':
       // 72px mobile / 80px desktop - for Profile Tab hero
       return {
-        container: 'w-18 h-18 sm:w-20 sm:h-20',
+        container: 'w-[72px] h-[72px] sm:w-20 sm:h-20',
         text: 'text-xl sm:text-2xl',
       };
     case 'lg':

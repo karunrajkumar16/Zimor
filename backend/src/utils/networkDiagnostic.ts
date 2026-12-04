@@ -62,9 +62,14 @@ export function resilientLookup(
       return callback(null, address, family);
     }
 
-    // 2. If OS lookup failed (e.g. ENOTFOUND, EAI_AGAIN, sandbox isolation), attempt fallback
+    // 2. If OS lookup failed (e.g. ENOTFOUND, EAI_AGAIN, sandbox isolation), attempt bounded fallback
     try {
-      const addresses = await fallbackResolver.resolve4(hostname);
+      const addresses = await Promise.race([
+        fallbackResolver.resolve4(hostname),
+        new Promise<string[]>((_, reject) =>
+          setTimeout(() => reject(new Error('Fallback DNS timeout')), 2500)
+        ),
+      ]);
       if (addresses && addresses.length > 0) {
         const resolvedIp = addresses[0];
         dnsCache.set(hostname, { address: resolvedIp, family: 4, timestamp: now });

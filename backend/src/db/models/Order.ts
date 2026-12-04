@@ -229,6 +229,8 @@ const OrderSchema = new Schema(
   }
 );
 
+OrderSchema.index({ createdAt: -1 });
+OrderSchema.index({ trackingNumber: 1 }, { sparse: true });
 OrderSchema.index({ customerId: 1, createdAt: -1 });
 OrderSchema.index({ customerEmail: 1, createdAt: -1 });
 OrderSchema.index({ status: 1, createdAt: -1 });

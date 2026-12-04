@@ -559,7 +559,6 @@ export async function customerMe(req: Request, res: Response) {
         $or: [
           { customerId: customer.id },
           { customerEmail: emailLower },
-          { 'shippingAddress.email': emailLower },
         ],
       })
         .select('-auditLogs')

@@ -82,6 +82,7 @@ ReviewSchema.index({ status: 1, createdAt: -1 });
 ReviewSchema.index({ customerId: 1, productSlug: 1 });
 ReviewSchema.index({ customerEmail: 1, productSlug: 1 });
 ReviewSchema.index({ rating: 1, status: 1 });
+ReviewSchema.index({ 'media.publicId': 1 }, { sparse: true });
 
 export const ReviewModel: Model<ReviewDocument> =
   mongoose.models.Review || mongoose.model<ReviewDocument>('Review', ReviewSchema);

@@ -276,8 +276,8 @@ export const AboutZimor: React.FC<AboutZimorProps> = ({
           forcedViewport === 'mobile'
             ? 'grid-cols-1 gap-0'
             : isWidePreview
-              ? 'grid-cols-12 grid-rows-[360px_390px] gap-2 h-[750px]'
-              : 'grid-cols-1 md:grid-cols-12 md:grid-rows-[360px_390px] gap-0 md:gap-2 md:h-[750px]'
+              ? 'grid-cols-12 grid-rows-[minmax(360px,auto)_390px] gap-2 min-h-[750px]'
+              : 'grid-cols-1 md:grid-cols-12 md:grid-rows-[minmax(360px,auto)_390px] lg:grid-rows-[360px_390px] gap-0 md:gap-2 md:h-auto lg:h-[750px]'
         }`}
       >
         {/* TILE 1 (Cols 1-5, Row 1 on Desktop): Full-Width Editorial Story Panel on Mobile */}

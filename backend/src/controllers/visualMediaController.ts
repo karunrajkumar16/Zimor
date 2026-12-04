@@ -6,6 +6,7 @@ import { VisualMediaItem, VisualMediaMapping } from '../types/index.js';
 import { DEFAULT_ABOUT_MEDIA } from './aboutMediaController.js';
 import { setPublicCacheHeaders } from '../utils/cacheHeaders.js';
 import { toPublicMediaUrl } from '../utils/mediaUrl.js';
+import { readCache } from '../utils/readCache.js';
 import { validateMp4Upload, isStrictMp4AssetUrl } from '../utils/mp4Validation.js';
 
 // ============================================================================
@@ -257,11 +258,18 @@ async function syncCraftedVideoToHomepageContent(
 export async function getVisualMedia(req: Request, res: Response) {
   try {
     setPublicCacheHeaders(req, res, 60, 300);
-    const { scope } = req.query; // 'homepage' | 'about' | undefined (all)
+    const { scope, fresh } = req.query; // 'homepage' | 'about' | undefined (all)
+    if (fresh === '1') {
+      readCache.invalidatePrefix('content:homepage:');
+      readCache.invalidatePrefix('content:about:');
+    }
     const db = await getDatabaseProvider();
 
-    // 1. Fetch Homepage Media from MongoDB
-    const homeItems = await db.getContent('homepage', 'media');
+    // Fetch Homepage & About Media in parallel when needed
+    const [homeItems, aboutItems] = await Promise.all([
+      db.getContent('homepage', 'media'),
+      db.getContent('about', 'media'),
+    ]);
     let homeData: VisualMediaMapping =
       homeItems.length > 0 && homeItems[0].data
         ? (homeItems[0].data as VisualMediaMapping)
@@ -290,8 +298,7 @@ export async function getVisualMedia(req: Request, res: Response) {
       }
     }
 
-    // 2. Fetch About Page Media from MongoDB
-    const aboutItems = await db.getContent('about', 'media');
+    // 2. Use pre-fetched About Page Media from MongoDB
     let aboutData: Record<string, any> =
       aboutItems.length > 0 && aboutItems[0].data
         ? (aboutItems[0].data as Record<string, any>)
@@ -350,6 +357,9 @@ export async function getVisualMedia(req: Request, res: Response) {
  */
 export async function getHomepageMedia(req: Request, res: Response) {
   try {
+    if (req.query.fresh === '1') {
+      readCache.invalidatePrefix('content:homepage:');
+    }
     setPublicCacheHeaders(req, res, 60, 120);
     const db = await getDatabaseProvider();
     const homeItems = await db.getContent('homepage', 'media');

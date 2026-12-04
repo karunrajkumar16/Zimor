@@ -191,9 +191,18 @@ export default function AdminProductsPage() {
   // Checkbox selection state
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
 
-  // Active row action dropdown menu
+  // Active row action dropdown menu & mutation busy locks
   const [actionMenuOpenId, setActionMenuOpenId] = useState<string | null>(null);
   const actionMenuRef = useRef<HTMLDivElement | null>(null);
+  const [mutatingProductId, setMutatingProductId] = useState<string | null>(null);
+  const [bulkBusy, setBulkBusy] = useState(false);
+  const editorCloseTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (editorCloseTimerRef.current) clearTimeout(editorCloseTimerRef.current);
+    };
+  }, []);
 
   // Pagination state (TailAdmin layout)
   const [currentPage, setCurrentPage] = useState(1);
@@ -307,13 +316,17 @@ export default function AdminProductsPage() {
     setLoading(true);
     try {
       const res = await apiFetch('/api/products?fresh=1', { cache: 'no-store' });
-      const data = await res.json();
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        throw new Error(data.error || 'Failed to load catalog products');
+      }
       if (data.products) {
         setProducts(data.products);
         setOrderVersion(data.orderVersion || null);
       }
-    } catch (err) {
+    } catch (err: any) {
       console.error('Failed to load products:', err);
+      setMessage({ type: 'error', text: err?.message || 'Unable to load products.' });
     } finally {
       setLoading(false);
     }
@@ -329,24 +342,27 @@ export default function AdminProductsPage() {
     setMessage(null);
     setOrderConflict(null);
 
-    let baseList = sortProductsByStorefrontOrder(products);
-    setBaselineProducts(baseList);
-    setDraftProducts(baseList);
-    setIsReorderMode(true);
-
     try {
       const res = await apiFetch('/api/products?fresh=1', { cache: 'no-store' });
-      const data = await res.json();
+      const data = await res.json().catch(() => ({}));
       if (res.ok && Array.isArray(data.products)) {
         const sorted = sortProductsByStorefrontOrder(data.products);
         setProducts(sorted);
         setBaselineProducts(sorted);
         setDraftProducts(sorted);
         setOrderVersion(data.orderVersion || null);
+      } else {
+        const baseList = sortProductsByStorefrontOrder(products);
+        setBaselineProducts(baseList);
+        setDraftProducts(baseList);
       }
     } catch (err) {
       console.error('Failed to sync fresh order before reordering:', err);
+      const baseList = sortProductsByStorefrontOrder(products);
+      setBaselineProducts(baseList);
+      setDraftProducts(baseList);
     }
+    setIsReorderMode(true);
   };
 
   const handleSubsetReorder = (nextVisible: Product[]) => {
@@ -497,6 +513,10 @@ export default function AdminProductsPage() {
   };
 
   const openEditor = (prod: Product) => {
+    if (editorCloseTimerRef.current) {
+      clearTimeout(editorCloseTimerRef.current);
+      editorCloseTimerRef.current = null;
+    }
     setEditingProduct(prod);
     setIsCreatingNew(false);
     setActionMenuOpenId(null);
@@ -526,6 +546,10 @@ export default function AdminProductsPage() {
   };
 
   const openNewProductForm = () => {
+    if (editorCloseTimerRef.current) {
+      clearTimeout(editorCloseTimerRef.current);
+      editorCloseTimerRef.current = null;
+    }
     setEditingProduct(null);
     setIsCreatingNew(true);
     setActionMenuOpenId(null);
@@ -633,14 +657,15 @@ export default function AdminProductsPage() {
         body: JSON.stringify(payload),
       });
 
-      const resData = await res.json();
+      const resData = await res.json().catch(() => ({}));
       if (res.ok && resData.product) {
         setMessage({
           type: 'success',
           text: `Product "${resData.product.name}" successfully saved to catalog!`,
         });
         await fetchProducts();
-        setTimeout(() => {
+        if (editorCloseTimerRef.current) clearTimeout(editorCloseTimerRef.current);
+        editorCloseTimerRef.current = setTimeout(() => {
           closeEditor();
         }, 1200);
       } else {
@@ -654,47 +679,64 @@ export default function AdminProductsPage() {
   };
 
   const handleDeleteProduct = async (id: string, name: string) => {
+    if (mutatingProductId === id || bulkBusy) return;
     if (!confirm(`Are you sure you want to delete "${name}" from the catalog?`)) return;
+    setMutatingProductId(id);
+    setActionMenuOpenId(null);
     try {
       const res = await apiFetch(`/api/products/${id}`, { method: 'DELETE' });
-      if (res.ok) {
-        setProducts((prev) => prev.filter((p) => p.id !== id));
-        setSelectedIds((prev) => {
-          const next = new Set(prev);
-          next.delete(id);
-          return next;
-        });
+      if (!res.ok) {
+        const errData = await res.json().catch(() => ({}));
+        throw new Error(errData.error || 'Failed to delete product');
       }
-    } catch (err) {
+      setProducts((prev) => prev.filter((p) => p.id !== id));
+      setSelectedIds((prev) => {
+        const next = new Set(prev);
+        next.delete(id);
+        return next;
+      });
+    } catch (err: any) {
       console.error('Failed to delete product', err);
+      setMessage({ type: 'error', text: err?.message || 'Failed to delete product.' });
+    } finally {
+      setMutatingProductId(null);
     }
   };
 
   const handleTogglePublish = async (prod: Product) => {
+    if (mutatingProductId === prod.id || bulkBusy) return;
     const currentStatus = prod.isPublished !== false;
     const newStatus = !currentStatus;
+    setMutatingProductId(prod.id);
+    setActionMenuOpenId(null);
     try {
       const res = await apiFetch(`/api/products/${prod.id}`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ isPublished: newStatus }),
       });
-      if (res.ok) {
-        setProducts((prev) =>
-          prev.map((p) => (p.id === prod.id ? { ...p, isPublished: newStatus } : p))
-        );
+      if (!res.ok) {
+        const errData = await res.json().catch(() => ({}));
+        throw new Error(errData.error || 'Failed to update visibility');
       }
-    } catch (err) {
+      setProducts((prev) =>
+        prev.map((p) => (p.id === prod.id ? { ...p, isPublished: newStatus } : p))
+      );
+    } catch (err: any) {
       console.error('Failed to toggle publish status:', err);
+      setMessage({ type: 'error', text: err?.message || 'Failed to toggle visibility.' });
+    } finally {
+      setMutatingProductId(null);
     }
   };
 
   // Bulk actions
   const handleBulkPublish = async (publish: boolean) => {
-    if (selectedIds.size === 0) return;
+    if (selectedIds.size === 0 || bulkBusy) return;
     const ids = Array.from(selectedIds);
+    setBulkBusy(true);
     try {
-      await Promise.all(
+      const responses = await Promise.all(
         ids.map((id) =>
           apiFetch(`/api/products/${id}`, {
             method: 'PUT',
@@ -703,29 +745,52 @@ export default function AdminProductsPage() {
           })
         )
       );
-      setProducts((prev) =>
-        prev.map((p) => (selectedIds.has(p.id) ? { ...p, isPublished: publish } : p))
-      );
+      const succeededIds = new Set(ids.filter((_, idx) => responses[idx]?.ok));
+      if (succeededIds.size > 0) {
+        setProducts((prev) =>
+          prev.map((p) => (succeededIds.has(p.id) ? { ...p, isPublished: publish } : p))
+        );
+      }
+      if (succeededIds.size !== ids.length) {
+        throw new Error(`Updated ${succeededIds.size} of ${ids.length} product(s); some updates failed.`);
+      }
       setMessage({
         type: 'success',
-        text: `Updated live status for ${selectedIds.size} product(s).`,
+        text: `Updated live status for ${succeededIds.size} product(s).`,
       });
     } catch (err: any) {
-      setMessage({ type: 'error', text: 'Failed to update selected products.' });
+      setMessage({ type: 'error', text: err?.message || 'Failed to update selected products.' });
+    } finally {
+      setBulkBusy(false);
     }
   };
 
   const handleBulkDelete = async () => {
-    if (selectedIds.size === 0) return;
+    if (selectedIds.size === 0 || bulkBusy) return;
     if (!confirm(`Delete ${selectedIds.size} selected products permanently?`)) return;
     const ids = Array.from(selectedIds);
+    setBulkBusy(true);
     try {
-      await Promise.all(ids.map((id) => apiFetch(`/api/products/${id}`, { method: 'DELETE' })));
-      setProducts((prev) => prev.filter((p) => !selectedIds.has(p.id)));
-      setSelectedIds(new Set());
-      setMessage({ type: 'success', text: `Deleted ${ids.length} product(s).` });
+      const responses = await Promise.all(
+        ids.map((id) => apiFetch(`/api/products/${id}`, { method: 'DELETE' }))
+      );
+      const deletedIds = new Set(ids.filter((_, idx) => responses[idx]?.ok));
+      if (deletedIds.size > 0) {
+        setProducts((prev) => prev.filter((p) => !deletedIds.has(p.id)));
+        setSelectedIds((prev) => {
+          const next = new Set(prev);
+          deletedIds.forEach((id) => next.delete(id));
+          return next;
+        });
+      }
+      if (deletedIds.size !== ids.length) {
+        throw new Error(`Deleted ${deletedIds.size} of ${ids.length} product(s); some deletions failed.`);
+      }
+      setMessage({ type: 'success', text: `Deleted ${deletedIds.size} product(s).` });
     } catch (err: any) {
-      setMessage({ type: 'error', text: 'Failed to delete selected products.' });
+      setMessage({ type: 'error', text: err?.message || 'Failed to delete selected products.' });
+    } finally {
+      setBulkBusy(false);
     }
   };
 
@@ -1091,7 +1156,7 @@ export default function AdminProductsPage() {
                       idx === 0 ? 'ring-2 ring-[#5146E5] border-transparent' : 'border-[#E5DFD7] dark:border-[#36312C]'
                     }`}
                   >
-                    <Image src={img.url} alt={img.alt || formName} fill className="object-cover" />
+                    <Image src={img.url} alt={img.alt || formName} fill sizes="160px" className="object-cover" />
                     <div className="absolute inset-0 bg-black/60 opacity-0 group-hover:opacity-100 transition-opacity flex flex-col items-center justify-center gap-1.5 p-2">
                       {idx !== 0 && (
                         <button
@@ -1278,8 +1343,9 @@ export default function AdminProductsPage() {
               <div className="flex flex-wrap items-center gap-2">
                 <button
                   onClick={fetchProducts}
+                  disabled={loading}
                   title="Refresh products list"
-                  className="p-2 rounded-lg border border-[#E5DFD7] dark:border-[#36312C] bg-[#FFFFFF] dark:bg-[#1E1C1A] text-[#5A534E] dark:text-[#B4B4B4] hover:text-[#5146E5] transition-colors cursor-pointer"
+                  className="p-2 rounded-lg border border-[#E5DFD7] dark:border-[#36312C] bg-[#FFFFFF] dark:bg-[#1E1C1A] text-[#5A534E] dark:text-[#B4B4B4] hover:text-[#5146E5] transition-colors cursor-pointer disabled:opacity-50"
                 >
                   <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
                 </button>
@@ -1411,34 +1477,38 @@ export default function AdminProductsPage() {
             {/* Bulk Selection Notice Bar */}
             {!isReorderMode && selectedIds.size > 0 && (
               <div
-                className={`px-4 py-2.5 border-b flex items-center justify-between text-xs ${isDark ? 'bg-[#25221F] border-[#36312C]' : 'bg-[#FAF7F2] border-[#E5DFD7]'
+                className={`px-4 py-2.5 border-b flex flex-wrap items-center justify-between gap-2 text-xs ${isDark ? 'bg-[#25221F] border-[#36312C]' : 'bg-[#FAF7F2] border-[#E5DFD7]'
                   }`}
               >
                 <span className="font-semibold text-[#5146E5]">
                   {selectedIds.size} product(s) selected
                 </span>
-                <div className="flex items-center gap-2">
+                <div className="flex flex-wrap items-center gap-2">
                   <button
+                    disabled={bulkBusy}
                     onClick={() => handleBulkPublish(true)}
-                    className="px-2.5 py-1 rounded border border-[#E5DFD7] dark:border-[#36312C] hover:bg-[#FFFFFF] dark:hover:bg-[#1E1C1A] text-xs font-medium transition-colors cursor-pointer"
+                    className="px-2.5 py-1 rounded border border-[#E5DFD7] dark:border-[#36312C] hover:bg-[#FFFFFF] dark:hover:bg-[#1E1C1A] text-xs font-medium transition-colors cursor-pointer disabled:opacity-50"
                   >
                     Publish
                   </button>
                   <button
+                    disabled={bulkBusy}
                     onClick={() => handleBulkPublish(false)}
-                    className="px-2.5 py-1 rounded border border-[#E5DFD7] dark:border-[#36312C] hover:bg-[#FFFFFF] dark:hover:bg-[#1E1C1A] text-xs font-medium transition-colors cursor-pointer"
+                    className="px-2.5 py-1 rounded border border-[#E5DFD7] dark:border-[#36312C] hover:bg-[#FFFFFF] dark:hover:bg-[#1E1C1A] text-xs font-medium transition-colors cursor-pointer disabled:opacity-50"
                   >
                     Unpublish
                   </button>
                   <button
+                    disabled={bulkBusy}
                     onClick={handleBulkDelete}
-                    className="px-2.5 py-1 rounded bg-rose-600 text-white hover:bg-rose-700 text-xs font-semibold transition-colors cursor-pointer"
+                    className="px-2.5 py-1 rounded bg-rose-600 text-white hover:bg-rose-700 text-xs font-semibold transition-colors cursor-pointer disabled:opacity-50"
                   >
-                    Delete Selected
+                    {bulkBusy ? 'Working...' : 'Delete Selected'}
                   </button>
                   <button
+                    disabled={bulkBusy}
                     onClick={() => setSelectedIds(new Set())}
-                    className="text-[#8C837A] hover:text-[#24211F] dark:hover:text-[#E8E1DA] ml-2 text-xs cursor-pointer"
+                    className="text-[#8C837A] hover:text-[#24211F] dark:hover:text-[#E8E1DA] ml-2 text-xs cursor-pointer disabled:opacity-50"
                   >
                     Clear
                   </button>
@@ -1638,6 +1708,7 @@ export default function AdminProductsPage() {
                                   }
                                   alt={p.name}
                                   fill
+                                  sizes="44px"
                                   className="object-cover"
                                 />
                               </div>
@@ -1713,7 +1784,10 @@ export default function AdminProductsPage() {
 
                           {/* Row Actions Menu Button (...) */}
                           <td className="py-3.5 px-4 text-right relative">
-                            <div className="relative inline-block text-left">
+                            <div
+                              ref={actionMenuOpenId === p.id ? actionMenuRef : undefined}
+                              className="relative inline-block text-left"
+                            >
                               <button
                                 type="button"
                                 onClick={(e) => {
@@ -1729,7 +1803,6 @@ export default function AdminProductsPage() {
                               {/* Dropdown Menu */}
                               {actionMenuOpenId === p.id && (
                                 <div
-                                  ref={actionMenuRef}
                                   className={`absolute right-0 mt-1 w-44 rounded-lg shadow-lg border py-1 z-30 ${isDark ? 'bg-[#1E1C1A] border-[#36312C]' : 'bg-[#FFFFFF] border-[#E5DFD7]'
                                     }`}
                                 >
@@ -1937,7 +2010,7 @@ export default function AdminProductsPage() {
                   value={productMediaSearch}
                   onChange={(e) => setProductMediaSearch(e.target.value)}
                   placeholder="Search catalog photos (e.g. Delo, Rabota, Crescent)..."
-                  className={inputClass}
+                  className={`${inputClass} pl-9`}
                 />
               </div>
 
@@ -1978,7 +2051,7 @@ export default function AdminProductsPage() {
                     }`}
                   >
                     <div className="relative aspect-square w-full bg-[#FAF7F2] dark:bg-[#1E1C1A]">
-                      <Image src={preset.url} alt={preset.title} fill className="object-cover group-hover:scale-105 transition-transform duration-300" />
+                      <Image src={preset.url} alt={preset.title} fill sizes="180px" className="object-cover group-hover:scale-105 transition-transform duration-300" />
                       <div className="absolute inset-0 bg-black/40 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center">
                         <span className="px-2.5 py-1 rounded bg-white text-black text-[11px] font-bold shadow-md">
                           {isAlreadyAdded ? 'Already Added' : 'Add to Product'}

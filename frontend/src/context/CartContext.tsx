@@ -55,7 +55,10 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children
     try {
       const saved = localStorage.getItem(STORAGE_KEY);
       if (saved) {
-        setItems(JSON.parse(saved));
+        const parsed = JSON.parse(saved);
+        if (Array.isArray(parsed)) {
+          setItems(parsed);
+        }
       }
       const savedPromo = localStorage.getItem(PROMO_KEY);
       const savedDetails = localStorage.getItem(PROMO_DETAILS_KEY);
@@ -63,7 +66,10 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children
         setAppliedPromo(savedPromo);
       }
       if (savedDetails) {
-        setPromoDetails(JSON.parse(savedDetails));
+        const parsedDetails = JSON.parse(savedDetails);
+        if (parsedDetails && typeof parsedDetails === 'object') {
+          setPromoDetails(parsedDetails);
+        }
       }
     } catch (e) {
       console.error('Failed reading cart from localStorage', e);
@@ -170,7 +176,7 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children
         body: JSON.stringify({ code: clean, subtotal }),
       });
 
-      const data = await res.json();
+      const data = await res.json().catch(() => ({}));
       const promoPayload = data?.promo || (data?.valid ? data : null);
       if (res.ok && data.valid && promoPayload) {
         const resolvedCode = promoPayload.code || clean;

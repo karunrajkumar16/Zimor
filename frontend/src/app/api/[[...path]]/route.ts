@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { revalidatePath } from 'next/cache';
+import { revalidatePath, revalidateTag } from 'next/cache';
 
 const REVALIDATABLE_PREFIXES = [
   'products',
@@ -18,12 +18,134 @@ const STOCK_MUTATION_PREFIXES = [
   'payments/webhook',
 ];
 
+// Strictly non-personalized public GET routes eligible for shared proxy & Edge CDN caching.
+// Private/transactional/auth/admin/customer/payment/shipping/meta/media routes are intentionally excluded.
+const PRIVATE_PROXY_PREFIXES = [
+  'auth',
+  'admin',
+  'orders',
+  'customers',
+  'checkout',
+  'payments',
+  'shipping',
+  'promotions',
+  'meta',
+  'media',
+  'health',
+];
+
+interface PublicCachePolicy {
+  maxAge: number;
+  swr: number;
+  tags: string[];
+}
+
+interface CachedProxyEntry {
+  status: number;
+  statusText: string;
+  body: ArrayBuffer;
+  headers: Array<[string, string]>;
+  tags: string[];
+  expiresAt: number;
+}
+
+const MAX_PROXY_CACHE_ENTRIES = 200;
+const MAX_CACHEABLE_BODY_BYTES = 512 * 1024;
+const proxyGetCache = new Map<string, CachedProxyEntry>();
+
+function getPublicCachePolicy(subpath: string): PublicCachePolicy | null {
+  const clean = subpath.replace(/^\/+/, '').toLowerCase();
+  if (!clean) return null;
+
+  const segments = clean.split('/').filter(Boolean);
+  if (segments.length === 0) return null;
+  if (segments.includes('admin')) return null;
+
+  const root = segments[0];
+  if (PRIVATE_PROXY_PREFIXES.includes(root)) return null;
+
+  if (root === 'products') {
+    // Keep inventory and price cache window brief and tag-invalidated on mutations
+    return { maxAge: 15, swr: 60, tags: ['api-public', 'api-products'] };
+  }
+  if (root === 'categories') {
+    return { maxAge: 60, swr: 300, tags: ['api-public', 'api-categories'] };
+  }
+  if (root === 'content') {
+    return { maxAge: 30, swr: 120, tags: ['api-public', 'api-content'] };
+  }
+  if (
+    clean === 'about-media' ||
+    clean === 'homepage-media' ||
+    clean === 'visual-media' ||
+    clean === 'visual-media/homepage' ||
+    clean === 'visual-media/profession'
+  ) {
+    return { maxAge: 30, swr: 120, tags: ['api-public', 'api-media-config'] };
+  }
+  if (clean === 'reviews' || clean === 'reviews/stats') {
+    return { maxAge: 30, swr: 120, tags: ['api-public', 'api-reviews'] };
+  }
+
+  return null;
+}
+
+function invalidateProxyCacheByTags(tags: string[]) {
+  if (tags.length === 0) return;
+  for (const [key, entry] of proxyGetCache.entries()) {
+    if (entry.tags.some((t) => tags.includes(t))) {
+      proxyGetCache.delete(key);
+    }
+  }
+}
+
+function parseMaxAgeDirective(header: string | null): number | null {
+  if (!header) return null;
+  const sMaxMatch = header.match(/s-maxage=(\d+)/i);
+  if (sMaxMatch) return Number(sMaxMatch[1]);
+  const maxMatch = header.match(/max-age=(\d+)/i);
+  return maxMatch ? Number(maxMatch[1]) : null;
+}
+
+function getTagsForMutationSubpath(subpath: string): string[] {
+  const clean = subpath.toLowerCase();
+  const tags = new Set<string>();
+  if (clean.startsWith('products') || STOCK_MUTATION_PREFIXES.some((p) => clean.startsWith(p))) {
+    tags.add('api-products');
+  }
+  if (clean.startsWith('categories')) {
+    tags.add('api-categories');
+  }
+  if (clean.startsWith('content')) {
+    tags.add('api-content');
+  }
+  if (
+    clean.startsWith('about-media') ||
+    clean.startsWith('visual-media') ||
+    clean.startsWith('homepage-media')
+  ) {
+    tags.add('api-media-config');
+    if (clean.startsWith('visual-media')) tags.add('api-content');
+  }
+  if (clean.startsWith('reviews') && clean !== 'reviews/upload-photo' && clean !== 'reviews/cleanup-photos') {
+    tags.add('api-reviews');
+  }
+  return Array.from(tags);
+}
+
 function triggerStorefrontRevalidation(subpath: string, mutatedSlug?: string | null) {
   try {
     const clean = subpath.toLowerCase();
     if (clean === 'reviews/upload-photo' || clean === 'reviews/cleanup-photos') {
       return;
     }
+
+    const tags = getTagsForMutationSubpath(subpath);
+    invalidateProxyCacheByTags(tags);
+    for (const tag of tags) {
+      revalidateTag(tag);
+    }
+
     const isContentMutation = REVALIDATABLE_PREFIXES.some((prefix) => clean.startsWith(prefix));
     const isStockMutation = STOCK_MUTATION_PREFIXES.some((prefix) => clean.startsWith(prefix));
     if (!isContentMutation && !isStockMutation) return;
@@ -102,6 +224,36 @@ async function handleProxy(
     }
   }
 
+  const hasAuthHeader = Boolean(req.headers.get('authorization'));
+  const hasAdminSession = Boolean(req.cookies.get('zimor_admin_session')?.value);
+  const bypassRequested = req.nextUrl.searchParams.get('fresh') === '1';
+  const publicPolicy = isIdempotent ? getPublicCachePolicy(subpath) : null;
+  const isCacheablePublicGet =
+    Boolean(publicPolicy) && !hasAuthHeader && !hasAdminSession && !bypassRequested;
+  const proxyCacheKey = isCacheablePublicGet ? `${method}:${targetUrl}` : null;
+
+  if (isCacheablePublicGet) {
+    // Strip credentials before forwarding shared public catalog/content GET requests
+    forwardHeaders.delete('cookie');
+    forwardHeaders.delete('authorization');
+
+    if (proxyCacheKey) {
+      const cached = proxyGetCache.get(proxyCacheKey);
+      if (cached && cached.expiresAt > Date.now()) {
+        const hitHeaders = new Headers(cached.headers);
+        hitHeaders.set('X-Proxy-Cache', 'HIT');
+        return new NextResponse(method === 'HEAD' ? null : cached.body.slice(0), {
+          status: cached.status,
+          statusText: cached.statusText,
+          headers: hitHeaders,
+        });
+      }
+      if (cached) {
+        proxyGetCache.delete(proxyCacheKey);
+      }
+    }
+  }
+
   const upstreamTimeoutMs = isIdempotent ? 12_000 : 22_000;
   const maxAttempts = isIdempotent ? 2 : 1;
 
@@ -133,6 +285,7 @@ async function handleProxy(
       if (upstreamRes.status >= 300 && upstreamRes.status < 400 && upstreamRes.headers.has('location')) {
         const location = upstreamRes.headers.get('location')!;
         const redirectResponse = NextResponse.redirect(location, upstreamRes.status);
+        redirectResponse.headers.set('Cache-Control', 'private, no-store, max-age=0');
         if (typeof (upstreamRes.headers as any).getSetCookie === 'function') {
           const cookies = (upstreamRes.headers as any).getSetCookie();
           for (const cookie of cookies) {
@@ -152,13 +305,73 @@ async function handleProxy(
       });
 
       // Forward set-cookie headers
-      if (typeof (upstreamRes.headers as any).getSetCookie === 'function') {
-        const cookies = (upstreamRes.headers as any).getSetCookie();
-        if (cookies.length > 0) {
-          responseHeaders.delete('set-cookie');
-          for (const cookie of cookies) {
-            responseHeaders.append('set-cookie', cookie);
+      const setCookies =
+        typeof (upstreamRes.headers as any).getSetCookie === 'function'
+          ? ((upstreamRes.headers as any).getSetCookie() as string[])
+          : [];
+      if (setCookies.length > 0 && !isCacheablePublicGet) {
+        responseHeaders.delete('set-cookie');
+        for (const cookie of setCookies) {
+          responseHeaders.append('set-cookie', cookie);
+        }
+      } else if (isCacheablePublicGet) {
+        responseHeaders.delete('set-cookie');
+      }
+
+      const upstreamCc = (upstreamRes.headers.get('cache-control') || '').toLowerCase();
+      const upstreamForbidsCache =
+        upstreamCc.includes('private') ||
+        upstreamCc.includes('no-store') ||
+        upstreamCc.includes('no-cache');
+
+      const shouldStorePublicCache =
+        isCacheablePublicGet &&
+        publicPolicy !== null &&
+        upstreamRes.ok &&
+        setCookies.length === 0 &&
+        !upstreamForbidsCache;
+
+      if (shouldStorePublicCache && publicPolicy) {
+        const backendMaxAge = parseMaxAgeDirective(upstreamCc);
+        const ttl =
+          backendMaxAge !== null && backendMaxAge > 0
+            ? Math.min(publicPolicy.maxAge, backendMaxAge)
+            : publicPolicy.maxAge;
+        const ccVal = `public, max-age=${ttl}, s-maxage=${ttl}, stale-while-revalidate=${publicPolicy.swr}`;
+        responseHeaders.set('Cache-Control', ccVal);
+        responseHeaders.set('Vary', 'Accept-Encoding');
+
+        if (proxyCacheKey && ttl > 0 && method === 'GET') {
+          const bodyBuf = await upstreamRes.arrayBuffer();
+          if (bodyBuf.byteLength <= MAX_CACHEABLE_BODY_BYTES) {
+            if (proxyGetCache.size >= MAX_PROXY_CACHE_ENTRIES) {
+              const oldest = proxyGetCache.keys().next().value;
+              if (oldest !== undefined) proxyGetCache.delete(oldest);
+            }
+            const cachedHeaders = Array.from(responseHeaders.entries());
+            proxyGetCache.set(proxyCacheKey, {
+              status: upstreamRes.status,
+              statusText: upstreamRes.statusText,
+              body: bodyBuf,
+              headers: cachedHeaders,
+              tags: publicPolicy.tags,
+              expiresAt: Date.now() + ttl * 1000,
+            });
           }
+          responseHeaders.set('X-Proxy-Cache', 'MISS');
+          return new NextResponse(bodyBuf, {
+            status: upstreamRes.status,
+            statusText: upstreamRes.statusText,
+            headers: responseHeaders,
+          });
+        }
+      } else {
+        // Never allow public/CDN caching of errors, mutations, auth, admin, cart, checkout, or private endpoints
+        const lowerSubpath = subpath.toLowerCase();
+        if (lowerSubpath === 'auth/customer/me' && isIdempotent && upstreamRes.ok) {
+          responseHeaders.set('Cache-Control', 'private, no-cache');
+        } else {
+          responseHeaders.set('Cache-Control', 'private, no-store, max-age=0');
         }
       }
 

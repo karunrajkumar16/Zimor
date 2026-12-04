@@ -388,7 +388,11 @@ export async function getStats(req: Request, res: Response) {
 export async function getInventoryMovementsHandler(req: Request, res: Response) {
   try {
     await connectToDatabase();
-    const movements = await InventoryMovementModel.find().sort({ timestamp: -1 }).lean();
+    const limitParam = Math.min(500, Math.max(1, Number(req.query.limit) || 250));
+    const movements = await InventoryMovementModel.find()
+      .sort({ timestamp: -1 })
+      .limit(limitParam)
+      .lean();
     return res.json({
       movements: movements.map((m: any) => ({
         ...m,

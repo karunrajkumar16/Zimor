@@ -114,6 +114,7 @@ function AdminLayoutInner({ children }: { children: React.ReactNode }) {
   const hasInitialLoadedRef = useRef<boolean>(false);
   const knownNotificationIdsRef = useRef<Set<string>>(new Set());
   const pendingReadIdsRef = useRef<Set<string>>(new Set());
+  const lastAuthVerifiedAtRef = useRef<number>(0);
 
   // Detect touch-only devices to switch from hover to tap-based expansion
   useEffect(() => {
@@ -193,8 +194,8 @@ function AdminLayoutInner({ children }: { children: React.ReactNode }) {
         const res = await apiFetch('/api/admin/notifications?limit=25');
         if (!res.ok || !isMounted) return;
 
-        const data = await res.json();
-        if (!data.success || !Array.isArray(data.notifications)) return;
+        const data = await res.json().catch(() => ({}));
+        if (!isMounted || !data.success || !Array.isArray(data.notifications)) return;
 
         const incoming = data.notifications.map((n: any) => ({
           ...n,
@@ -269,21 +270,29 @@ function AdminLayoutInner({ children }: { children: React.ReactNode }) {
       scheduleNextPoll();
     });
 
+    let lastFocusRefreshAt = 0;
+
     // Handle visibility changes: 15s when active, 60s when hidden
     const handleVisibilityChange = () => {
       if (document.visibilityState === 'visible') {
-        // Immediately refresh when admin returns to tab, then resume 15s cadence
-        fetchNotifications();
+        const now = Date.now();
+        if (now - lastFocusRefreshAt > 2000) {
+          lastFocusRefreshAt = now;
+          fetchNotifications();
+        }
         scheduleNextPoll(ACTIVE_POLL_INTERVAL);
       } else {
-        // Switch to power-efficient 60s background cadence
         scheduleNextPoll(BACKGROUND_POLL_INTERVAL);
       }
     };
 
-    // Handle window focus (e.g. switching back from another application)
+    // Handle window focus (deduplicated against visibilitychange)
     const handleWindowFocus = () => {
-      fetchNotifications();
+      const now = Date.now();
+      if (now - lastFocusRefreshAt > 2000) {
+        lastFocusRefreshAt = now;
+        fetchNotifications();
+      }
       scheduleNextPoll(ACTIVE_POLL_INTERVAL);
     };
 
@@ -402,41 +411,90 @@ function AdminLayoutInner({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     if (isLoginPage) return;
 
+    let cancelled = false;
+    const controller = new AbortController();
+
     if (typeof window !== 'undefined') {
       const urlParams = new URLSearchParams(window.location.search);
       const urlToken = urlParams.get('admin_token');
       if (urlToken) {
-        localStorage.setItem('zimor_admin_token', urlToken);
+        try {
+          localStorage.setItem('zimor_admin_token', urlToken);
+        } catch {
+          // Ignore storage error
+        }
         window.history.replaceState({}, '', pathname || '/admin');
+      } else if (isAuthenticated && Date.now() - lastAuthVerifiedAtRef.current < 60_000) {
+        // Recently verified in this session; avoid redundant /api/auth/me on rapid sub-route switches
+        return;
       }
     }
 
-    apiFetch('/api/auth/me')
+    apiFetch('/api/auth/me', { signal: controller.signal })
       .then((res) => {
         if (!res.ok) throw new Error('Not authenticated');
         return res.json();
       })
       .then((data) => {
+        if (cancelled) return;
         if (data.authenticated && data.user) {
+          lastAuthVerifiedAtRef.current = Date.now();
           setIsAuthenticated(true);
           setAdminUser(data.user);
         } else {
+          lastAuthVerifiedAtRef.current = 0;
           setIsAuthenticated(false);
           router.replace('/admin/login');
         }
       })
-      .catch(() => {
+      .catch((err) => {
+        if (cancelled || err?.name === 'AbortError') return;
+        lastAuthVerifiedAtRef.current = 0;
         setIsAuthenticated(false);
         router.replace('/admin/login');
       });
-  }, [pathname, isLoginPage, router]);
+
+    return () => {
+      cancelled = true;
+      controller.abort();
+    };
+  }, [isLoginPage, isAuthenticated, pathname, router]);
+
+  // Global Cmd+K / Ctrl+K focuses the active admin page's primary search input
+  useEffect(() => {
+    if (isLoginPage || typeof window === 'undefined') return;
+    const focusPageSearch = () => {
+      const target = document.querySelector(
+        'main input[type="text"]:not([readonly]), main input[type="search"]:not([readonly])'
+      ) as HTMLInputElement | null;
+      if (target) {
+        target.focus();
+        target.select?.();
+      }
+    };
+    const handleGlobalKey = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        focusPageSearch();
+      }
+    };
+    window.addEventListener('keydown', handleGlobalKey);
+    return () => window.removeEventListener('keydown', handleGlobalKey);
+  }, [isLoginPage]);
 
   const handleLogout = async () => {
+    lastAuthVerifiedAtRef.current = 0;
+    setIsAuthenticated(false);
+    setAdminUser(null);
     try {
       await apiFetch('/api/auth/logout', { method: 'POST' });
     } catch { }
     if (typeof window !== 'undefined') {
-      localStorage.removeItem('zimor_admin_token');
+      try {
+        localStorage.removeItem('zimor_admin_token');
+      } catch {
+        // Ignore storage error
+      }
     }
     router.replace('/admin/login');
   };
@@ -575,8 +633,8 @@ function AdminLayoutInner({ children }: { children: React.ReactNode }) {
             <X className="w-5 h-5" />
           </button>
 
-          {/* Touch toggle button on touch-enabled devices at desktop widths */}
-          {isTouchDevice && (
+          {/* Touch toggle button on touch-enabled devices at desktop widths (only when expanded so it never overlaps collapsed Z icon) */}
+          {isTouchDevice && isExpanded && (
             <button
               onClick={() => setIsExpandedMobile(!isExpandedMobile)}
               className="hidden lg:flex absolute right-3 p-1.5 rounded-md text-[#64748B] hover:text-[#1C2434] dark:hover:text-white z-10"
@@ -755,8 +813,13 @@ function AdminLayoutInner({ children }: { children: React.ReactNode }) {
                 placeholder="Search or type command..."
                 readOnly
                 onClick={() => {
-                  const searchInput = document.querySelector('input[type="text"]') as HTMLInputElement;
-                  if (searchInput) searchInput.focus();
+                  const searchInput = document.querySelector(
+                    'main input[type="text"]:not([readonly]), main input[type="search"]:not([readonly])'
+                  ) as HTMLInputElement | null;
+                  if (searchInput) {
+                    searchInput.focus();
+                    searchInput.select?.();
+                  }
                 }}
                 className={`w-full pl-9 pr-12 py-1.5 rounded-lg text-sm border focus:outline-none transition-colors cursor-pointer ${isDark
                   ? 'bg-[#252E3E] border-[#2E3A47] text-[#E2E8F0] placeholder-[#78726C]'
@@ -804,7 +867,7 @@ function AdminLayoutInner({ children }: { children: React.ReactNode }) {
 
               {notificationsOpen && (
                 <div
-                  className={`absolute right-0 mt-2 w-80 sm:w-96 rounded-xl border p-4 z-50 shadow-2xl ${isDark ? 'bg-[#1E1C1A] border-[#2E3A47]' : 'bg-white border-[#E2E8F0]'
+                  className={`absolute right-0 mt-2 w-[calc(100vw-2rem)] max-w-80 sm:w-96 sm:max-w-none rounded-xl border p-4 z-50 shadow-2xl ${isDark ? 'bg-[#1E1C1A] border-[#2E3A47]' : 'bg-white border-[#E2E8F0]'
                     }`}
                 >
                   <div className="flex items-center justify-between pb-2.5 mb-2.5 border-b border-inherit">
@@ -871,7 +934,7 @@ function AdminLayoutInner({ children }: { children: React.ReactNode }) {
                           {!notif.read && (
                             <button
                               onClick={(e) => handleMarkAsRead(notif._id, e)}
-                              className="opacity-0 group-hover:opacity-100 p-1 text-[#64748B] hover:text-[#5146E5] transition-opacity shrink-0"
+                              className="opacity-100 sm:opacity-0 sm:group-hover:opacity-100 p-1 text-[#64748B] hover:text-[#5146E5] transition-opacity shrink-0"
                               title="Mark as read"
                             >
                               <Check className="w-3.5 h-3.5" />

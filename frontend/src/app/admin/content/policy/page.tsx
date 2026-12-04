@@ -10,6 +10,7 @@ export default function AdminContentPolicyPage() {
   const { isDark } = useAdminTheme();
   const [content, setContent] = useState<any>(null);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
 
@@ -28,14 +29,21 @@ export default function AdminContentPolicyPage() {
 
   const fetchPolicyContent = async () => {
     setLoading(true);
+    setLoadError(null);
     try {
-      const res = await apiFetch('/api/content/policy');
-      const data = await res.json();
+      const res = await apiFetch('/api/content/policy?fresh=1');
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        throw new Error(data.error || 'Failed to load policy content');
+      }
       if (data.content && data.content.data) {
         setContent(data.content.data);
+      } else {
+        throw new Error('Policy content payload is empty');
       }
-    } catch (err) {
+    } catch (err: any) {
       console.error('Failed to load policy content:', err);
+      setLoadError(err?.message || 'Unable to load policy guidelines.');
     } finally {
       setLoading(false);
     }
@@ -43,6 +51,7 @@ export default function AdminContentPolicyPage() {
 
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!content || loading || saving) return;
     setSaving(true);
     setMessage(null);
 
@@ -76,13 +85,28 @@ export default function AdminContentPolicyPage() {
         </div>
         <button
           onClick={handleSave}
-          disabled={saving || loading}
-          className="inline-flex items-center gap-2 px-4 py-2 bg-[#5146E5] hover:bg-[#4338CA] text-[#F7F5F2] text-xs font-semibold uppercase tracking-wider rounded shadow-xs transition-colors"
+          disabled={saving || loading || !content}
+          className="inline-flex items-center gap-2 px-4 py-2 bg-[#5146E5] hover:bg-[#4338CA] text-[#F7F5F2] text-xs font-semibold uppercase tracking-wider rounded shadow-xs transition-colors disabled:opacity-50"
         >
           <Save className="w-4 h-4" />
           <span>{saving ? 'Saving...' : 'Save All Changes'}</span>
         </button>
       </div>
+
+      {message && (
+        <div
+          className={`p-3 rounded text-xs flex items-center justify-between border ${
+            message.type === 'success'
+              ? 'bg-[#2E7D5A]/15 border-[#2E7D5A]/30 text-[#2E7D5A] dark:text-[#52B788]'
+              : 'bg-[#B9382C]/15 border-[#B9382C]/30 text-[#B9382C] dark:text-[#F28B82]'
+          }`}
+        >
+          <span>{message.text}</span>
+          <button type="button" onClick={() => setMessage(null)} className="opacity-70 hover:opacity-100">
+            <X className="w-3.5 h-3.5" />
+          </button>
+        </div>
+      )}
 
       {/* Statutory Legal Policies — Protected & Immutable Directive */}
       <div className={`p-4 rounded-lg border ${
@@ -130,8 +154,19 @@ export default function AdminContentPolicyPage() {
         </div>
       </div>
 
-      {loading || !content ? (
+      {loading ? (
         <div className={`p-16 text-center text-xs ${isDark ? 'text-[#8A837C]' : 'text-[#8C837A]'}`}>Loading policy content...</div>
+      ) : loadError || !content ? (
+        <div className={`p-12 text-center space-y-3 rounded-lg border ${cardBg}`}>
+          <p className="text-xs text-rose-600">{loadError || 'Unable to load policy guidelines.'}</p>
+          <button
+            type="button"
+            onClick={fetchPolicyContent}
+            className="px-4 py-2 rounded bg-[#5146E5] text-white text-xs font-semibold cursor-pointer"
+          >
+            Retry
+          </button>
+        </div>
       ) : (
         <form onSubmit={handleSave} className="space-y-6">
           {/* Shipping Policy */}

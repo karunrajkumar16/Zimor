@@ -96,5 +96,7 @@ const PromotionSchema = new Schema(
   }
 );
 
+PromotionSchema.index({ createdAt: -1 });
+
 export const PromotionModel: Model<PromotionDocument> =
   mongoose.models.Promotion || mongoose.model<PromotionDocument>('Promotion', PromotionSchema);

@@ -12,6 +12,7 @@ import { useProducts } from '@/context/ProductContext';
 import { useLenisScroll } from './SmoothScroll';
 import { useWhatsAppUrl } from '@/lib/whatsapp';
 import { trackMetaSearch } from '@/lib/metaPixel';
+import { DEFAULT_PRODUCT_MEDIA_URL } from '@/lib/cloudinaryUrl';
 
 const MobileNav = dynamic(() => import('./MobileNav').then((m) => m.MobileNav), {
   ssr: false,
@@ -23,7 +24,7 @@ export const Header: React.FC = () => {
   const { itemCount, openCartDrawer } = useCart();
   const { wishlistCount } = useWishlist();
   const { products, categories } = useProducts();
-  const { lenis } = useLenisScroll();
+  const { scrollTo } = useLenisScroll();
   const [isMobileNavOpen, setIsMobileNavOpen] = useState(false);
   const [isSearchOpen, setIsSearchOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
@@ -34,6 +35,41 @@ export const Header: React.FC = () => {
   const [isScrolled, setIsScrolled] = useState(false);
   const [isProfessionActive, setIsProfessionActive] = useState(false);
   const lastTrackedSearchRef = useRef<string>('');
+  const headerRef = useRef<HTMLElement | null>(null);
+
+  // Close open dropdowns and search flyout on Escape or outside click
+  useEffect(() => {
+    const anyMenuOpen =
+      isSearchOpen || isShopHovered || isProfessionHovered || isAboutHovered || isContactHovered;
+    if (!anyMenuOpen) return;
+
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setIsSearchOpen(false);
+        setIsShopHovered(false);
+        setIsProfessionHovered(false);
+        setIsAboutHovered(false);
+        setIsContactHovered(false);
+      }
+    };
+
+    const handlePointerDown = (e: PointerEvent) => {
+      if (headerRef.current && !headerRef.current.contains(e.target as Node)) {
+        setIsSearchOpen(false);
+        setIsShopHovered(false);
+        setIsProfessionHovered(false);
+        setIsAboutHovered(false);
+        setIsContactHovered(false);
+      }
+    };
+
+    window.addEventListener('keydown', handleKeyDown);
+    document.addEventListener('pointerdown', handlePointerDown);
+    return () => {
+      window.removeEventListener('keydown', handleKeyDown);
+      document.removeEventListener('pointerdown', handlePointerDown);
+    };
+  }, [isSearchOpen, isShopHovered, isProfessionHovered, isAboutHovered, isContactHovered]);
 
   const isHome = pathname === '/';
 
@@ -117,11 +153,7 @@ export const Header: React.FC = () => {
     if (pathname === '/shop') {
       e.preventDefault();
       setIsShopHovered(false);
-      if (lenis) {
-        lenis.scrollTo(0, { duration: 0.8 });
-      } else {
-        window.scrollTo({ top: 0, behavior: 'smooth' });
-      }
+      scrollTo(0, { duration: 0.8 });
       window.history.pushState(null, '', '/shop');
       setIsProfessionActive(false);
     }
@@ -138,13 +170,7 @@ export const Header: React.FC = () => {
       if (el) {
         const header = document.querySelector('header');
         const headerHeight = header ? header.offsetHeight : 80;
-        if (lenis) {
-          lenis.scrollTo(el, { offset: -headerHeight, duration: 1.0 });
-        } else {
-          const rect = el.getBoundingClientRect();
-          const targetScroll = rect.top + window.scrollY - headerHeight;
-          window.scrollTo({ top: targetScroll, behavior: 'smooth' });
-        }
+        scrollTo(el, { offset: -headerHeight, duration: 1.0 });
         window.history.pushState(null, '', '/shop?section=profession#profession');
         window.dispatchEvent(new HashChangeEvent('hashchange'));
         setIsProfessionActive(true);
@@ -163,13 +189,7 @@ export const Header: React.FC = () => {
       if (el) {
         const header = document.querySelector('header');
         const headerHeight = header ? header.offsetHeight : 80;
-        if (lenis) {
-          lenis.scrollTo(el, { offset: -headerHeight, duration: 1.0 });
-        } else {
-          const rect = el.getBoundingClientRect();
-          const targetScroll = rect.top + window.scrollY - headerHeight;
-          window.scrollTo({ top: targetScroll, behavior: 'smooth' });
-        }
+        scrollTo(el, { offset: -headerHeight, duration: 1.0 });
         window.history.pushState(null, '', `/shop?section=${sectionId}#${sectionId}`);
         window.dispatchEvent(new HashChangeEvent('hashchange'));
         setIsProfessionActive(true);
@@ -185,8 +205,7 @@ export const Header: React.FC = () => {
       if (el) {
         const header = document.querySelector('header');
         const headerHeight = header ? header.offsetHeight : 70;
-        const targetScroll = el.getBoundingClientRect().top + window.scrollY - headerHeight - 16;
-        window.scrollTo({ top: targetScroll, behavior: 'smooth' });
+        scrollTo(el, { offset: -(headerHeight + 16), duration: 0.9 });
         window.history.pushState(null, '', `/about#${sectionId}`);
         window.dispatchEvent(new HashChangeEvent('hashchange'));
       }
@@ -228,6 +247,7 @@ export const Header: React.FC = () => {
     <>
       {/* Cafuné-Style Header — Transparent on Hero (No Borders), Solid White on Scroll */}
       <header
+        ref={headerRef}
         className={`sticky top-0 z-40 transition-all duration-300 ease-in-out ${isTransparent
           ? 'bg-transparent text-white'
           : 'bg-white/95 backdrop-blur-md text-ink shadow-xs'
@@ -249,12 +269,18 @@ export const Header: React.FC = () => {
               </button>
 
               {/* Left Nav Links — Miraggio Modern Clean Sans Typography */}
-              <nav className="hidden lg:flex items-center gap-8 xl:gap-10 2xl:gap-12 font-primary text-[13px] xl:text-[13.5px] font-medium tracking-normal text-ink">
+              <nav className="hidden lg:flex items-center gap-6 xl:gap-10 2xl:gap-12 font-primary text-[13px] xl:text-[13.5px] font-medium tracking-normal text-ink">
                 {/* Shop Bags ⌵ */}
                 <div
                   className="relative"
                   onMouseEnter={() => setIsShopHovered(true)}
                   onMouseLeave={() => setIsShopHovered(false)}
+                  onFocus={() => setIsShopHovered(true)}
+                  onBlur={(e) => {
+                    if (!e.currentTarget.contains(e.relatedTarget as Node)) {
+                      setIsShopHovered(false);
+                    }
+                  }}
                 >
                   <Link
                     href="/shop"
@@ -315,6 +341,12 @@ export const Header: React.FC = () => {
                   className="relative"
                   onMouseEnter={() => setIsProfessionHovered(true)}
                   onMouseLeave={() => setIsProfessionHovered(false)}
+                  onFocus={() => setIsProfessionHovered(true)}
+                  onBlur={(e) => {
+                    if (!e.currentTarget.contains(e.relatedTarget as Node)) {
+                      setIsProfessionHovered(false);
+                    }
+                  }}
                 >
                   <Link
                     href="/shop?section=profession#profession"
@@ -393,12 +425,18 @@ export const Header: React.FC = () => {
             {/* COLUMN 3: RIGHT NAVIGATION & RIGHT-ALIGNED ACTION ICONS */}
             <div className="flex items-center justify-end w-full">
               {/* Right Nav Links — Miraggio Modern Clean Sans Typography */}
-              <nav className="hidden lg:flex items-center gap-8 xl:gap-10 2xl:gap-12 font-primary text-[13px] xl:text-[13.5px] font-medium tracking-normal text-ink">
+              <nav className="hidden lg:flex items-center gap-5 xl:gap-10 2xl:gap-12 font-primary text-[13px] xl:text-[13.5px] font-medium tracking-normal text-ink">
                 {/* About Us ⌵ */}
                 <div
                   className="relative"
                   onMouseEnter={() => setIsAboutHovered(true)}
                   onMouseLeave={() => setIsAboutHovered(false)}
+                  onFocus={() => setIsAboutHovered(true)}
+                  onBlur={(e) => {
+                    if (!e.currentTarget.contains(e.relatedTarget as Node)) {
+                      setIsAboutHovered(false);
+                    }
+                  }}
                 >
                   <Link
                     href="/about"
@@ -469,6 +507,12 @@ export const Header: React.FC = () => {
                   className="relative"
                   onMouseEnter={() => setIsContactHovered(true)}
                   onMouseLeave={() => setIsContactHovered(false)}
+                  onFocus={() => setIsContactHovered(true)}
+                  onBlur={(e) => {
+                    if (!e.currentTarget.contains(e.relatedTarget as Node)) {
+                      setIsContactHovered(false);
+                    }
+                  }}
                 >
                   <Link
                     href="/contact"
@@ -547,7 +591,7 @@ export const Header: React.FC = () => {
               </nav>
 
               {/* Action Icons in Cafuné sequence: User, Search, Wishlist, Bag (Far Right) */}
-              <div className="flex items-center gap-1 sm:gap-3.5 lg:gap-4 xl:gap-5 ml-0 lg:ml-8 xl:ml-12 2xl:ml-14">
+              <div className="flex items-center gap-1 sm:gap-3.5 lg:gap-3 xl:gap-5 ml-0 lg:ml-5 xl:ml-12 2xl:ml-14 shrink-0">
                 {/* 1. User / Account (Hidden on phone view, accessible via drawer) */}
                 <Link
                   href="/account"
@@ -669,7 +713,7 @@ export const Header: React.FC = () => {
                         >
                           <div className="relative w-12 h-12 bg-canvas-alt shrink-0 border border-line">
                             <Image
-                              src={p.images[0].url}
+                              src={p.images?.[0]?.url || DEFAULT_PRODUCT_MEDIA_URL}
                               alt={p.name}
                               fill
                               loading="lazy"
@@ -684,9 +728,11 @@ export const Header: React.FC = () => {
                             </p>
                             <p className="text-[11px] text-ink-muted">
                               ₹{p.price.toLocaleString('en-IN')}{' '}
-                              <span className="line-through text-ink-muted">
-                                ₹{p.compareAtPrice.toLocaleString('en-IN')}
-                              </span>
+                              {p.compareAtPrice > p.price && (
+                                <span className="line-through text-ink-muted">
+                                  ₹{p.compareAtPrice.toLocaleString('en-IN')}
+                                </span>
+                              )}
                             </p>
                           </div>
                         </Link>

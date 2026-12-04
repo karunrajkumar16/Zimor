@@ -24,7 +24,13 @@ function AdminLoginForm() {
           : 'Access Denied: This Google account is not an authorized administrator.'
       );
     } else if (errParam) {
-      setError(`Authentication failed: ${decodeURIComponent(errParam)}`);
+      let decodedErr = errParam;
+      try {
+        decodedErr = decodeURIComponent(errParam);
+      } catch {
+        decodedErr = errParam;
+      }
+      setError(`Authentication failed: ${decodedErr}`);
     }
   }, [searchParams]);
 
@@ -50,10 +56,14 @@ function AdminLoginForm() {
         body: JSON.stringify({ email: email.trim(), password }),
       });
 
-      const data = await res.json();
+      const data = await res.json().catch(() => ({}));
 
       if (res.ok && data?.success && data?.token) {
-        localStorage.setItem('zimor_admin_token', data.token);
+        try {
+          localStorage.setItem('zimor_admin_token', data.token);
+        } catch {
+          // Ignore storage error
+        }
         router.push('/admin');
         router.refresh();
       } else {

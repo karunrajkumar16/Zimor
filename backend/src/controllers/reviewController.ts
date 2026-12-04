@@ -1,5 +1,6 @@
 import { Request, Response } from 'express';
 import { getDatabaseProvider } from '../db/index.js';
+import { connectToDatabase } from '../db/mongodb.js';
 import { config } from '../config/index.js';
 import { ReviewModel } from '../db/models/Review.js';
 import { OrderModel } from '../db/models/Order.js';
@@ -14,6 +15,7 @@ import { AuthenticatedRequest } from '../middleware/auth.js';
 import { createNotification } from '../services/notificationService.js';
 import {
   UNMIGRATED_REVIEW_FILTER,
+  computeReviewStatsFromList,
   reconcileLegacyReviewsAndProductRatings,
   syncProductReviewStats,
 } from '../utils/reviewReconciliation.js';
@@ -30,6 +32,7 @@ async function ensureLegacyReviewsMigratedOnce() {
   if (!legacyMigrationPromise) {
     legacyMigrationPromise = (async () => {
       try {
+        await connectToDatabase();
         const hasMissingStatus = await ReviewModel.exists(UNMIGRATED_REVIEW_FILTER);
         if (hasMissingStatus) {
           await reconcileLegacyReviewsAndProductRatings();
@@ -116,23 +119,34 @@ async function cleanupUnreferencedReviewPhotos(publicIds: string[]): Promise<num
   if (uniqueIds.length === 0) return 0;
 
   const mediaProvider = getMediaProvider();
-  let deletedCount = 0;
+  const referencedIds = new Set<string>();
 
-  for (const pid of uniqueIds) {
-    try {
-      if (!config.useMockDb) {
-        const [usedInReviews, usedInProducts] = await Promise.all([
-          ReviewModel.exists({ 'media.publicId': pid }),
-          ProductModel.exists({ 'images.publicId': pid }),
-        ]);
-        if (usedInReviews || usedInProducts) continue;
-      }
-      await mediaProvider.delete(pid);
-      deletedCount += 1;
-    } catch (err) {
-      console.error(`[Review Photo Cleanup] Failed for ${pid}:`, err);
-    }
+  if (!config.useMockDb) {
+    await connectToDatabase();
+    const [usedInReviews, usedInProducts] = await Promise.all([
+      ReviewModel.distinct('media.publicId', { 'media.publicId': { $in: uniqueIds } }),
+      ProductModel.distinct('images.publicId', { 'images.publicId': { $in: uniqueIds } }),
+    ]);
+    for (const id of usedInReviews) referencedIds.add(String(id));
+    for (const id of usedInProducts) referencedIds.add(String(id));
   }
+
+  const unreferencedIds = uniqueIds.filter((pid) => !referencedIds.has(pid));
+  const results = await Promise.allSettled(
+    unreferencedIds.map(async (pid) => {
+      await mediaProvider.delete(pid);
+      return pid;
+    })
+  );
+
+  let deletedCount = 0;
+  results.forEach((res, idx) => {
+    if (res.status === 'fulfilled') {
+      deletedCount += 1;
+    } else {
+      console.error(`[Review Photo Cleanup] Failed for ${unreferencedIds[idx]}:`, res.reason);
+    }
+  });
 
   return deletedCount;
 }
@@ -160,7 +174,7 @@ export async function getReviews(req: Request, res: Response) {
     const slug = ((req.query.slug as string) || '').trim();
     const db = await getDatabaseProvider();
     const reviews = await db.getReviewsBySlug(slug);
-    const stats = slug ? await db.getProductReviewStats(slug) : undefined;
+    const stats = slug ? computeReviewStatsFromList(reviews) : undefined;
 
     setPublicCacheHeaders(req, res, 30, 120);
     return res.json({

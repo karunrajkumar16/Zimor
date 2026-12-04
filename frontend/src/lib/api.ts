@@ -24,6 +24,14 @@ export interface ApiFetchOptions extends RequestInit {
   timeoutMs?: number;
 }
 
+export async function parseJsonSafe<T = any>(res: Response, fallback: T = {} as T): Promise<T> {
+  try {
+    return (await res.json()) as T;
+  } catch {
+    return fallback;
+  }
+}
+
 export async function apiFetch(endpoint: string, options: ApiFetchOptions = {}): Promise<Response> {
   const url = apiUrl(endpoint);
   const { timeoutMs, signal: externalSignal, ...fetchOptions } = options;
@@ -34,20 +42,24 @@ export async function apiFetch(endpoint: string, options: ApiFetchOptions = {}):
       throw new Error('You appear to be offline. Please check your internet connection and try again.');
     }
 
-    const isAdminTarget =
-      endpoint.includes('/admin') ||
-      endpoint === '/api/auth/me' ||
-      endpoint === '/api/auth/logout' ||
-      window.location.pathname.startsWith('/admin');
+    try {
+      const isAdminTarget =
+        endpoint.includes('/admin') ||
+        endpoint === '/api/auth/me' ||
+        endpoint === '/api/auth/logout' ||
+        window.location.pathname.startsWith('/admin');
 
-    const adminToken = localStorage.getItem('zimor_admin_token');
-    const customerToken =
-      sessionStorage.getItem('zimor_customer_token') ||
-      localStorage.getItem('zimor_customer_token');
+      const adminToken = localStorage.getItem('zimor_admin_token');
+      const customerToken =
+        sessionStorage.getItem('zimor_customer_token') ||
+        localStorage.getItem('zimor_customer_token');
 
-    const token = isAdminTarget ? adminToken : (customerToken || adminToken);
-    if (token && !headers.has('Authorization')) {
-      headers.set('Authorization', `Bearer ${token}`);
+      const token = isAdminTarget ? adminToken : (customerToken || adminToken);
+      if (token && !headers.has('Authorization')) {
+        headers.set('Authorization', `Bearer ${token}`);
+      }
+    } catch {
+      // Ignore storage access errors in restricted contexts
     }
   }
 
@@ -61,28 +73,42 @@ export async function apiFetch(endpoint: string, options: ApiFetchOptions = {}):
   let controller: AbortController | null = null;
   let timer: ReturnType<typeof setTimeout> | null = null;
   let didTimeout = false;
+  let onExternalAbort: (() => void) | null = null;
 
-  if (effectiveTimeoutMs > 0 && !externalSignal) {
+  if (effectiveTimeoutMs > 0 || externalSignal) {
     controller = new AbortController();
-    timer = setTimeout(() => {
-      didTimeout = true;
-      controller?.abort();
-    }, effectiveTimeoutMs);
+    if (externalSignal) {
+      if (externalSignal.aborted) {
+        controller.abort(externalSignal.reason);
+      } else {
+        onExternalAbort = () => controller?.abort(externalSignal.reason);
+        externalSignal.addEventListener('abort', onExternalAbort, { once: true });
+      }
+    }
+    if (effectiveTimeoutMs > 0 && !externalSignal?.aborted) {
+      timer = setTimeout(() => {
+        didTimeout = true;
+        controller?.abort();
+      }, effectiveTimeoutMs);
+    }
   }
 
   try {
     return await fetch(url, {
       ...fetchOptions,
       headers,
-      signal: externalSignal || controller?.signal,
+      signal: controller?.signal || externalSignal,
       credentials: fetchOptions.credentials || 'include',
     });
   } catch (err: any) {
-    if (didTimeout || err?.name === 'AbortError') {
+    if (didTimeout) {
       throw new Error('Request timed out while contacting the server. Please try again.');
     }
     throw err;
   } finally {
     if (timer) clearTimeout(timer);
+    if (externalSignal && onExternalAbort) {
+      externalSignal.removeEventListener('abort', onExternalAbort);
+    }
   }
 }

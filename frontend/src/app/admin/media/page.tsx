@@ -51,22 +51,49 @@ export default function AdminMediaPage() {
     ? 'bg-[#24211F] border-[#36312C]'
     : 'bg-[#FFFFFF] border-[#E5DFD7] shadow-xs';
 
+  const mediaAbortRef = useRef<AbortController | null>(null);
+  const copyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const [deletingPublicId, setDeletingPublicId] = useState<string | null>(null);
+
   useEffect(() => {
     fetchMedia();
+    return () => {
+      mediaAbortRef.current?.abort();
+    };
   }, [selectedFolder]);
 
+  useEffect(() => {
+    return () => {
+      if (copyTimerRef.current) clearTimeout(copyTimerRef.current);
+    };
+  }, []);
+
   const fetchMedia = async () => {
+    mediaAbortRef.current?.abort();
+    const controller = new AbortController();
+    mediaAbortRef.current = controller;
+
     setLoading(true);
     try {
-      const res = await apiFetch(`/api/media?folder=${encodeURIComponent(selectedFolder)}`);
-      const data = await res.json();
+      const res = await apiFetch(`/api/media?folder=${encodeURIComponent(selectedFolder)}`, {
+        signal: controller.signal,
+      });
+      const data = await res.json().catch(() => ({}));
+      if (controller.signal.aborted) return;
+      if (!res.ok) {
+        throw new Error(data.error || 'Failed to load media library');
+      }
       if (data.media) {
         setMediaList(data.media);
       }
-    } catch (err) {
+    } catch (err: any) {
+      if (controller.signal.aborted || err?.name === 'AbortError') return;
       console.error('Failed to fetch media:', err);
+      setMessage({ type: 'error', text: err?.message || 'Unable to load media assets.' });
     } finally {
-      setLoading(false);
+      if (!controller.signal.aborted) {
+        setLoading(false);
+      }
     }
   };
 
@@ -123,7 +150,9 @@ export default function AdminMediaPage() {
   };
 
   const handleDeleteMedia = async (publicId: string) => {
+    if (deletingPublicId) return;
     if (!confirm('Are you sure you want to delete this media asset?')) return;
+    setDeletingPublicId(publicId);
     try {
       const res = await apiFetch(`/api/media?publicId=${encodeURIComponent(publicId)}`, {
         method: 'DELETE',
@@ -133,17 +162,27 @@ export default function AdminMediaPage() {
         setMessage({ type: 'success', text: 'Media asset deleted.' });
         fetchMedia();
       } else {
-        setMessage({ type: 'error', text: 'Failed to delete asset.' });
+        const errData = await res.json().catch(() => ({}));
+        setMessage({ type: 'error', text: errData.error || 'Failed to delete asset.' });
       }
     } catch {
       setMessage({ type: 'error', text: 'Error deleting asset.' });
+    } finally {
+      setDeletingPublicId(null);
     }
   };
 
   const handleCopy = (url: string, id: string) => {
-    navigator.clipboard.writeText(url);
-    setCopiedId(id);
-    setTimeout(() => setCopiedId(null), 2000);
+    if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
+      navigator.clipboard
+        .writeText(url)
+        .then(() => {
+          setCopiedId(id);
+          if (copyTimerRef.current) clearTimeout(copyTimerRef.current);
+          copyTimerRef.current = setTimeout(() => setCopiedId(null), 2000);
+        })
+        .catch(() => {});
+    }
   };
 
   return (
@@ -251,10 +290,12 @@ export default function AdminMediaPage() {
                   }`}
               >
                 <div className="relative aspect-square w-full overflow-hidden flex items-center justify-center bg-black/10">
-                  {item.mimeType.startsWith('video') ? (
+                  {(item.mimeType || '').startsWith('video') ? (
                     <div className="w-full h-full flex flex-col items-center justify-center text-[#5146E5]">
                       <Video className="w-8 h-8 mb-1" />
-                      <span className="text-[10px] uppercase font-mono">{item.mimeType.split('/')[1]}</span>
+                      <span className="text-[10px] uppercase font-mono">
+                        {(item.mimeType || 'video/mp4').split('/')[1] || 'MP4'}
+                      </span>
                     </div>
                   ) : (
                     <Image

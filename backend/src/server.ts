@@ -70,13 +70,15 @@ app.options('*', cors(corsOptions));
 app.use(cookieParser());
 app.use(
   express.json({
-    limit: '50mb',
+    limit: '10mb',
     verify: (req: any, _res, buf) => {
-      req.rawBody = buf;
+      if (req.originalUrl?.includes('/webhook')) {
+        req.rawBody = buf;
+      }
     },
   })
 );
-app.use(express.urlencoded({ extended: true, limit: '50mb' }));
+app.use(express.urlencoded({ extended: true, limit: '10mb' }));
 
 // Serve local upload assets in development only
 if (!config.isProduction) {
@@ -117,7 +119,10 @@ app.use('/api', apiRouter);
 app.use('/', apiRouter);
 
 // Global Error Handler (Guarantees JSON response instead of plain text 500 HTML)
-app.use((err: any, _req: express.Request, res: express.Response, _next: express.NextFunction) => {
+app.use((err: any, _req: express.Request, res: express.Response, next: express.NextFunction) => {
+  if (res.headersSent) {
+    return next(err);
+  }
   console.error('[API ERROR]', err);
   const status = typeof err.status === 'number' ? err.status : 500;
   res.status(status).json({

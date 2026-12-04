@@ -24,22 +24,30 @@ export default function AdminCategoriesPage() {
     fetchCategories();
   }, []);
 
+  const [deletingId, setDeletingId] = useState<string | null>(null);
+  const [slugManuallyEdited, setSlugManuallyEdited] = useState(false);
+
   const fetchCategories = async () => {
     setLoading(true);
     try {
-      const res = await apiFetch('/api/categories');
-      const data = await res.json();
+      const res = await apiFetch('/api/categories?fresh=1');
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        throw new Error(data.error || 'Failed to load categories');
+      }
       if (data.categories) {
         setCategories(data.categories);
       }
-    } catch (err) {
+    } catch (err: any) {
       console.error('Failed to load categories:', err);
+      setMessage({ type: 'error', text: err?.message || 'Failed to load categories.' });
     } finally {
       setLoading(false);
     }
   };
 
   const handleOpenAdd = () => {
+    setSlugManuallyEdited(false);
     setEditCategory({
       name: '',
       slug: '',
@@ -49,22 +57,28 @@ export default function AdminCategoriesPage() {
   };
 
   const handleOpenEdit = (cat: Category) => {
+    setSlugManuallyEdited(true);
     setEditCategory(JSON.parse(JSON.stringify(cat)));
     setIsModalOpen(true);
   };
 
   const handleDelete = async (id: string, name: string) => {
+    if (deletingId) return;
     if (!confirm(`Are you sure you want to delete category "${name}"?`)) return;
+    setDeletingId(id);
     try {
       const res = await apiFetch(`/api/categories/${id}`, { method: 'DELETE' });
       if (res.ok) {
         setMessage({ type: 'success', text: `Category "${name}" deleted.` });
         fetchCategories();
       } else {
-        setMessage({ type: 'error', text: 'Failed to delete category.' });
+        const errData = await res.json().catch(() => ({}));
+        setMessage({ type: 'error', text: errData.error || 'Failed to delete category.' });
       }
     } catch {
       setMessage({ type: 'error', text: 'Error deleting category.' });
+    } finally {
+      setDeletingId(null);
     }
   };
 
@@ -90,7 +104,7 @@ export default function AdminCategoriesPage() {
         setIsModalOpen(false);
         fetchCategories();
       } else {
-        const data = await res.json();
+        const data = await res.json().catch(() => ({}));
         setMessage({ type: 'error', text: data.error || 'Failed to save category.' });
       }
     } catch (err: any) {
@@ -134,11 +148,11 @@ export default function AdminCategoriesPage() {
 
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
         {loading ? (
-          <div className={`col-span-3 p-12 text-center text-xs ${isDark ? 'text-[#8A837C]' : 'text-[#8C837A]'}`}>
+          <div className={`col-span-full p-12 text-center text-xs ${isDark ? 'text-[#8A837C]' : 'text-[#8C837A]'}`}>
             Loading categories...
           </div>
         ) : categories.length === 0 ? (
-          <div className={`col-span-3 p-12 text-center text-xs ${isDark ? 'text-[#8A837C]' : 'text-[#8C837A]'}`}>
+          <div className={`col-span-full p-12 text-center text-xs ${isDark ? 'text-[#8A837C]' : 'text-[#8C837A]'}`}>
             No categories created yet.
           </div>
         ) : (
@@ -212,10 +226,14 @@ export default function AdminCategoriesPage() {
                   value={editCategory.name || ''}
                   onChange={(e) => {
                     const name = e.target.value;
+                    const generatedSlug = name
+                      .toLowerCase()
+                      .replace(/[^a-z0-9]+/g, '-')
+                      .replace(/^-+|-+$/g, '');
                     setEditCategory({
                       ...editCategory,
                       name,
-                      slug: editCategory.slug || name.toLowerCase().replace(/[^a-z0-9]+/g, '-'),
+                      slug: slugManuallyEdited ? editCategory.slug : generatedSlug,
                     });
                   }}
                   className={`w-full rounded px-3 py-2 border focus:outline-none focus:border-[#5146E5] transition-colors ${isDark
@@ -231,7 +249,10 @@ export default function AdminCategoriesPage() {
                   type="text"
                   required
                   value={editCategory.slug || ''}
-                  onChange={(e) => setEditCategory({ ...editCategory, slug: e.target.value })}
+                  onChange={(e) => {
+                    setSlugManuallyEdited(true);
+                    setEditCategory({ ...editCategory, slug: e.target.value });
+                  }}
                   className={`w-full rounded px-3 py-2 border focus:outline-none focus:border-[#5146E5] transition-colors ${isDark
                     ? 'bg-[#1E1C1A] border-[#36312C] text-[#E8E1DA]'
                     : 'bg-[#FAF7F2] border-[#E5DFD7] text-[#24211F]'

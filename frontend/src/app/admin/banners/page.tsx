@@ -131,6 +131,7 @@ export default function AdminHeroBannersPage() {
   const [previewMode, setPreviewMode] = useState<'desktop' | 'mobile'>('desktop');
   const [imageVariant, setImageVariant] = useState<'desktop' | 'mobile'>('desktop');
   const [loading, setLoading] = useState(true);
+  const [loadFailed, setLoadFailed] = useState(false);
   const [saving, setSaving] = useState(false);
   const [uploadingImage, setUploadingImage] = useState(false);
   const [message, setMessage] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
@@ -146,9 +147,13 @@ export default function AdminHeroBannersPage() {
 
   const fetchBanners = async () => {
     setLoading(true);
+    setLoadFailed(false);
     try {
-      const res = await apiFetch('/api/content/homepage', { cache: 'no-store' });
-      const data = await res.json();
+      const res = await apiFetch('/api/content/homepage?fresh=1', { cache: 'no-store' });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        throw new Error(data.error || 'Failed to load hero banners');
+      }
       const rawSlides = data.content?.data?.heroSlides || data.content?.data?.slides;
       if (Array.isArray(rawSlides) && rawSlides.length > 0) {
         setSlides(
@@ -165,8 +170,10 @@ export default function AdminHeroBannersPage() {
           }))
         );
       }
-    } catch (err) {
+    } catch (err: any) {
       console.error('Failed to load hero banners:', err);
+      setLoadFailed(true);
+      setMessage({ type: 'error', text: err?.message || 'Unable to load current banners. Publishing is disabled to prevent overwriting live data.' });
     } finally {
       setLoading(false);
     }
@@ -177,7 +184,7 @@ export default function AdminHeroBannersPage() {
     try {
       const res = await apiFetch('/api/media?folder=banners');
       if (res.ok) {
-        const data = await res.json();
+        const data = await res.json().catch(() => ({}));
         if (Array.isArray(data.media)) {
           setMediaLibrary(data.media);
         }
@@ -196,12 +203,26 @@ export default function AdminHeroBannersPage() {
 
   const handleSave = async (e?: React.FormEvent) => {
     if (e) e.preventDefault();
+    if (loading || loadFailed || saving) return;
+
+    const invalidIdx = slides.findIndex((s) => !s.title?.trim() || !s.subtitle?.trim());
+    if (invalidIdx !== -1) {
+      setActiveSlideIdx(invalidIdx);
+      setMessage({
+        type: 'error',
+        text: `Slide ${invalidIdx + 1} requires both a Headline and a Subtitle Description before publishing.`,
+      });
+      return;
+    }
+
     setSaving(true);
     setMessage(null);
 
     try {
       const processedSlides = slides.map((s) => ({
         ...s,
+        title: s.title.trim(),
+        subtitle: s.subtitle.trim(),
         ctaLink: s.ctaLink && s.ctaLink.trim() ? s.ctaLink.trim() : '/shop',
       }));
 
@@ -221,7 +242,8 @@ export default function AdminHeroBannersPage() {
           text: 'Banner slides published to the live storefront.',
         });
       } else {
-        throw new Error('Failed to save banners');
+        const errData = await res.json().catch(() => ({}));
+        throw new Error(errData.error || 'Failed to save banners');
       }
     } catch (err: any) {
       setMessage({ type: 'error', text: err.message || 'Error updating hero banners' });
@@ -354,8 +376,9 @@ export default function AdminHeroBannersPage() {
         <div className="flex items-center gap-2 shrink-0">
           <button
             type="button"
+            disabled={loading || loadFailed || saving}
             onClick={addNewBlankSlide}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-medium border border-[#E5DFD7] dark:border-[#322D28] bg-white dark:bg-[#191715] text-[#1C2434] dark:text-[#E8E1DA] hover:border-[#5146E5] hover:text-[#5146E5] transition-colors cursor-pointer"
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-medium border border-[#E5DFD7] dark:border-[#322D28] bg-white dark:bg-[#191715] text-[#1C2434] dark:text-[#E8E1DA] hover:border-[#5146E5] hover:text-[#5146E5] transition-colors cursor-pointer disabled:opacity-50"
           >
             <Plus className="w-3.5 h-3.5" />
             <span>Add Slide</span>
@@ -364,7 +387,7 @@ export default function AdminHeroBannersPage() {
           <button
             type="button"
             onClick={() => handleSave()}
-            disabled={saving || loading}
+            disabled={saving || loading || loadFailed}
             className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg text-xs font-semibold bg-[#5146E5] hover:bg-[#4338CA] text-white shadow-xs disabled:opacity-50 transition-colors cursor-pointer"
           >
             <Save className="w-3.5 h-3.5" />
@@ -524,7 +547,7 @@ export default function AdminHeroBannersPage() {
                   src={(previewMode === 'mobile' ? activeSlide.mobileImage || activeSlide.image : activeSlide.image)!}
                   alt={activeSlide.title || 'Billboard Preview'}
                   fill
-                  unoptimized
+                  sizes={previewMode === 'mobile' ? '300px' : '(max-width: 1024px) 100vw, 60vw'}
                   className="object-cover object-center opacity-85"
                 />
               ) : (
@@ -698,7 +721,7 @@ export default function AdminHeroBannersPage() {
                       src={(imageVariant === 'mobile' ? activeSlide.mobileImage : activeSlide.image)!}
                       alt="Selected Banner"
                       fill
-                      unoptimized
+                      sizes="64px"
                       className="object-cover"
                     />
                   </div>
@@ -859,7 +882,7 @@ export default function AdminHeroBannersPage() {
             <button
               type="button"
               onClick={() => handleSave()}
-              disabled={saving}
+              disabled={saving || loading || loadFailed}
               className="w-full py-2.5 rounded-lg text-xs font-semibold bg-[#5146E5] hover:bg-[#4338CA] text-white shadow-xs disabled:opacity-50 transition-colors cursor-pointer"
             >
               {saving ? 'Publishing...' : 'Apply & Publish Slide'}
@@ -930,7 +953,7 @@ export default function AdminHeroBannersPage() {
                         src={preset.url}
                         alt={preset.title}
                         fill
-                        unoptimized
+                        sizes="280px"
                         className="object-cover group-hover:scale-105 transition-transform duration-300"
                       />
                       {isSelected && (
@@ -969,7 +992,7 @@ export default function AdminHeroBannersPage() {
                           src={item.url}
                           alt={item.filename}
                           fill
-                          unoptimized
+                          sizes="280px"
                           className="object-cover group-hover:scale-105 transition-transform duration-300"
                         />
                       </div>

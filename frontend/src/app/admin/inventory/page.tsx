@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import Image from 'next/image';
 import {
   Boxes,
@@ -40,17 +40,27 @@ export default function AdminInventoryPage() {
   const [products, setProducts] = useState<Product[]>([]);
   const [movements, setMovements] = useState<InventoryMovement[]>([]);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [search, setSearch] = useState('');
   const [stockChanges, setStockChanges] = useState<Record<string, number>>({});
   const [savingId, setSavingId] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
+  const [saveError, setSaveError] = useState<string | null>(null);
+  const saveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (saveTimerRef.current) clearTimeout(saveTimerRef.current);
+    };
+  }, []);
 
   const fetchInventory = async () => {
     setLoading(true);
+    setLoadError(null);
     try {
       const [prodRes, moveRes] = await Promise.allSettled([
-        apiFetch('/api/products').then((r) => (r.ok ? r.json() : null)),
-        apiFetch('/api/admin/inventory-movements').then((r) => (r.ok ? r.json() : null)),
+        apiFetch('/api/products').then((r) => (r.ok ? r.json().catch(() => null) : null)),
+        apiFetch('/api/admin/inventory-movements').then((r) => (r.ok ? r.json().catch(() => null) : null)),
       ]);
 
       if (prodRes.status === 'fulfilled' && prodRes.value?.products) {
@@ -61,6 +71,8 @@ export default function AdminInventoryPage() {
           map[p.id] = p.stock ?? 0;
         });
         setStockChanges(map);
+      } else {
+        setLoadError('Unable to load product inventory.');
       }
 
       if (moveRes.status === 'fulfilled' && moveRes.value?.movements) {
@@ -68,6 +80,7 @@ export default function AdminInventoryPage() {
       }
     } catch (err) {
       console.error('Failed to load inventory', err);
+      setLoadError('Unable to load product inventory.');
     } finally {
       setLoading(false);
     }
@@ -78,13 +91,18 @@ export default function AdminInventoryPage() {
   }, []);
 
   const adjustStock = (productId: string, delta: number) => {
-    const current = stockChanges[productId] ?? 0;
-    const next = Math.max(0, current + delta);
-    setStockChanges({ ...stockChanges, [productId]: next });
+    if (savingId === productId) return;
+    setStockChanges((prev) => {
+      const fallbackStock = products.find((p) => p.id === productId)?.stock ?? 0;
+      const current = prev[productId] ?? fallbackStock;
+      return { ...prev, [productId]: Math.max(0, current + delta) };
+    });
   };
 
   const handleSaveStock = async (productId: string) => {
+    if (savingId === productId) return;
     setSavingId(productId);
+    setSaveError(null);
     const newStock = stockChanges[productId] ?? 0;
     try {
       const res = await apiFetch(`/api/products/${productId}`, {
@@ -92,15 +110,19 @@ export default function AdminInventoryPage() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ stock: newStock }),
       });
-      if (res.ok) {
-        setMessage('Stock level updated successfully!');
-        setProducts((prev) =>
-          prev.map((p) => (p.id === productId ? { ...p, stock: newStock } : p))
-        );
-        setTimeout(() => setMessage(null), 2500);
+      if (!res.ok) {
+        const errData = await res.json().catch(() => ({}));
+        throw new Error(errData.error || 'Failed to update stock');
       }
-    } catch (err) {
+      setMessage('Stock level updated successfully!');
+      setProducts((prev) =>
+        prev.map((p) => (p.id === productId ? { ...p, stock: newStock } : p))
+      );
+      if (saveTimerRef.current) clearTimeout(saveTimerRef.current);
+      saveTimerRef.current = setTimeout(() => setMessage(null), 2500);
+    } catch (err: any) {
       console.error('Failed to update stock', err);
+      setSaveError(err?.message || 'Unable to save stock change.');
     } finally {
       setSavingId(null);
     }
@@ -147,11 +169,26 @@ export default function AdminInventoryPage() {
         </button>
       </div>
 
-      {/* Alert banner if saved */}
+      {/* Alert banner if saved or save error */}
       {message && (
         <div className="p-3 bg-[#2E7D5A]/10 border border-[#2E7D5A]/25 text-[#25684A] dark:bg-[#2E7D5A]/15 dark:text-[#62C697] text-xs rounded font-medium flex items-center gap-2">
           <CheckCircle className="w-4 h-4" />
           <span>{message}</span>
+        </div>
+      )}
+      {saveError && (
+        <div className="p-3 bg-rose-500/10 border border-rose-500/30 text-rose-700 dark:text-rose-300 text-xs rounded font-medium flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <AlertTriangle className="w-4 h-4 shrink-0" />
+            <span>{saveError}</span>
+          </div>
+          <button
+            type="button"
+            onClick={() => setSaveError(null)}
+            className="text-xs font-semibold underline cursor-pointer shrink-0"
+          >
+            Dismiss
+          </button>
         </div>
       )}
 
@@ -232,11 +269,31 @@ export default function AdminInventoryPage() {
               </tr>
             </thead>
             <tbody className="divide-y divide-[#E5DFD7] dark:divide-[#36312C]">
-              {filtered.map((prod) => {
+              {loading ? (
+                <tr>
+                  <td colSpan={6} className="py-10 text-center text-xs text-slate-500">
+                    Loading inventory levels...
+                  </td>
+                </tr>
+              ) : loadError ? (
+                <tr>
+                  <td colSpan={6} className="py-10 text-center text-xs text-rose-600">
+                    {loadError}
+                  </td>
+                </tr>
+              ) : filtered.length === 0 ? (
+                <tr>
+                  <td colSpan={6} className="py-10 text-center text-xs text-slate-500">
+                    No matching products found.
+                  </td>
+                </tr>
+              ) : (
+              filtered.map((prod) => {
                 const currentVal = stockChanges[prod.id] ?? prod.stock ?? 0;
                 const isDirty = currentVal !== prod.stock;
                 const isZero = currentVal === 0;
                 const isLow = currentVal > 0 && currentVal <= 5;
+                const isRowSaving = savingId === prod.id;
 
                 return (
                   <tr
@@ -250,6 +307,7 @@ export default function AdminInventoryPage() {
                             src={prod.images?.[0]?.url || '/media/image/v1794917827/zimor/products/delo-1.webp'}
                             alt={prod.name}
                             fill
+                            sizes="40px"
                             className="object-cover"
                           />
                         </div>
@@ -277,7 +335,7 @@ export default function AdminInventoryPage() {
                         <button
                           type="button"
                           onClick={() => adjustStock(prod.id, -1)}
-                          disabled={currentVal <= 0}
+                          disabled={currentVal <= 0 || isRowSaving}
                           className="w-7 h-7 rounded border flex items-center justify-center hover:border-[#5146E5] hover:text-[#5146E5] hover:bg-[#EEF0FF] dark:hover:bg-[#5146E5]/20 disabled:opacity-30 border-slate-300 dark:border-neutral-700 transition-colors"
                         >
                           <Minus className="w-3 h-3" />
@@ -285,20 +343,23 @@ export default function AdminInventoryPage() {
 
                         <input
                           type="number"
+                          disabled={isRowSaving}
                           value={currentVal}
-                          onChange={(e) =>
-                            setStockChanges({
-                              ...stockChanges,
-                              [prod.id]: Math.max(0, parseInt(e.target.value) || 0),
-                            })
-                          }
-                          className="w-14 text-center py-1 font-bold font-mono rounded border border-[#E5DFD7] dark:border-[#36312C] bg-[#FAF7F2] dark:bg-[#1E1C1A] text-xs text-[#24211F] dark:text-[#E8E1DA] focus:outline-none focus:border-[#5146E5]"
+                          onChange={(e) => {
+                            const val = Math.max(0, parseInt(e.target.value, 10) || 0);
+                            setStockChanges((prev) => ({
+                              ...prev,
+                              [prod.id]: val,
+                            }));
+                          }}
+                          className="w-14 text-center py-1 font-bold font-mono rounded border border-[#E5DFD7] dark:border-[#36312C] bg-[#FAF7F2] dark:bg-[#1E1C1A] text-xs text-[#24211F] dark:text-[#E8E1DA] focus:outline-none focus:border-[#5146E5] disabled:opacity-50"
                         />
 
                         <button
                           type="button"
+                          disabled={isRowSaving}
                           onClick={() => adjustStock(prod.id, 1)}
-                          className="w-7 h-7 rounded border flex items-center justify-center hover:border-[#5146E5] hover:text-[#5146E5] hover:bg-[#EEF0FF] dark:hover:bg-[#5146E5]/20 border-[#E5DFD7] dark:border-[#36312C] text-[#24211F] dark:text-[#E8E1DA] transition-colors"
+                          className="w-7 h-7 rounded border flex items-center justify-center hover:border-[#5146E5] hover:text-[#5146E5] hover:bg-[#EEF0FF] dark:hover:bg-[#5146E5]/20 border-[#E5DFD7] dark:border-[#36312C] text-[#24211F] dark:text-[#E8E1DA] transition-colors disabled:opacity-30"
                         >
                           <Plus className="w-3 h-3" />
                         </button>
@@ -336,7 +397,8 @@ export default function AdminInventoryPage() {
                     </td>
                   </tr>
                 );
-              })}
+              })
+              )}
             </tbody>
           </table>
         </div>

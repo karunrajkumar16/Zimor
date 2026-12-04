@@ -9,6 +9,7 @@ export default function AdminContentAboutPage() {
   const { isDark } = useAdminTheme();
   const [content, setContent] = useState<any>(null);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
 
@@ -30,14 +31,21 @@ export default function AdminContentAboutPage() {
 
   const fetchAboutContent = async () => {
     setLoading(true);
+    setLoadError(null);
     try {
-      const res = await apiFetch('/api/content/about');
-      const data = await res.json();
+      const res = await apiFetch('/api/content/about?fresh=1');
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        throw new Error(data.error || 'Failed to load about content');
+      }
       if (data.content && data.content.data) {
         setContent(data.content.data);
+      } else {
+        throw new Error('About content payload is empty');
       }
-    } catch (err) {
+    } catch (err: any) {
       console.error('Failed to load about content:', err);
+      setLoadError(err?.message || 'Unable to load About Us content.');
     } finally {
       setLoading(false);
     }
@@ -45,6 +53,7 @@ export default function AdminContentAboutPage() {
 
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!content || loading || saving) return;
     setSaving(true);
     setMessage(null);
 
@@ -78,8 +87,8 @@ export default function AdminContentAboutPage() {
         </div>
         <button
           onClick={handleSave}
-          disabled={saving || loading}
-          className="inline-flex items-center gap-2 px-4 py-2 bg-[#5146E5] hover:bg-[#4338CA] text-[#F7F5F2] text-xs font-semibold uppercase tracking-wider rounded shadow-xs transition-colors"
+          disabled={saving || loading || !content}
+          className="inline-flex items-center gap-2 px-4 py-2 bg-[#5146E5] hover:bg-[#4338CA] text-[#F7F5F2] text-xs font-semibold uppercase tracking-wider rounded shadow-xs transition-colors disabled:opacity-50"
         >
           <Save className="w-4 h-4" />
           <span>{saving ? 'Saving...' : 'Save All Changes'}</span>
@@ -101,8 +110,19 @@ export default function AdminContentAboutPage() {
         </div>
       )}
 
-      {loading || !content ? (
+      {loading ? (
         <div className={`p-16 text-center text-xs ${isDark ? 'text-[#8A837C]' : 'text-[#8C837A]'}`}>Loading about content...</div>
+      ) : loadError || !content ? (
+        <div className={`p-12 text-center space-y-3 rounded-lg border ${cardBg}`}>
+          <p className="text-xs text-rose-600">{loadError || 'Unable to load About Us content.'}</p>
+          <button
+            type="button"
+            onClick={fetchAboutContent}
+            className="px-4 py-2 rounded bg-[#5146E5] text-white text-xs font-semibold cursor-pointer"
+          >
+            Retry
+          </button>
+        </div>
       ) : (
         <form onSubmit={handleSave} className="space-y-6">
           {/* Brand Story */}

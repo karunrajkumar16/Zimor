@@ -351,15 +351,18 @@ export default function VisualMediaManagerPage() {
     fetchMedia();
   }, []);
 
+  const stagedUploadsRef = useRef(stagedUploads);
+  stagedUploadsRef.current = stagedUploads;
+
   useEffect(() => {
     return () => {
-      Object.values(stagedUploads).forEach((s) => {
+      Object.values(stagedUploadsRef.current).forEach((s) => {
         if (s.previewUrl.startsWith('blob:')) {
           URL.revokeObjectURL(s.previewUrl);
         }
       });
     };
-  }, [stagedUploads]);
+  }, []);
 
   const handleFileSelection = async (key: string, file: File) => {
     setNotification(null);
@@ -437,14 +440,18 @@ export default function VisualMediaManagerPage() {
     if (!isVideoExpected && !detectedDims) {
       const img = new window.Image();
       img.onload = () => {
-        setStagedUploads((curr) => ({
-          ...curr,
-          [key]: {
-            file: finalFile,
-            previewUrl,
-            dimensions: { width: img.naturalWidth, height: img.naturalHeight },
-          },
-        }));
+        if (selectionSeqRef.current[key] !== seq) return;
+        setStagedUploads((curr) => {
+          if (curr[key]?.previewUrl !== previewUrl) return curr;
+          return {
+            ...curr,
+            [key]: {
+              file: finalFile,
+              previewUrl,
+              dimensions: { width: img.naturalWidth, height: img.naturalHeight },
+            },
+          };
+        });
       };
       img.src = previewUrl;
     }
@@ -456,11 +463,12 @@ export default function VisualMediaManagerPage() {
   };
 
   const handleDiscardStaged = (key: string) => {
-    const staged = stagedUploads[key];
-    if (staged && staged.previewUrl.startsWith('blob:')) {
-      URL.revokeObjectURL(staged.previewUrl);
-    }
+    selectionSeqRef.current[key] = (selectionSeqRef.current[key] || 0) + 1;
     setStagedUploads((curr) => {
+      const staged = curr[key];
+      if (staged && staged.previewUrl.startsWith('blob:')) {
+        URL.revokeObjectURL(staged.previewUrl);
+      }
       const updated = { ...curr };
       delete updated[key];
       return updated;

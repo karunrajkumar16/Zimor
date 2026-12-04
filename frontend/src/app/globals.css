@@ -165,6 +165,8 @@ html.lenis body {
 }
 
 /* Modals & drawers isolate scroll to prevent background leakage */
+.lenis [data-lenis-prevent],
+[data-lenis-prevent],
 .lenis [data-lenis-prevent-modal],
 [data-lenis-prevent-modal] {
   overscroll-behavior: contain;
@@ -174,7 +176,7 @@ html.lenis body {
   overflow: clip;
 }
 
-.lenis.lenis-smooth iframe {
+.lenis.lenis-smooth iframe:not(.razorpay-checkout-frame) {
   pointer-events: none;
 }
 

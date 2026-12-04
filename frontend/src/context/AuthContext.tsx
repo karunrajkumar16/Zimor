@@ -105,12 +105,20 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       const error = params.get('auth_error');
 
       if (token) {
-        sessionStorage.setItem('zimor_customer_token', token);
-        localStorage.setItem('zimor_customer_token', token);
+        try {
+          sessionStorage.setItem('zimor_customer_token', token);
+          localStorage.setItem('zimor_customer_token', token);
+        } catch {
+          // Ignore storage access errors
+        }
       }
 
       if (error) {
-        setAuthError(decodeURIComponent(error));
+        try {
+          setAuthError(decodeURIComponent(error));
+        } catch {
+          setAuthError(error);
+        }
       }
 
       // Clean the query string without reloading the page

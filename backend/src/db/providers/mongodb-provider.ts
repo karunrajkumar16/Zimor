@@ -48,9 +48,12 @@ export class MongoDatabaseProvider implements DatabaseProvider {
     isPublished?: boolean;
     search?: string;
   }): Promise<Product[]> {
-    const cacheKey = `products:${JSON.stringify(filters || {})}`;
-    const cached = readCache.get<Product[]>(cacheKey);
-    if (cached) return cached;
+    const hasSearch = Boolean(filters?.search && filters.search.trim());
+    const cacheKey = hasSearch ? '' : `products:${JSON.stringify(filters || {})}`;
+    if (cacheKey) {
+      const cached = readCache.get<Product[]>(cacheKey);
+      if (cached) return cached;
+    }
 
     await connectToDatabase();
     const query: Record<string, unknown> = {};
@@ -72,8 +75,9 @@ export class MongoDatabaseProvider implements DatabaseProvider {
         query.isPublished = false;
       }
     }
-    if (filters?.search) {
-      const regex = new RegExp(filters.search, 'i');
+    if (hasSearch) {
+      const escaped = filters!.search!.trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      const regex = new RegExp(escaped, 'i');
       query.$or = [{ name: regex }, { description: regex }, { tagline: regex }, { slug: regex }, { sku: regex }];
     }
 
@@ -83,7 +87,9 @@ export class MongoDatabaseProvider implements DatabaseProvider {
       id: d._id ? d._id.toString() : d.id,
     })) as Product[];
     const result = sortProductsByDisplayOrder(mapped);
-    readCache.set(cacheKey, result);
+    if (cacheKey) {
+      readCache.set(cacheKey, result);
+    }
     return result;
   }
 
@@ -101,13 +107,10 @@ export class MongoDatabaseProvider implements DatabaseProvider {
 
   async getProductById(id: string): Promise<Product | null> {
     await connectToDatabase();
-    let doc: any = null;
-    if (mongoose.isValidObjectId(id)) {
-      doc = await ProductModel.findById(id).lean();
-    }
-    if (!doc) {
-      doc = await ProductModel.findOne({ $or: [{ slug: id }, { id }] }).lean();
-    }
+    const filter = mongoose.isValidObjectId(id)
+      ? { $or: [{ _id: id }, { slug: id }] }
+      : { slug: id };
+    const doc: any = await ProductModel.findOne(filter).lean();
     if (!doc) return null;
     return { ...doc, id: (doc as any)._id?.toString() || (doc as any).id } as Product;
   }
@@ -138,7 +141,7 @@ export class MongoDatabaseProvider implements DatabaseProvider {
       updated = await ProductModel.findByIdAndUpdate(id, data, { new: true }).lean();
     }
     if (!updated) {
-      updated = await ProductModel.findOneAndUpdate({ $or: [{ slug: id }, { id }] }, data, { new: true }).lean();
+      updated = await ProductModel.findOneAndUpdate({ slug: id }, data, { new: true }).lean();
     }
     readCache.invalidatePrefix('products:');
     readCache.invalidatePrefix('product:');
@@ -153,7 +156,7 @@ export class MongoDatabaseProvider implements DatabaseProvider {
       res = await ProductModel.findByIdAndDelete(id);
     }
     if (!res) {
-      res = await ProductModel.findOneAndDelete({ $or: [{ slug: id }, { id }] });
+      res = await ProductModel.findOneAndDelete({ slug: id });
     }
     readCache.invalidatePrefix('products:');
     readCache.invalidatePrefix('product:');
@@ -232,7 +235,10 @@ export class MongoDatabaseProvider implements DatabaseProvider {
 
   async getOrderById(id: string): Promise<Order | null> {
     await connectToDatabase();
-    const doc = await OrderModel.findById(id).lean();
+    const filter = mongoose.isValidObjectId(id)
+      ? { $or: [{ _id: id }, { orderNumber: id }] }
+      : { orderNumber: id };
+    const doc = await OrderModel.findOne(filter).lean();
     if (!doc) return null;
     return { ...doc, id: (doc as any)._id?.toString() || (doc as any).id } as Order;
   }
@@ -308,7 +314,8 @@ export class MongoDatabaseProvider implements DatabaseProvider {
     if (tracking?.trackingNumber) updateData.trackingNumber = tracking.trackingNumber;
     if (tracking?.courierName) updateData.courierName = tracking.courierName;
 
-    const doc = await OrderModel.findByIdAndUpdate(id, updateData, { new: true }).lean();
+    const filter = mongoose.isValidObjectId(id) ? { _id: id } : { orderNumber: id };
+    const doc = await OrderModel.findOneAndUpdate(filter, updateData, { new: true }).lean();
     if (!doc) return null;
     return { ...doc, id: (doc as any)._id?.toString() || (doc as any).id } as Order;
   }
@@ -316,7 +323,7 @@ export class MongoDatabaseProvider implements DatabaseProvider {
   // CUSTOMERS
   async getCustomers(): Promise<Customer[]> {
     await connectToDatabase();
-    const docs = await CustomerModel.find().lean();
+    const docs = await CustomerModel.find().select('-passwordHash').lean();
     return docs.map((d: any) => ({
       ...d,
       id: d._id ? d._id.toString() : d.id,
@@ -403,7 +410,8 @@ export class MongoDatabaseProvider implements DatabaseProvider {
 
   async updateCategory(id: string, data: Partial<Category>): Promise<Category | null> {
     await connectToDatabase();
-    const doc = await CategoryModel.findByIdAndUpdate(id, data, { new: true }).lean();
+    const filter = mongoose.isValidObjectId(id) ? { _id: id } : { slug: id };
+    const doc = await CategoryModel.findOneAndUpdate(filter, data, { new: true }).lean();
     readCache.invalidatePrefix('categories:');
     if (!doc) return null;
     return { ...doc, id: (doc as any)._id?.toString() || (doc as any).id } as Category;
@@ -411,7 +419,8 @@ export class MongoDatabaseProvider implements DatabaseProvider {
 
   async deleteCategory(id: string): Promise<boolean> {
     await connectToDatabase();
-    const res = await CategoryModel.findByIdAndDelete(id);
+    const filter = mongoose.isValidObjectId(id) ? { _id: id } : { slug: id };
+    const res = await CategoryModel.findOneAndDelete(filter);
     readCache.invalidatePrefix('categories:');
     return !!res;
   }
@@ -515,34 +524,48 @@ export class MongoDatabaseProvider implements DatabaseProvider {
       name: p.name,
     }));
 
-    // Global stats from actual DB records
-    const allStatsRows = await ReviewModel.find({}).select('status rating').lean();
-    const totalReviews = allStatsRows.length;
-    const approvedRows = allStatsRows.filter((r: any) => (r.status || 'approved') === 'approved');
-    const pendingRows = allStatsRows.filter((r: any) => r.status === 'pending');
-    const rejectedRows = allStatsRows.filter((r: any) => r.status === 'rejected');
+    // Global stats aggregated inside MongoDB instead of scanning all review docs in JS
+    const groupedStats = await ReviewModel.aggregate([
+      {
+        $group: {
+          _id: { $ifNull: ['$status', 'approved'] },
+          count: { $sum: 1 },
+          sumRating: { $sum: { $ifNull: ['$rating', 0] } },
+        },
+      },
+    ]);
 
-    const avgAll =
-      totalReviews > 0
-        ? Number(
-            (allStatsRows.reduce((s: number, r: any) => s + Number(r.rating || 0), 0) / totalReviews).toFixed(1)
-          )
-        : 0;
+    let totalReviews = 0;
+    let totalRatingSum = 0;
+    let approvedReviews = 0;
+    let approvedRatingSum = 0;
+    let pendingReviews = 0;
+    let rejectedReviews = 0;
+
+    for (const row of groupedStats) {
+      const count = Number(row.count || 0);
+      const sum = Number(row.sumRating || 0);
+      totalReviews += count;
+      totalRatingSum += sum;
+      if (row._id === 'approved') {
+        approvedReviews += count;
+        approvedRatingSum += sum;
+      } else if (row._id === 'pending') {
+        pendingReviews += count;
+      } else if (row._id === 'rejected') {
+        rejectedReviews += count;
+      }
+    }
+
+    const avgAll = totalReviews > 0 ? Number((totalRatingSum / totalReviews).toFixed(1)) : 0;
     const avgApproved =
-      approvedRows.length > 0
-        ? Number(
-            (
-              approvedRows.reduce((s: number, r: any) => s + Number(r.rating || 0), 0) /
-              approvedRows.length
-            ).toFixed(1)
-          )
-        : 0;
+      approvedReviews > 0 ? Number((approvedRatingSum / approvedReviews).toFixed(1)) : 0;
 
     const stats: AdminReviewStats = {
       totalReviews,
-      approvedReviews: approvedRows.length,
-      pendingReviews: pendingRows.length,
-      rejectedReviews: rejectedRows.length,
+      approvedReviews,
+      pendingReviews,
+      rejectedReviews,
       averageRating: avgAll,
       averageApprovedRating: avgApproved,
     };
@@ -663,7 +686,8 @@ export class MongoDatabaseProvider implements DatabaseProvider {
   // MEDIA
   async getMediaItems(folder?: string): Promise<MediaItem[]> {
     await connectToDatabase();
-    const query = folder ? { folder: new RegExp(`^${folder}`) } : {};
+    const escapedFolder = folder ? folder.trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&') : '';
+    const query = escapedFolder ? { folder: new RegExp(`^${escapedFolder}`) } : {};
     const docs = await MediaItemModel.find(query).sort({ createdAt: -1 }).lean();
     return docs.map((d: any) => ({
       ...d,
@@ -679,7 +703,8 @@ export class MongoDatabaseProvider implements DatabaseProvider {
 
   async deleteMediaItem(id: string): Promise<boolean> {
     await connectToDatabase();
-    const res = await MediaItemModel.findByIdAndDelete(id);
+    const filter = mongoose.isValidObjectId(id) ? { _id: id } : { publicId: id };
+    const res = await MediaItemModel.findOneAndDelete(filter);
     return !!res;
   }
 

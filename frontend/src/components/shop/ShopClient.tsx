@@ -1,10 +1,11 @@
 'use client';
 
 import React, { useState, useEffect, useMemo } from 'react';
-import { useSearchParams } from 'next/navigation';
+import { useSearchParams, useRouter } from 'next/navigation';
 import Image from 'next/image';
 import Link from 'next/link';
 import dynamic from 'next/dynamic';
+import { useLenisScroll } from '@/components/layout/SmoothScroll';
 import {
   X,
   Grid,
@@ -122,6 +123,8 @@ export function ShopClient({
 }: ShopClientProps) {
   const { products: contextProducts, categories: contextCategories, hydrateCatalog } = useProducts();
   const searchParams = useSearchParams();
+  const router = useRouter();
+  const { scrollTo } = useLenisScroll();
   const initialCategory = searchParams.get('category') || 'all';
   const initialProfession = searchParams.get('profession') || 'all';
 
@@ -175,6 +178,9 @@ export function ShopClient({
   const clearAllFilters = () => {
     setSelectedCategory('all');
     setSelectedProfession('all');
+    if (searchParams.get('category') || searchParams.get('profession')) {
+      router.replace('/shop', { scroll: false });
+    }
   };
 
   const bagCategories = useMemo(() => {
@@ -392,6 +398,9 @@ export function ShopClient({
   useEffect(() => {
     if (typeof window === 'undefined') return;
 
+    const timers: ReturnType<typeof setTimeout>[] = [];
+    let cancelled = false;
+
     const scrollToTarget = () => {
       const hash = window.location.hash ? window.location.hash.slice(1) : '';
       const sectionParam = searchParams.get('section') || '';
@@ -409,6 +418,7 @@ export function ShopClient({
 
       let attempts = 0;
       const pollAndScroll = () => {
+        if (cancelled) return;
         const el =
           document.getElementById(targetId) ||
           (targetId === 'profession' ? document.getElementById('lifestyle') : null);
@@ -417,24 +427,26 @@ export function ShopClient({
           const header = document.querySelector('header');
           const headerHeight = header ? header.offsetHeight : 80;
           const rect = el.getBoundingClientRect();
-          if (Math.abs(rect.top - headerHeight) > 4) {
-            const targetScroll = rect.top + window.scrollY - headerHeight;
-            window.scrollTo({ top: targetScroll, behavior: 'smooth' });
+          if (Math.abs(rect.top - headerHeight) > 8) {
+            scrollTo(el, { offset: -headerHeight, duration: 0.9 });
           }
         } else if (attempts < 25) {
           attempts++;
-          setTimeout(pollAndScroll, 50);
+          timers.push(setTimeout(pollAndScroll, 50));
         }
       };
 
-      setTimeout(pollAndScroll, 60);
-      setTimeout(pollAndScroll, 250);
+      timers.push(setTimeout(pollAndScroll, 60));
     };
 
     scrollToTarget();
     window.addEventListener('hashchange', scrollToTarget);
-    return () => window.removeEventListener('hashchange', scrollToTarget);
-  }, [searchParams]);
+    return () => {
+      cancelled = true;
+      timers.forEach(clearTimeout);
+      window.removeEventListener('hashchange', scrollToTarget);
+    };
+  }, [searchParams, scrollTo]);
 
   return (
     <div className="bg-white text-ink min-h-screen">
@@ -693,7 +705,7 @@ export function ShopClient({
 
                   <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 sm:gap-8 lg:gap-10 items-stretch">
                     <div className="lg:col-span-6 flex flex-col justify-between space-y-6 sm:space-y-8">
-                      <div className="relative w-full aspect-[16/9] sm:aspect-[21/9] lg:aspect-[16/9] min-h-[220px] sm:min-h-[250px] overflow-hidden border-0 bg-ink group rounded-none">
+                      <div className="relative w-full aspect-[4/3] sm:aspect-[21/9] lg:aspect-[16/9] min-h-[290px] sm:min-h-[250px] overflow-hidden border-0 bg-ink group rounded-none">
                         {Boolean(subsection.horizontalImage) ? (
                           <Image
                             src={subsection.horizontalImage}

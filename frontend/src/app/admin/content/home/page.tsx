@@ -98,6 +98,7 @@ export default function AdminContentHomePage() {
 
   // UI / Status states
   const [loading, setLoading] = useState(true);
+  const [loadFailed, setLoadFailed] = useState(false);
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
 
@@ -126,9 +127,13 @@ export default function AdminContentHomePage() {
 
   const fetchHomeContent = async () => {
     setLoading(true);
+    setLoadFailed(false);
     try {
-      const res = await apiFetch('/api/content/homepage');
-      const data = await res.json();
+      const res = await apiFetch('/api/content/homepage?fresh=1');
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        throw new Error(data.error || 'Failed to load homepage content.');
+      }
       if (data.content && data.content.data) {
         const d = data.content.data;
         if (Array.isArray(d.heroSlides)) setHeroSlides(d.heroSlides);
@@ -138,8 +143,13 @@ export default function AdminContentHomePage() {
         if (d.craftedInIndia) setCraftedInIndia(d.craftedInIndia);
         if (d.spotlight) setSpotlight(d.spotlight);
       }
-    } catch (err) {
+    } catch (err: any) {
       console.error('Failed to load homepage content:', err);
+      setLoadFailed(true);
+      setMessage({
+        type: 'error',
+        text: err?.message || 'Unable to load homepage content. Saving is disabled until content loads cleanly.',
+      });
     } finally {
       setLoading(false);
     }
@@ -198,15 +208,18 @@ export default function AdminContentHomePage() {
       const uploaded = await uploadAndRegisterMedia(prepared.file, {
         folder: 'zimor/banners',
         resourceType: 'image',
-        alt: heroSlides[idx].title || file.name,
+        alt: heroSlides[idx]?.title || file.name,
       });
-      const updated = [...heroSlides];
-      if (variant === 'mobile') {
-        updated[idx].mobileImage = uploaded.secureUrl;
-      } else {
-        updated[idx].image = uploaded.secureUrl;
-      }
-      setHeroSlides(updated);
+      setHeroSlides((prev) =>
+        prev.map((slide, i) =>
+          i === idx
+            ? {
+                ...slide,
+                [variant === 'mobile' ? 'mobileImage' : 'image']: uploaded.secureUrl,
+              }
+            : slide
+        )
+      );
       setMessage({ type: 'success', text: `Hero slide ${idx + 1} ${variant} image uploaded.` });
     } catch (err: any) {
       setMessage({ type: 'error', text: err.message || 'Failed to upload hero image.' });
@@ -224,10 +237,13 @@ export default function AdminContentHomePage() {
         resourceType: 'image',
         alt: lifestyle.cards[idx]?.name || file.name,
       });
-      const updatedCards = [...lifestyle.cards];
-      updatedCards[idx].editorialImage = uploaded.secureUrl;
-      setLifestyle({ ...lifestyle, cards: updatedCards });
-      setMessage({ type: 'success', text: `Lifestyle card "${updatedCards[idx].name}" image uploaded!` });
+      setLifestyle((prev) => ({
+        ...prev,
+        cards: prev.cards.map((card, i) =>
+          i === idx ? { ...card, editorialImage: uploaded.secureUrl } : card
+        ),
+      }));
+      setMessage({ type: 'success', text: `Lifestyle card "${lifestyle.cards[idx]?.name || idx + 1}" image uploaded!` });
     } catch (err: any) {
       setMessage({ type: 'error', text: err.message || 'Failed to upload lifestyle image.' });
     } finally {
@@ -284,9 +300,12 @@ export default function AdminContentHomePage() {
         resourceType: 'image',
         alt: spotlight.frames[idx]?.alt || file.name,
       });
-      const updatedFrames = [...spotlight.frames];
-      updatedFrames[idx].image = uploaded.secureUrl;
-      setSpotlight({ ...spotlight, frames: updatedFrames });
+      setSpotlight((prev) => ({
+        ...prev,
+        frames: prev.frames.map((frame, i) =>
+          i === idx ? { ...frame, image: uploaded.secureUrl } : frame
+        ),
+      }));
       setMessage({ type: 'success', text: `Spotlight frame ${idx + 1} image uploaded.` });
     } catch (err: any) {
       setMessage({ type: 'error', text: err.message || 'Failed to upload frame image.' });
@@ -299,21 +318,31 @@ export default function AdminContentHomePage() {
     setUploadingReel({ idx, field });
     try {
       const isVideo = field === 'video';
-      const uploadFile = isVideo
-        ? file
-        : (await prepareImageForUpload(file, HOME_CONTENT_UPLOAD_SPECS.reelPoster)).file;
+      let uploadFile = file;
+      if (isVideo) {
+        const mp4Check = await validateMp4File(file);
+        if (!mp4Check.valid) {
+          throw new Error(mp4Check.error || 'Only genuine MP4 (.mp4) video files are allowed.');
+        }
+      } else {
+        uploadFile = (await prepareImageForUpload(file, HOME_CONTENT_UPLOAD_SPECS.reelPoster)).file;
+      }
       const uploaded = await uploadAndRegisterMedia(uploadFile, {
         folder: 'zimor/reels',
         resourceType: isVideo ? 'video' : 'image',
-        alt: reels[idx].title || file.name,
+        allowedFormats: isVideo ? ['mp4'] : undefined,
+        alt: reels[idx]?.title || file.name,
       });
-      const updated = [...reels];
-      if (field === 'video') {
-        updated[idx].videoUrl = uploaded.secureUrl;
-      } else {
-        updated[idx].posterUrl = uploaded.secureUrl;
-      }
-      setReels(updated);
+      setReels((prev) =>
+        prev.map((reel, i) =>
+          i === idx
+            ? {
+                ...reel,
+                [field === 'video' ? 'videoUrl' : 'posterUrl']: uploaded.secureUrl,
+              }
+            : reel
+        )
+      );
       setMessage({ type: 'success', text: `Reel 0${idx + 1} ${field} uploaded.` });
     } catch (err: any) {
       setMessage({ type: 'error', text: err.message || `Failed to upload reel ${field}.` });
@@ -412,8 +441,17 @@ export default function AdminContentHomePage() {
         </div>
         <button
           onClick={() => handleSave()}
-          disabled={saving || loading}
-          className="inline-flex items-center gap-2 px-5 py-2.5 bg-[#5146E5] hover:bg-[#4338CA] text-[#F7F5F2] text-xs font-semibold uppercase tracking-wider rounded-md shadow-xs transition-colors cursor-pointer"
+          disabled={
+            saving ||
+            loading ||
+            loadFailed ||
+            uploadingHeroIdx !== null ||
+            uploadingLifestyleIdx !== null ||
+            uploadingCraftField !== null ||
+            uploadingSpotlightIdx !== null ||
+            uploadingReel !== null
+          }
+          className="inline-flex items-center gap-2 px-5 py-2.5 bg-[#5146E5] hover:bg-[#4338CA] text-[#F7F5F2] text-xs font-semibold uppercase tracking-wider rounded-md shadow-xs transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
         >
           <Save className="w-4 h-4" />
           <span>{saving ? 'Saving...' : 'Save All Changes'}</span>
@@ -430,9 +468,20 @@ export default function AdminContentHomePage() {
           }`}
         >
           <span className="font-medium">{message.text}</span>
-          <button onClick={() => setMessage(null)} className="opacity-70 hover:opacity-100">
-            <X className="w-4 h-4" />
-          </button>
+          <div className="flex items-center gap-2 shrink-0">
+            {loadFailed && (
+              <button
+                type="button"
+                onClick={() => fetchHomeContent()}
+                className="px-2.5 py-1 rounded border border-current/40 hover:bg-black/5 font-semibold cursor-pointer"
+              >
+                Retry Load
+              </button>
+            )}
+            <button onClick={() => setMessage(null)} className="opacity-70 hover:opacity-100">
+              <X className="w-4 h-4" />
+            </button>
+          </div>
         </div>
       )}
 
@@ -773,6 +822,7 @@ export default function AdminContentHomePage() {
                             src={card.editorialImage}
                             alt={card.name}
                             fill
+                            sizes="140px"
                             className="object-cover"
                           />
                         ) : (
@@ -989,6 +1039,7 @@ export default function AdminContentHomePage() {
                       <video
                         src={optimizeCloudinaryVideoUrl(craftedInIndia.videoUrl)}
                         poster={craftedInIndia.posterUrl ? optimizeCloudinaryImageUrl(craftedInIndia.posterUrl, 720) : undefined}
+                        preload="metadata"
                         controls
                         muted
                         className="w-full h-full object-cover"
@@ -1035,6 +1086,7 @@ export default function AdminContentHomePage() {
                         src={craftedInIndia.posterUrl}
                         alt="Poster"
                         fill
+                        sizes="(max-width: 768px) 100vw, 320px"
                         className="object-cover"
                       />
                     ) : (
@@ -1079,6 +1131,7 @@ export default function AdminContentHomePage() {
                         src={craftedInIndia.supportingImage}
                         alt="Supporting"
                         fill
+                        sizes="(max-width: 768px) 100vw, 320px"
                         className="object-cover"
                       />
                     ) : (
@@ -1284,6 +1337,7 @@ export default function AdminContentHomePage() {
                             src={frame.image}
                             alt={frame.alt || frame.title}
                             fill
+                            sizes="130px"
                             className="object-cover"
                           />
                         ) : (
@@ -1448,6 +1502,7 @@ export default function AdminContentHomePage() {
                         <video
                           src={optimizeCloudinaryVideoUrl(reel.videoUrl)}
                           poster={reel.posterUrl ? optimizeCloudinaryImageUrl(reel.posterUrl, 480) : undefined}
+                          preload="metadata"
                           muted
                           loop
                           playsInline

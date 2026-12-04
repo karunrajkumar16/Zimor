@@ -1,34 +1,10 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
+import React from 'react';
 import Link from 'next/link';
 import { ArrowRight, FileText } from 'lucide-react';
-import { apiFetch } from '@/lib/api';
-import { EXACT_PRIVACY_POLICY_TEXT } from '@/data/legalPolicies';
 
 export default function PrivacyPolicyPage() {
-  const [content, setContent] = useState<string>(EXACT_PRIVACY_POLICY_TEXT);
-
-  useEffect(() => {
-    let isMounted = true;
-    apiFetch('/api/content/privacy-policy')
-      .then((res) => {
-        if (!res.ok) throw new Error('Failed to fetch policy from database');
-        return res.json();
-      })
-      .then((json) => {
-        if (isMounted && json.content?.data?.markdown) {
-          setContent(json.content.data.markdown);
-        }
-      })
-      .catch((err) => {
-        console.warn('[Privacy Policy] Using authentic built-in legal archive:', err);
-      });
-
-    return () => {
-      isMounted = false;
-    };
-  }, []);
 
   return (
     <div className="bg-white min-h-screen py-8 sm:py-16 border-b border-line/60">

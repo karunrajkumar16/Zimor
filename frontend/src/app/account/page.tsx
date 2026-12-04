@@ -66,6 +66,13 @@ function AccountContent() {
     }
   }, [searchParams]);
 
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const resetGoogleRedirectLock = () => setIsLoggingIn(false);
+    window.addEventListener('pageshow', resetGoogleRedirectLock);
+    return () => window.removeEventListener('pageshow', resetGoogleRedirectLock);
+  }, []);
+
   const handleSelectTab = (tab: AccountTab) => {
     setActiveTab(tab);
     router.replace(`/account?tab=${tab}`, { scroll: false });
@@ -467,16 +474,19 @@ function AccountContent() {
       </div>
 
       {/* Global Order Details Modal */}
-      <OrderDetailsModal
-        order={selectedOrder}
-        onClose={() => setSelectedOrder(null)}
-        onDownloadInvoice={handleDownloadInvoice}
-        isDownloading={Boolean(downloadingNumber)}
-      />
+      {selectedOrder && (
+        <OrderDetailsModal
+          order={selectedOrder}
+          onClose={() => setSelectedOrder(null)}
+          onDownloadInvoice={handleDownloadInvoice}
+          isDownloading={Boolean(downloadingNumber)}
+        />
+      )}
 
       {/* Sign Out Confirmation Modal */}
       {showSignOutModal && (
         <div
+          data-lenis-prevent
           className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs animate-fadeIn"
           role="dialog"
           aria-modal="true"

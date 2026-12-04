@@ -6,6 +6,7 @@ import Image from 'next/image';
 import { Heart } from 'lucide-react';
 import { Product } from '@/types';
 import { useWishlist } from '@/context/WishlistContext';
+import { DEFAULT_PRODUCT_MEDIA_URL } from '@/lib/cloudinaryUrl';
 
 interface ProductCardProps {
   product: Product;
@@ -50,8 +51,8 @@ export const ProductCard: React.FC<ProductCardProps> = ({
       <div className="relative w-full aspect-[4/5] bg-white overflow-hidden flex items-center justify-center">
         <Link href={`/product/${product.slug}`} className="block w-full h-full relative" aria-label={`View ${product.name}`}>
           <Image
-            src={product.images[selectedImageIndex]?.url || product.images[0]?.url}
-            alt={product.images[selectedImageIndex]?.alt || product.name}
+            src={product.images?.[selectedImageIndex]?.url || product.images?.[0]?.url || DEFAULT_PRODUCT_MEDIA_URL}
+            alt={product.images?.[selectedImageIndex]?.alt || product.name}
             fill
             priority={priority}
             fetchPriority={priority ? 'high' : undefined}

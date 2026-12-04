@@ -56,7 +56,7 @@ export async function uploadDirectToCloudinary(
     throw new Error(errData.error || `Upload authorization failed with HTTP ${signRes.status}`);
   }
 
-  const signData = await signRes.json();
+  const signData = await signRes.json().catch(() => ({}));
   const { signature, timestamp, apiKey, cloudName, folder } = signData;
 
   if (!signature || !apiKey || !cloudName) {
@@ -83,6 +83,7 @@ export async function uploadDirectToCloudinary(
   return new Promise<DirectUploadResult>((resolve, reject) => {
     const xhr = new XMLHttpRequest();
     xhr.open('POST', uploadEndpoint, true);
+    xhr.timeout = 120_000;
 
     if (options.onProgress) {
       xhr.upload.onprogress = (event) => {
@@ -146,7 +147,7 @@ export async function uploadAndRegisterMedia(
   const result = await uploadDirectToCloudinary(file, options);
 
   try {
-    await apiFetch('/api/media/register', {
+    const regRes = await apiFetch('/api/media/register', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
@@ -162,6 +163,9 @@ export async function uploadAndRegisterMedia(
         alt: result.alt,
       }),
     });
+    if (!regRes.ok) {
+      console.warn(`Failed to register uploaded media in database (HTTP ${regRes.status})`);
+    }
   } catch (err) {
     console.warn('Failed to register uploaded media in database:', err);
   }

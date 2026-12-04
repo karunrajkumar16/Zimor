@@ -54,6 +54,8 @@ export default function AdminAnnouncementsPage() {
     },
   ]);
 
+  const [loading, setLoading] = useState(true);
+  const [loadFailed, setLoadFailed] = useState(false);
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
 
@@ -71,29 +73,36 @@ export default function AdminAnnouncementsPage() {
   const [editingItem, setEditingItem] = useState<AnnouncementItem | null>(null);
 
   const fetchAnnouncements = async () => {
+    setLoading(true);
+    setLoadFailed(false);
     try {
-      const res = await apiFetch('/api/content/announcements');
-      if (res.ok) {
-        const data = await res.json();
-        if (data.content?.data) {
-          if (typeof data.content.data.enabled === 'boolean') {
-            setEnabled(data.content.data.enabled);
-          }
-          if (Array.isArray(data.content.data.items) && data.content.data.items.length > 0) {
-            setItems(
-              data.content.data.items.map((it: any, idx: number) => ({
-                id: it.id || `ann-${idx + 1}`,
-                text: it.text || '',
-                link: it.link || it.href || '/shop',
-                badge: it.badge || '',
-                enabled: it.enabled !== false,
-              }))
-            );
-          }
+      const res = await apiFetch('/api/content/announcements?fresh=1');
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        throw new Error(data.error || 'Failed to load announcements');
+      }
+      if (data.content?.data) {
+        if (typeof data.content.data.enabled === 'boolean') {
+          setEnabled(data.content.data.enabled);
+        }
+        if (Array.isArray(data.content.data.items) && data.content.data.items.length > 0) {
+          setItems(
+            data.content.data.items.map((it: any, idx: number) => ({
+              id: it.id || `ann-${idx + 1}`,
+              text: it.text || '',
+              link: it.link || it.href || '/shop',
+              badge: it.badge || '',
+              enabled: it.enabled !== false,
+            }))
+          );
         }
       }
-    } catch (err) {
+    } catch (err: any) {
       console.error('Failed to load announcements', err);
+      setLoadFailed(true);
+      setMessage({ type: 'error', text: err?.message || 'Unable to load announcements. Publishing disabled to prevent overwriting live data.' });
+    } finally {
+      setLoading(false);
     }
   };
 
@@ -103,6 +112,7 @@ export default function AdminAnnouncementsPage() {
 
   const handleSave = async (e?: React.FormEvent) => {
     if (e) e.preventDefault();
+    if (loading || loadFailed || saving) return;
     setSaving(true);
     setMessage(null);
 
@@ -183,6 +193,15 @@ export default function AdminAnnouncementsPage() {
     setDragOverIndex(null);
   };
 
+  const moveItemOrder = (index: number, direction: -1 | 1) => {
+    const targetIndex = index + direction;
+    if (targetIndex < 0 || targetIndex >= items.length) return;
+    const reordered = [...items];
+    const [moved] = reordered.splice(index, 1);
+    reordered.splice(targetIndex, 0, moved);
+    setItems(reordered);
+  };
+
   const addItem = () => {
     if (!newItemText.trim()) return;
     const item: AnnouncementItem = {
@@ -251,7 +270,7 @@ export default function AdminAnnouncementsPage() {
 
         <button
           onClick={() => handleSave()}
-          disabled={saving}
+          disabled={saving || loading || loadFailed}
           className="inline-flex items-center gap-2 px-4 py-2 rounded-md text-xs font-semibold bg-[#5146E5] hover:bg-[#4338CA] text-[#F7F5F2] shadow-xs disabled:opacity-50 transition-colors cursor-pointer"
         >
           <Save className="w-3.5 h-3.5" />
@@ -376,12 +395,32 @@ export default function AdminAnnouncementsPage() {
                         : 'border-[#E5DFD7]/50 dark:border-[#36312C]/50 bg-neutral-100/50 dark:bg-neutral-900/40 opacity-60'
                     }`}
                   >
-                    {/* Drag Handle */}
-                    <div
-                      className="cursor-grab active:cursor-grabbing p-1.5 -ml-1 text-[#8C837A] hover:text-[#5146E5] dark:text-[#8A837C] dark:hover:text-[#E8E1DA] rounded transition-colors"
-                      title="Grab and drag to reorder"
-                    >
-                      <GripVertical className="w-4 h-4" />
+                    {/* Drag Handle + Touch Up/Down Controls */}
+                    <div className="flex items-center gap-0.5 -ml-1 shrink-0">
+                      <div
+                        className="cursor-grab active:cursor-grabbing p-1 text-[#8C837A] hover:text-[#5146E5] dark:text-[#8A837C] dark:hover:text-[#E8E1DA] rounded transition-colors hidden sm:block"
+                        title="Grab and drag to reorder"
+                      >
+                        <GripVertical className="w-4 h-4" />
+                      </div>
+                      <button
+                        type="button"
+                        disabled={idx === 0}
+                        onClick={() => moveItemOrder(idx, -1)}
+                        className="px-1.5 py-0.5 rounded border border-[#E5DFD7] dark:border-[#36312C] text-[10px] text-[#5A534E] dark:text-[#B4B4B4] hover:border-[#5146E5] disabled:opacity-30 cursor-pointer"
+                        aria-label={`Move announcement ${idx + 1} up`}
+                      >
+                        ↑
+                      </button>
+                      <button
+                        type="button"
+                        disabled={idx === items.length - 1}
+                        onClick={() => moveItemOrder(idx, 1)}
+                        className="px-1.5 py-0.5 rounded border border-[#E5DFD7] dark:border-[#36312C] text-[10px] text-[#5A534E] dark:text-[#B4B4B4] hover:border-[#5146E5] disabled:opacity-30 cursor-pointer"
+                        aria-label={`Move announcement ${idx + 1} down`}
+                      >
+                        ↓
+                      </button>
                     </div>
 
                     {/* Announcement Details */}

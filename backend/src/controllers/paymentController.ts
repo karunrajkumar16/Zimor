@@ -700,15 +700,22 @@ export async function handleWebhook(req: Request, res: Response) {
       return res.status(200).json({ received: true, duplicate: true });
     }
 
-    // Record Event in WebhookEvent ledger
-    await WebhookEventModel.create({
-      eventId,
-      eventType: event || 'unknown',
-      payloadEntityId: payload?.payment?.entity?.id || payload?.order?.entity?.id || payload?.refund?.entity?.id,
-      orderId: payload?.payment?.entity?.order_id || payload?.order?.entity?.id,
-      paymentId: payload?.payment?.entity?.id || payload?.refund?.entity?.payment_id,
-      status: 'processed',
-    });
+    // Record Event in WebhookEvent ledger (catch concurrent E11000 as safe duplicate)
+    try {
+      await WebhookEventModel.create({
+        eventId,
+        eventType: event || 'unknown',
+        payloadEntityId: payload?.payment?.entity?.id || payload?.order?.entity?.id || payload?.refund?.entity?.id,
+        orderId: payload?.payment?.entity?.order_id || payload?.order?.entity?.id,
+        paymentId: payload?.payment?.entity?.id || payload?.refund?.entity?.payment_id,
+        status: 'processed',
+      });
+    } catch (webhookCreateErr: any) {
+      if (webhookCreateErr?.code === 11000) {
+        return res.status(200).json({ received: true, duplicate: true });
+      }
+      throw webhookCreateErr;
+    }
 
     if (event === 'payment.captured' || event === 'order.paid') {
       const rzpOrderId = payload?.payment?.entity?.order_id || payload?.order?.entity?.id;
@@ -728,31 +735,50 @@ export async function handleWebhook(req: Request, res: Response) {
               order.razorpayPaymentId = rzpPaymentId;
             }
 
-            // Atomic inventory deduction if not already deducted
+            // Atomic inventory deduction if not already deducted (batch prev lookup)
             const webhookThresholdCrossed: Array<{ prod: any; prevStock: number; newStock: number }> = [];
             if (!order.inventoryDeducted && order.items?.length) {
-              for (const item of order.items) {
-                const prevDoc = await ProductModel.findById(item.productId).lean();
-                const prevStock = typeof prevDoc?.stock === 'number' ? prevDoc.stock : 0;
+              const itemProductIds = Array.from(
+                new Set(
+                  order.items
+                    .map((it: any) => String(it.productId || ''))
+                    .filter((pid: string) => /^[0-9a-fA-F]{24}$/.test(pid))
+                )
+              );
+              const prevDocs = itemProductIds.length
+                ? await ProductModel.find({ _id: { $in: itemProductIds } })
+                    .select('_id name sku stock')
+                    .lean()
+                : [];
+              const prevMap = new Map(prevDocs.map((d: any) => [String(d._id), d]));
 
-                const updateResult = await ProductModel.findOneAndUpdate(
-                  { _id: item.productId, stock: { $gte: item.quantity } },
-                  { $inc: { stock: -item.quantity } },
-                  { new: true }
-                );
+              await Promise.all(
+                order.items.map(async (item: any) => {
+                  if (!/^[0-9a-fA-F]{24}$/.test(String(item.productId || ''))) return;
+                  const prevDoc = prevMap.get(String(item.productId));
+                  const prevStock = typeof prevDoc?.stock === 'number' ? prevDoc.stock : 0;
 
-                const finalStock = updateResult ? updateResult.stock : 0;
-                const crossedZero = prevStock > 0 && finalStock === 0;
-                const crossedLow = prevStock > 5 && finalStock > 0 && finalStock <= 5;
-                if (crossedZero || crossedLow) {
-                  webhookThresholdCrossed.push({
-                    prod: updateResult || prevDoc,
-                    prevStock,
-                    newStock: finalStock,
-                  });
-                }
-              }
+                  const updateResult = await ProductModel.findOneAndUpdate(
+                    { _id: item.productId, stock: { $gte: item.quantity } },
+                    { $inc: { stock: -item.quantity } },
+                    { new: true }
+                  );
+
+                  const finalStock = updateResult ? updateResult.stock : 0;
+                  const crossedZero = prevStock > 0 && finalStock === 0;
+                  const crossedLow = prevStock > 5 && finalStock > 0 && finalStock <= 5;
+                  if (crossedZero || crossedLow) {
+                    webhookThresholdCrossed.push({
+                      prod: updateResult || prevDoc,
+                      prevStock,
+                      newStock: finalStock,
+                    });
+                  }
+                })
+              );
               order.inventoryDeducted = true;
+              readCache.invalidatePrefix('products:');
+              readCache.invalidatePrefix('product:');
             }
 
             addOrderAuditLog(
@@ -971,7 +997,12 @@ export async function handleWebhook(req: Request, res: Response) {
 export async function getPayments(req: Request, res: Response) {
   try {
     await connectToDatabase();
-    const orders = await OrderModel.find().sort({ createdAt: -1 }).lean();
+    const orders = await OrderModel.find()
+      .select(
+        'orderNumber total status paymentStatus refundStatus paymentMode paymentMethod razorpayOrderId razorpayPaymentId trackingNumber amountPaid amountRefunded refundId isDemo shippingAddress.fullName customerEmail date createdAt'
+      )
+      .sort({ createdAt: -1 })
+      .lean();
 
     const payments = orders.map((order: any) => {
       const isDemo = Boolean(order.isDemo);

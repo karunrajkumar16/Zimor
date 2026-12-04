@@ -34,6 +34,8 @@ export const ProductReorderList: React.FC<ProductReorderListProps> = ({
   const listRef = useRef<HTMLDivElement | null>(null);
   const latestItemsRef = useRef<Product[]>(items);
   latestItemsRef.current = items;
+  const onReorderRef = useRef(onReorder);
+  onReorderRef.current = onReorder;
 
   useEffect(() => {
     if (!draggingId) return;
@@ -73,7 +75,7 @@ export const ProductReorderList: React.FC<ProductReorderListProps> = ({
       }
 
       if (targetIdx !== currentIdx && targetIdx >= 0 && targetIdx < currentItems.length) {
-        onReorder(moveArrayItem(currentItems, currentIdx, targetIdx));
+        onReorderRef.current(moveArrayItem(currentItems, currentIdx, targetIdx));
       }
     };
 
@@ -90,7 +92,7 @@ export const ProductReorderList: React.FC<ProductReorderListProps> = ({
       window.removeEventListener('pointerup', stopDragging);
       window.removeEventListener('pointercancel', stopDragging);
     };
-  }, [draggingId, onReorder]);
+  }, [draggingId]);
 
   const handleKeyMove = (e: React.KeyboardEvent, index: number) => {
     if (disabled) return;
@@ -190,6 +192,7 @@ export const ProductReorderList: React.FC<ProductReorderListProps> = ({
                   src={p.images?.[0]?.url || FALLBACK_PRODUCT_IMAGE}
                   alt={p.name}
                   fill
+                  sizes="44px"
                   className="object-cover"
                 />
               </div>
