@@ -67,7 +67,42 @@ export interface MetaCapiResult {
   eventName: MetaStandardEventName;
   eventsReceived?: number;
   fbtraceId?: string;
+  testEventCodeIncluded?: boolean;
   error?: string;
+}
+
+function logMetaCapiOutcome(params: {
+  outcome: 'sent' | 'skipped' | 'failed';
+  eventName: MetaStandardEventName;
+  eventId: string;
+  testEventCodeIncluded: boolean;
+  reason?: string;
+  eventsReceived?: number;
+  fbtraceId?: string;
+  httpStatus?: number;
+  subcode?: number | string;
+  error?: string;
+}) {
+  const payload = {
+    outcome: params.outcome,
+    eventName: params.eventName,
+    eventId: params.eventId,
+    testEventCodeIncluded: params.testEventCodeIncluded,
+    ...(params.reason ? { reason: params.reason } : {}),
+    ...(typeof params.eventsReceived === 'number' ? { eventsReceived: params.eventsReceived } : {}),
+    ...(params.fbtraceId ? { fbtraceId: params.fbtraceId } : {}),
+    ...(typeof params.httpStatus === 'number' ? { httpStatus: params.httpStatus } : {}),
+    ...(params.subcode !== undefined ? { subcode: params.subcode } : {}),
+    ...(params.error ? { error: params.error } : {}),
+  };
+
+  if (params.outcome === 'sent') {
+    console.info('[Meta CAPI]', JSON.stringify(payload));
+  } else if (params.outcome === 'skipped') {
+    console.warn('[Meta CAPI]', JSON.stringify(payload));
+  } else {
+    console.error('[Meta CAPI]', JSON.stringify(payload));
+  }
 }
 
 // Short-lived in-memory dedup cache to avoid duplicate CAPI relays on client retries
@@ -281,28 +316,51 @@ function sanitizeCustomData(customData?: MetaCustomDataInput): Record<string, un
 }
 
 export async function sendMetaConversionEvent(options: SendMetaEventOptions): Promise<MetaCapiResult> {
-  const pixelId = (process.env.META_PIXEL_ID || config.meta.pixelId || '1565867585601395').trim();
-  const accessToken = (process.env.META_CONVERSIONS_ACCESS_TOKEN || config.meta.accessToken || '').trim();
-  const graphVersion = (process.env.META_GRAPH_API_VERSION || config.meta.graphVersion || 'v21.0').trim();
+  const pixelId = (process.env.META_PIXEL_ID ?? config.meta.pixelId ?? '1565867585601395').trim();
+  const accessToken = (process.env.META_CONVERSIONS_ACCESS_TOKEN ?? config.meta.accessToken ?? '').trim();
+  const graphVersion = (process.env.META_GRAPH_API_VERSION ?? config.meta.graphVersion ?? 'v21.0').trim();
+  const effectiveTestEventCode = (
+    options.testEventCode ??
+    process.env.META_TEST_EVENT_CODE ??
+    config.meta.testEventCode ??
+    ''
+  ).trim();
+  const testEventCodeIncluded = Boolean(effectiveTestEventCode);
+  const cleanEventId = String(options.eventId || '').trim();
 
   if (!pixelId || !accessToken) {
+    logMetaCapiOutcome({
+      outcome: 'skipped',
+      eventName: options.eventName,
+      eventId: cleanEventId,
+      testEventCodeIncluded,
+      reason: 'meta_capi_not_configured',
+    });
     return {
       sent: false,
       skipped: true,
       reason: 'meta_capi_not_configured',
-      eventId: options.eventId,
+      eventId: cleanEventId,
       eventName: options.eventName,
+      testEventCodeIncluded,
     };
   }
 
-  const cleanEventId = String(options.eventId || '').trim();
   if (!cleanEventId) {
+    logMetaCapiOutcome({
+      outcome: 'skipped',
+      eventName: options.eventName,
+      eventId: '',
+      testEventCodeIncluded,
+      reason: 'missing_event_id',
+    });
     return {
       sent: false,
       skipped: true,
       reason: 'missing_event_id',
       eventId: '',
       eventName: options.eventName,
+      testEventCodeIncluded,
     };
   }
 
@@ -311,15 +369,22 @@ export async function sendMetaConversionEvent(options: SendMetaEventOptions): Pr
   const dedupCacheKey = `${options.eventName}:${cleanEventId}`;
   const existingExp = recentCapiEvents.get(dedupCacheKey);
   if (existingExp && existingExp > now) {
+    logMetaCapiOutcome({
+      outcome: 'skipped',
+      eventName: options.eventName,
+      eventId: cleanEventId,
+      testEventCodeIncluded,
+      reason: 'duplicate_event_id',
+    });
     return {
       sent: false,
       deduplicated: true,
       reason: 'duplicate_event_id',
       eventId: cleanEventId,
       eventName: options.eventName,
+      testEventCodeIncluded,
     };
   }
-  recentCapiEvents.set(dedupCacheKey, now + RECENT_EVENT_TTL_MS);
 
   const userData = buildMetaUserData({
     customer: options.customer,
@@ -343,12 +408,20 @@ export async function sendMetaConversionEvent(options: SendMetaEventOptions): Pr
       (userData.client_ip_address && userData.client_user_agent)
   );
   if (!hasCustomerKey) {
+    logMetaCapiOutcome({
+      outcome: 'skipped',
+      eventName: options.eventName,
+      eventId: cleanEventId,
+      testEventCodeIncluded,
+      reason: 'insufficient_matching_signals',
+    });
     return {
       sent: false,
       skipped: true,
       reason: 'insufficient_matching_signals',
       eventId: cleanEventId,
       eventName: options.eventName,
+      testEventCodeIncluded,
     };
   }
 
@@ -371,13 +444,6 @@ export async function sendMetaConversionEvent(options: SendMetaEventOptions): Pr
   if (cleanCustomData) {
     eventPayload.custom_data = cleanCustomData;
   }
-
-  const effectiveTestEventCode = (
-    options.testEventCode ||
-    process.env.META_TEST_EVENT_CODE ||
-    config.meta.testEventCode ||
-    ''
-  ).trim();
 
   const requestBody: Record<string, unknown> = {
     data: [eventPayload],
@@ -407,34 +473,90 @@ export async function sendMetaConversionEvent(options: SendMetaEventOptions): Pr
       const safeMsg = data?.error?.message || `HTTP ${response.status}`;
       const subcode = data?.error?.error_subcode;
       const traceId = data?.error?.fbtrace_id || undefined;
-      console.error(
-        `[Meta CAPI Error] event=${options.eventName} eventId=${cleanEventId} status=${response.status}${subcode ? ` subcode=${subcode}` : ''} msg=${safeMsg}${traceId ? ` fbtrace_id=${traceId}` : ''}`
-      );
+      logMetaCapiOutcome({
+        outcome: 'failed',
+        eventName: options.eventName,
+        eventId: cleanEventId,
+        testEventCodeIncluded,
+        reason: `http_${response.status}`,
+        httpStatus: response.status,
+        subcode,
+        fbtraceId: traceId,
+        error: safeMsg,
+      });
       return {
         sent: false,
+        reason: `http_${response.status}`,
         eventId: cleanEventId,
         eventName: options.eventName,
         fbtraceId: traceId,
+        testEventCodeIncluded,
         error: safeMsg,
       };
     }
+
+    const eventsReceived = typeof data?.events_received === 'number' ? data.events_received : 1;
+    if (eventsReceived <= 0) {
+      logMetaCapiOutcome({
+        outcome: 'failed',
+        eventName: options.eventName,
+        eventId: cleanEventId,
+        testEventCodeIncluded,
+        reason: 'zero_events_received',
+        eventsReceived,
+        fbtraceId: data?.fbtrace_id,
+        error: 'Meta accepted request with events_received=0',
+      });
+      return {
+        sent: false,
+        reason: 'zero_events_received',
+        eventId: cleanEventId,
+        eventName: options.eventName,
+        eventsReceived,
+        fbtraceId: data?.fbtrace_id,
+        testEventCodeIncluded,
+        error: 'Meta accepted request with events_received=0',
+      };
+    }
+
+    // Record in dedup cache only after confirmed Meta CAPI acceptance so failed/skipped sends remain retryable
+    recentCapiEvents.set(dedupCacheKey, Date.now() + RECENT_EVENT_TTL_MS);
+
+    logMetaCapiOutcome({
+      outcome: 'sent',
+      eventName: options.eventName,
+      eventId: cleanEventId,
+      testEventCodeIncluded,
+      eventsReceived,
+      fbtraceId: data?.fbtrace_id,
+    });
 
     return {
       sent: true,
       eventId: cleanEventId,
       eventName: options.eventName,
-      eventsReceived: typeof data?.events_received === 'number' ? data.events_received : 1,
+      eventsReceived,
       fbtraceId: data?.fbtrace_id,
+      testEventCodeIncluded,
     };
   } catch (err: any) {
-    // Allow retry if transient transport failure occurred
-    recentCapiEvents.delete(dedupCacheKey);
-    const safeMsg = err?.name === 'AbortError' ? 'Meta CAPI request timeout' : (err?.message || 'Meta CAPI network failure');
-    console.error(`[Meta CAPI Error] event=${options.eventName} eventId=${cleanEventId}: ${safeMsg}`);
+    const isAbort = err?.name === 'AbortError';
+    const safeMsg = isAbort ? 'Meta CAPI request timeout' : (err?.message || 'Meta CAPI network failure');
+    const reason = isAbort ? 'timeout' : 'network_error';
+    logMetaCapiOutcome({
+      outcome: 'failed',
+      eventName: options.eventName,
+      eventId: cleanEventId,
+      testEventCodeIncluded,
+      reason,
+      error: safeMsg,
+    });
     return {
       sent: false,
+      reason,
       eventId: cleanEventId,
       eventName: options.eventName,
+      testEventCodeIncluded,
       error: safeMsg,
     };
   } finally {

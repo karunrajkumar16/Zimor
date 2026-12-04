@@ -6,6 +6,8 @@ export interface OrderDocument extends Omit<Order, 'id'>, Document {
   id: string;
   metaPurchaseEventId?: string;
   metaPurchaseSentAt?: Date;
+  metaPurchaseClaimedAt?: Date;
+  metaPurchaseClaimToken?: string;
   metaTrackingConsentGranted?: boolean;
 }
 
@@ -183,6 +185,8 @@ const OrderSchema = new Schema(
     razorpaySignature: { type: String },
     metaPurchaseEventId: { type: String, sparse: true },
     metaPurchaseSentAt: { type: Date },
+    metaPurchaseClaimedAt: { type: Date },
+    metaPurchaseClaimToken: { type: String },
     metaTrackingConsentGranted: { type: Boolean },
     promoCode: { type: String },
     trackingNumber: { type: String, default: '' },

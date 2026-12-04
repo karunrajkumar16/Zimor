@@ -9,6 +9,7 @@
     "build": "tsc",
     "test": "tsx test-suite.ts",
     "test:razorpay": "tsx test-razorpay-audit.ts",
+    "test:meta-capi": "tsx test-meta-capi-purchase.ts",
     "db:migrate": "tsx scripts/migrate-seed-to-mongo.ts",
     "diagnostic:network": "tsx src/utils/networkDiagnostic.ts",
     "start": "node dist/server.js"
