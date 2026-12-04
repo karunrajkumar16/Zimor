@@ -86,6 +86,17 @@ const ShoppableVideoCard = memo<ShoppableVideoCardProps>(({
     };
   }, []);
 
+  useEffect(() => {
+    const videoEl = videoRef.current;
+    if (!videoEl || !shouldMountVideo) return;
+    try {
+      videoEl.load();
+      videoEl.play().then(() => setIsPlaying(true)).catch(() => { });
+    } catch {
+      // Ignore autoplay restrictions
+    }
+  }, [shouldMountVideo, item.videoUrl]);
+
   return (
     <div
       ref={cardRef}

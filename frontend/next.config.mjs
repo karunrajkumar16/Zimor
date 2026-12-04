@@ -51,11 +51,11 @@ const nextConfig = {
       },
       {
         source: '/media/video/:ver(v\\d+)/zimor/:assetPath*',
-        destination: `https://res.cloudinary.com/${CLOUDINARY_CLOUD_NAME}/video/upload/f_auto,q_auto,vc_auto/:ver/zimor/:assetPath*`,
+        destination: `https://res.cloudinary.com/${CLOUDINARY_CLOUD_NAME}/video/upload/f_mp4,vc_h264,q_auto/:ver/zimor/:assetPath*`,
       },
       {
         source: '/media/video/zimor/:assetPath*',
-        destination: `https://res.cloudinary.com/${CLOUDINARY_CLOUD_NAME}/video/upload/f_auto,q_auto,vc_auto/zimor/:assetPath*`,
+        destination: `https://res.cloudinary.com/${CLOUDINARY_CLOUD_NAME}/video/upload/f_mp4,vc_h264,q_auto/zimor/:assetPath*`,
       },
     ];
   },

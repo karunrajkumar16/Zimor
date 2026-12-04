@@ -1,11 +1,13 @@
 import path from 'path';
 import { Request, Response } from 'express';
+import { v2 as cloudinary } from 'cloudinary';
+import { config } from '../config/index.js';
 import { getDatabaseProvider } from '../db/index.js';
 import { getMediaProvider } from '../media/index.js';
 import { VisualMediaItem, VisualMediaMapping } from '../types/index.js';
 import { DEFAULT_ABOUT_MEDIA } from './aboutMediaController.js';
 import { setPublicCacheHeaders } from '../utils/cacheHeaders.js';
-import { toPublicMediaUrl } from '../utils/mediaUrl.js';
+import { isAllowedStorefrontMediaUrl, toPublicMediaUrl } from '../utils/mediaUrl.js';
 import { readCache } from '../utils/readCache.js';
 import { validateMp4Upload, isStrictMp4AssetUrl } from '../utils/mp4Validation.js';
 
@@ -247,6 +249,166 @@ async function syncCraftedVideoToHomepageContent(
   });
 }
 
+export async function syncHomepageCraftedVideoToVisualMedia(
+  db: Awaited<ReturnType<typeof getDatabaseProvider>>,
+  rawVideoUrl: string,
+  adminEmail = 'admin@zimorworld.com'
+): Promise<void> {
+  const cleanUrl = toPublicMediaUrl(rawVideoUrl, rawVideoUrl);
+  if (!cleanUrl) return;
+  const homeItems = await db.getContent('homepage', 'media');
+  const existing =
+    homeItems.length > 0 && homeItems[0].data
+      ? (homeItems[0].data as VisualMediaMapping)
+      : DEFAULT_HOMEPAGE_VISUAL_MEDIA;
+  const currentCraft = existing.craft_video || DEFAULT_HOMEPAGE_VISUAL_MEDIA.craft_video;
+  if (toPublicMediaUrl(currentCraft.url, currentCraft.url) === cleanUrl) {
+    return;
+  }
+
+  await db.upsertContent('homepage', 'media', {
+    ...existing,
+    craft_video: {
+      ...currentCraft,
+      url: cleanUrl,
+      updatedAt: new Date().toISOString(),
+      updatedBy: adminEmail,
+    },
+  } as unknown as Record<string, unknown>);
+  readCache.invalidatePrefix('content:homepage:');
+}
+
+async function verifyUploadedAssetInStorage(params: {
+  url: string;
+  publicId?: string;
+  expectedMediaType: 'image' | 'video';
+}): Promise<{
+  verified: boolean;
+  secureUrl?: string;
+  format?: string;
+  width?: number;
+  height?: number;
+  bytes?: number;
+  error?: string;
+}> {
+  const { url, publicId, expectedMediaType } = params;
+  if (!isAllowedStorefrontMediaUrl(url)) {
+    return { verified: false, error: 'Invalid media URL origin. Must be a trusted ZIMOR asset.' };
+  }
+
+  if (config.useMockMedia) {
+    return { verified: true, secureUrl: url };
+  }
+
+  // Primary verification via Cloudinary Admin API when credentials are present and publicId is given
+  if (
+    publicId &&
+    config.cloudinary.cloudName &&
+    config.cloudinary.apiKey &&
+    config.cloudinary.apiSecret
+  ) {
+    try {
+      const resource = await cloudinary.api.resource(publicId, {
+        resource_type: expectedMediaType,
+      });
+      const resourceFormat = typeof resource?.format === 'string' ? resource.format.toLowerCase() : '';
+      if (expectedMediaType === 'video' && resourceFormat !== 'mp4') {
+        return {
+          verified: false,
+          error: `Cloudinary stored format "${resourceFormat || 'unknown'}" is not MP4 (.mp4).`,
+        };
+      }
+      return {
+        verified: true,
+        secureUrl: typeof resource?.secure_url === 'string' ? resource.secure_url : url,
+        format: resourceFormat || undefined,
+        width: typeof resource?.width === 'number' ? resource.width : undefined,
+        height: typeof resource?.height === 'number' ? resource.height : undefined,
+        bytes: typeof resource?.bytes === 'number' ? resource.bytes : undefined,
+      };
+    } catch (err: any) {
+      const statusCode = err?.http_code || err?.error?.http_code;
+      if (statusCode === 404) {
+        return {
+          verified: false,
+          error: 'Uploaded media file was not found in Cloudinary storage. Please upload again.',
+        };
+      }
+      // Fall through to HTTP HEAD check if Admin API is rate-limited or transiently unavailable
+    }
+  }
+
+  // Fallback / direct URL reachability verification against Cloudinary CDN
+  if (/^https?:\/\/res\.cloudinary\.com\//i.test(url)) {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 5000);
+    try {
+      const headRes = await fetch(url, { method: 'HEAD', signal: controller.signal });
+      if (!headRes.ok) {
+        return {
+          verified: false,
+          error: `Cloudinary delivery check failed (HTTP ${headRes.status}). Please re-upload the asset.`,
+        };
+      }
+      const ct = (headRes.headers.get('content-type') || '').toLowerCase();
+      if (expectedMediaType === 'video' && ct && !ct.startsWith('video/')) {
+        return {
+          verified: false,
+          error: `Unexpected content-type "${ct}" returned for video asset.`,
+        };
+      }
+      return { verified: true, secureUrl: url };
+    } catch {
+      return {
+        verified: false,
+        error: 'Could not verify the uploaded media asset in Cloudinary storage. Please try again.',
+      };
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
+  return { verified: true, secureUrl: url };
+}
+
+async function persistHomepageVisualMappingWithCraftSync(
+  db: Awaited<ReturnType<typeof getDatabaseProvider>>,
+  itemId: string,
+  updatedItem: VisualMediaItem
+): Promise<{ previousMapping: VisualMediaMapping | null }> {
+  const homeItems = await db.getContent('homepage', 'media');
+  const previousMapping =
+    homeItems.length > 0 && homeItems[0].data
+      ? ({ ...(homeItems[0].data as VisualMediaMapping) } as VisualMediaMapping)
+      : null;
+  const existing = previousMapping || DEFAULT_HOMEPAGE_VISUAL_MEDIA;
+
+  const newHomeMapping: VisualMediaMapping = {
+    ...existing,
+    [itemId]: updatedItem,
+  };
+
+  await db.upsertContent('homepage', 'media', newHomeMapping as unknown as Record<string, unknown>);
+
+  if (itemId === 'craft_video') {
+    try {
+      await syncCraftedVideoToHomepageContent(db, updatedItem.url);
+    } catch (syncErr) {
+      // Roll back homepage/media so homepage/media and homepage/default never diverge
+      if (previousMapping) {
+        await db
+          .upsertContent('homepage', 'media', previousMapping as unknown as Record<string, unknown>)
+          .catch(() => {});
+      }
+      readCache.invalidatePrefix('content:homepage:');
+      throw syncErr;
+    }
+  }
+
+  readCache.invalidatePrefix('content:homepage:');
+  return { previousMapping };
+}
+
 // ============================================================================
 // CONTROLLERS
 // ============================================================================
@@ -470,21 +632,7 @@ export async function uploadVisualMedia(req: Request, res: Response) {
     };
 
     if (targetDef.scope === 'homepage') {
-      const homeItems = await db.getContent('homepage', 'media');
-      const existing =
-        homeItems.length > 0 && homeItems[0].data
-          ? (homeItems[0].data as VisualMediaMapping)
-          : DEFAULT_HOMEPAGE_VISUAL_MEDIA;
-
-      const newHomeMapping: VisualMediaMapping = {
-        ...existing,
-        [itemId]: updatedItem,
-      };
-
-      await db.upsertContent('homepage', 'media', newHomeMapping as unknown as Record<string, unknown>);
-      if (itemId === 'craft_video') {
-        await syncCraftedVideoToHomepageContent(db, updatedItem.url);
-      }
+      await persistHomepageVisualMappingWithCraftSync(db, itemId, updatedItem);
     } else {
       // Sync About page mapping in MongoDB
       const aboutItems = await db.getContent('about', 'media');
@@ -497,7 +645,7 @@ export async function uploadVisualMedia(req: Request, res: Response) {
         ...existing,
         [itemId]: {
           ...(existing[itemId] || DEFAULT_ABOUT_MEDIA[itemId]),
-          url: uploaded.url,
+          url: normalizedUploadedUrl,
           publicId: uploaded.publicId,
           alt,
           width: uploaded.width,
@@ -508,10 +656,12 @@ export async function uploadVisualMedia(req: Request, res: Response) {
       };
 
       await db.upsertContent('about', 'media', newAboutMapping as unknown as Record<string, unknown>);
+      readCache.invalidatePrefix('content:about:');
     }
 
     return res.status(200).json({
       success: true,
+      syncedHomepage: itemId === 'craft_video',
       message: `Successfully updated visual media asset for ${targetDef.title}`,
       item: updatedItem,
     });
@@ -532,11 +682,15 @@ export async function updateVisualMedia(req: Request, res: Response) {
       return res.status(400).json({ error: `Unknown visual media item "${id}"` });
     }
 
-    const { url, alt, publicId, width, height, format, mimeType, resourceType } = req.body;
+    const { url, alt, publicId, originalFilename, width, height, format, mimeType, resourceType } = req.body;
 
+    let verifiedAsset: Awaited<ReturnType<typeof verifyUploadedAssetInStorage>> | null = null;
     if (url !== undefined) {
       if (typeof url !== 'string' || !url.trim()) {
         return res.status(400).json({ error: 'Invalid media URL provided.' });
+      }
+      if (!isAllowedStorefrontMediaUrl(url)) {
+        return res.status(400).json({ error: 'Invalid media URL origin. Must be a trusted ZIMOR asset.' });
       }
       if (targetDef.mediaType === 'video') {
         if (!isStrictMp4AssetUrl(url, format, mimeType, resourceType)) {
@@ -556,30 +710,57 @@ export async function updateVisualMedia(req: Request, res: Response) {
           });
         }
       }
+
+      if (publicId || /^https?:\/\/res\.cloudinary\.com\//i.test(url)) {
+        verifiedAsset = await verifyUploadedAssetInStorage({
+          url,
+          publicId: typeof publicId === 'string' ? publicId : undefined,
+          expectedMediaType: targetDef.mediaType === 'video' ? 'video' : 'image',
+        });
+        if (!verifiedAsset.verified) {
+          return res.status(400).json({
+            error: verifiedAsset.error || 'Uploaded media asset could not be verified in cloud storage.',
+          });
+        }
+      }
     }
 
     const db = await getDatabaseProvider();
     const adminEmail = (req as any).admin?.email || 'admin@zimorworld.com';
-    const normalizedUrl = url !== undefined ? toPublicMediaUrl(url, url) : undefined;
+    const canonicalSourceUrl = verifiedAsset?.secureUrl || url;
+    const normalizedUrl =
+      canonicalSourceUrl !== undefined
+        ? toPublicMediaUrl(canonicalSourceUrl, canonicalSourceUrl)
+        : undefined;
+    const verifiedWidth = verifiedAsset?.width ?? (typeof width === 'number' ? width : undefined);
+    const verifiedHeight = verifiedAsset?.height ?? (typeof height === 'number' ? height : undefined);
+    const verifiedSize = verifiedAsset?.bytes ?? (typeof req.body.size === 'number' ? req.body.size : 0);
 
     // If new asset was uploaded (url + publicId provided), record in MediaItem collection
-    if (url && publicId) {
+    if (canonicalSourceUrl && publicId) {
       const folder = targetDef.cloudinaryFolder || (targetDef.scope === 'about' ? 'zimor/about' : 'zimor/homepage');
       const safeBaseName = targetDef.id.replace(/[^a-zA-Z0-9_-]/g, '_');
-      const ext = format ? `.${format}` : (targetDef.mediaType === 'video' ? '.mp4' : '.webp');
+      const ext = verifiedAsset?.format
+        ? `.${verifiedAsset.format}`
+        : format
+          ? `.${format}`
+          : (targetDef.mediaType === 'video' ? '.mp4' : '.webp');
       const filename = `${safeBaseName}-${Date.now()}${ext}`;
       await db.createMediaItem({
         filename,
-        originalName: filename,
-        url,
+        originalName:
+          typeof originalFilename === 'string' && originalFilename.trim()
+            ? originalFilename.trim()
+            : filename,
+        url: normalizedUrl || canonicalSourceUrl,
         publicId,
         mimeType: targetDef.mediaType === 'video' ? 'video/mp4' : 'image/webp',
-        size: typeof req.body.size === 'number' ? req.body.size : 0,
-        width: typeof width === 'number' ? width : undefined,
-        height: typeof height === 'number' ? height : undefined,
+        size: verifiedSize,
+        width: verifiedWidth,
+        height: verifiedHeight,
         alt: alt || targetDef.alt,
         folder,
-      }).catch(err => console.error('[VISUAL MEDIA ITEM RECORD ERROR]:', err));
+      });
     }
 
     if (targetDef.scope === 'homepage') {
@@ -595,22 +776,19 @@ export async function updateVisualMedia(req: Request, res: Response) {
         url: normalizedUrl !== undefined ? normalizedUrl : currentItem.url,
         alt: alt !== undefined ? alt : currentItem.alt,
         publicId: publicId !== undefined ? publicId : currentItem.publicId,
-        ...(typeof width === 'number' ? { width } : {}),
-        ...(typeof height === 'number' ? { height } : {}),
+        ...(typeof verifiedWidth === 'number' ? { width: verifiedWidth } : {}),
+        ...(typeof verifiedHeight === 'number' ? { height: verifiedHeight } : {}),
         updatedAt: new Date().toISOString(),
         updatedBy: adminEmail,
       };
 
-      const newMapping: VisualMediaMapping = {
-        ...existing,
-        [id]: updatedItem,
-      };
-
-      await db.upsertContent('homepage', 'media', newMapping as unknown as Record<string, unknown>);
-      if (id === 'craft_video') {
-        await syncCraftedVideoToHomepageContent(db, updatedItem.url);
-      }
-      return res.json({ success: true, item: updatedItem });
+      await persistHomepageVisualMappingWithCraftSync(db, id, updatedItem);
+      return res.json({
+        success: true,
+        syncedHomepage: id === 'craft_video',
+        storageVerified: Boolean(verifiedAsset?.verified),
+        item: updatedItem,
+      });
     } else {
       const aboutItems = await db.getContent('about', 'media');
       const existing =
@@ -621,11 +799,11 @@ export async function updateVisualMedia(req: Request, res: Response) {
       const currentItem = existing[id] || DEFAULT_ABOUT_MEDIA[id];
       const updatedAbout = {
         ...currentItem,
-        url: url !== undefined ? url : currentItem.url,
+        url: normalizedUrl !== undefined ? normalizedUrl : currentItem.url,
         alt: alt !== undefined ? alt : currentItem.alt,
         publicId: publicId !== undefined ? publicId : currentItem.publicId,
-        ...(typeof width === 'number' ? { width } : {}),
-        ...(typeof height === 'number' ? { height } : {}),
+        ...(typeof verifiedWidth === 'number' ? { width: verifiedWidth } : {}),
+        ...(typeof verifiedHeight === 'number' ? { height: verifiedHeight } : {}),
         updatedAt: new Date().toISOString(),
         updatedBy: adminEmail,
       };
@@ -636,7 +814,12 @@ export async function updateVisualMedia(req: Request, res: Response) {
       };
 
       await db.upsertContent('about', 'media', newMapping as unknown as Record<string, unknown>);
-      return res.json({ success: true, item: updatedAbout });
+      readCache.invalidatePrefix('content:about:');
+      return res.json({
+        success: true,
+        storageVerified: Boolean(verifiedAsset?.verified),
+        item: updatedAbout,
+      });
     }
   } catch (err: any) {
     return res.status(500).json({ error: err.message || 'Failed to update asset metadata' });
@@ -662,12 +845,6 @@ export async function resetVisualMedia(req: Request, res: Response) {
     const db = await getDatabaseProvider();
 
     if (defaultItem.scope === 'homepage') {
-      const homeItems = await db.getContent('homepage', 'media');
-      const existing =
-        homeItems.length > 0 && homeItems[0].data
-          ? (homeItems[0].data as VisualMediaMapping)
-          : DEFAULT_HOMEPAGE_VISUAL_MEDIA;
-
       const resetItem: VisualMediaItem = {
         ...defaultItem,
         url: toPublicMediaUrl(defaultItem.url, defaultItem.url),
@@ -675,16 +852,8 @@ export async function resetVisualMedia(req: Request, res: Response) {
         updatedBy: 'Factory Default Reset',
       };
 
-      const newMapping: VisualMediaMapping = {
-        ...existing,
-        [id]: resetItem,
-      };
-
-      await db.upsertContent('homepage', 'media', newMapping as unknown as Record<string, unknown>);
-      if (id === 'craft_video') {
-        await syncCraftedVideoToHomepageContent(db, resetItem.url);
-      }
-      return res.json({ success: true, item: newMapping[id] });
+      await persistHomepageVisualMappingWithCraftSync(db, id, resetItem);
+      return res.json({ success: true, syncedHomepage: id === 'craft_video', item: resetItem });
     } else {
       const aboutDefault = DEFAULT_ABOUT_MEDIA[id];
       const aboutItems = await db.getContent('about', 'media');
@@ -703,6 +872,7 @@ export async function resetVisualMedia(req: Request, res: Response) {
       };
 
       await db.upsertContent('about', 'media', newMapping as unknown as Record<string, unknown>);
+      readCache.invalidatePrefix('content:about:');
       return res.json({ success: true, item: newMapping[id] });
     }
   } catch (err: any) {

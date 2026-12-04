@@ -158,6 +158,7 @@ export const LifestyleDiscovery: React.FC<LifestyleDiscoveryProps> = ({
   const [liveProfessionCards, setLiveProfessionCards] = useState<ProfessionCardConfig[] | null>(
     initialProfessionCards || null
   );
+  const [craftVideoFailed, setCraftVideoFailed] = useState(false);
 
   // Hydrate dynamic data only if SSR props were not provided
   useEffect(() => {
@@ -233,11 +234,24 @@ export const LifestyleDiscovery: React.FC<LifestyleDiscoveryProps> = ({
     return () => observer.disconnect();
   }, []);
 
+  // Reconcile mounted video source and ensure playback starts when visible or previewed
   // ==========================================================================
   // HYBRID CONTENT MERGING
   // Combines static frontend layout/text with dynamic CMS media and overrides
   // ==========================================================================
   const effectiveCrafted = previewCrafted || dynamicCrafted;
+
+  useEffect(() => {
+    setCraftVideoFailed(false);
+    const videoEl = craftVideoRef.current;
+    if (!videoEl || (!shouldLoadCraftVideo && !showCraftedVideoInPreview)) return;
+    try {
+      videoEl.load();
+      videoEl.play().catch(() => { });
+    } catch {
+      // Ignore autoplay blocks; muted inline video still buffers
+    }
+  }, [shouldLoadCraftVideo, showCraftedVideoInPreview, effectiveCrafted?.videoUrl]);
   const isLifestylePublished = dynamicLifestyle?.isPublished ?? STATIC_LIFESTYLE_CONFIG.isPublished;
   const isCraftedPublished = effectiveCrafted?.isPublished ?? STATIC_CRAFTED_CONFIG.isPublished;
 
@@ -694,6 +708,7 @@ export const LifestyleDiscovery: React.FC<LifestyleDiscoveryProps> = ({
               {(!craftedOnlyPreview || showCraftedVideoInPreview) &&
                 craftedVideoUrl &&
                 craftedVideoUrl.trim() &&
+                !craftVideoFailed &&
                 (showCraftedVideoInPreview || shouldLoadCraftVideo) ? (
                 <video
                   key={craftedVideoUrl}
@@ -702,16 +717,20 @@ export const LifestyleDiscovery: React.FC<LifestyleDiscoveryProps> = ({
                   loop
                   muted
                   playsInline
-                  preload="metadata"
+                  preload="auto"
                   poster={
                     craftedPosterUrl && craftedPosterUrl.trim()
                       ? optimizeCloudinaryImageUrl(craftedPosterUrl, 1080)
                       : undefined
                   }
+                  onError={() => setCraftVideoFailed(true)}
                   className="relative z-10 w-full h-full object-cover object-center"
                   aria-label={craftedHeading || 'Crafted in India video'}
                 >
-                  <source src={optimizeCloudinaryVideoUrl(craftedVideoUrl)} type="video/mp4" />
+                  <source
+                    src={optimizeCloudinaryVideoUrl(craftedVideoUrl)}
+                    {...(!craftedVideoUrl.startsWith('blob:') ? { type: 'video/mp4' } : {})}
+                  />
                   Your browser does not support the video tag.
                 </video>
               ) : !(craftedPosterUrl && craftedPosterUrl.trim()) ? (

@@ -297,9 +297,9 @@ export default function VisualMediaManagerPage() {
     setLoading(true);
     try {
       const [mediaRes, homeRes, aboutRes] = await Promise.all([
-        apiFetch('/api/visual-media'),
-        apiFetch('/api/content/homepage').catch(() => null),
-        apiFetch('/api/content/about').catch(() => null),
+        apiFetch('/api/visual-media?fresh=1', { cache: 'no-store' }),
+        apiFetch('/api/content/homepage?fresh=1', { cache: 'no-store' }).catch(() => null),
+        apiFetch('/api/content/about?fresh=1', { cache: 'no-store' }).catch(() => null),
       ]);
       const data = await mediaRes.json();
       if (data.media) {
@@ -532,6 +532,7 @@ export default function VisualMediaManagerPage() {
         payload = {
           url: uploaded.secureUrl,
           publicId: uploaded.publicId,
+          originalFilename: staged.file.name,
           alt: altToSubmit,
           width: uploaded.width,
           height: uploaded.height,
@@ -549,26 +550,43 @@ export default function VisualMediaManagerPage() {
       });
 
       const data = await res.json();
-      if (!res.ok) {
+      if (!res.ok || !data?.item?.url) {
         throw new Error(data.error || 'Failed to update media record');
       }
 
+      const revalidatedHeader = res.headers.get('X-Storefront-Revalidated');
       const updatedItem = data.item;
       setMediaMapping((curr) => ({
         ...curr,
         [key]: updatedItem,
       }));
+      if (key === 'craft_video') {
+        setHomepageContent((curr) => ({
+          ...(curr || {}),
+          craftedInIndia: {
+            ...(curr?.craftedInIndia || {}),
+            videoUrl: updatedItem.url,
+          },
+        }));
+      }
 
       if (staged) {
         handleDiscardStaged(key);
       }
 
-      setNotification({
-        type: 'success',
-        text: staged
-          ? `Published new ${isVideoExpected ? 'video' : 'image'} for ${updatedItem.title}.`
-          : `Saved alt description for ${updatedItem.title}.`,
-      });
+      if (revalidatedHeader === 'false') {
+        setNotification({
+          type: 'warning',
+          text: `${updatedItem.title} saved to storage and database, but homepage cache invalidation failed. Refresh in a moment to confirm.`,
+        });
+      } else {
+        setNotification({
+          type: 'success',
+          text: staged
+            ? `Published new ${isVideoExpected ? 'video' : 'image'} for ${updatedItem.title}.`
+            : `Saved alt description for ${updatedItem.title}.`,
+        });
+      }
     } catch (err: any) {
       setNotification({
         type: 'error',
@@ -597,15 +615,25 @@ export default function VisualMediaManagerPage() {
       });
 
       const data = await res.json();
-      if (!res.ok) {
+      if (!res.ok || !data?.item?.url) {
         throw new Error(data.error || 'Failed to reset section');
       }
 
+      const revalidatedHeader = res.headers.get('X-Storefront-Revalidated');
       const resetItem = data.item;
       setMediaMapping((curr) => ({
         ...curr,
         [key]: resetItem,
       }));
+      if (key === 'craft_video') {
+        setHomepageContent((curr) => ({
+          ...(curr || {}),
+          craftedInIndia: {
+            ...(curr?.craftedInIndia || {}),
+            videoUrl: resetItem.url,
+          },
+        }));
+      }
       setAltTexts((curr) => ({
         ...curr,
         [key]: resetItem.alt || '',
@@ -613,10 +641,17 @@ export default function VisualMediaManagerPage() {
 
       handleDiscardStaged(key);
 
-      setNotification({
-        type: 'success',
-        text: `Reset ${sec.title} to default ${assetNoun}.`,
-      });
+      setNotification(
+        revalidatedHeader === 'false'
+          ? {
+              type: 'warning',
+              text: `Reset ${sec.title} in database, but homepage cache invalidation failed.`,
+            }
+          : {
+              type: 'success',
+              text: `Reset ${sec.title} to default ${assetNoun}.`,
+            }
+      );
     } catch (err: any) {
       setNotification({
         type: 'error',

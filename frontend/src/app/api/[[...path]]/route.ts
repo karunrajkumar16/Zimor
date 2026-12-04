@@ -133,11 +133,14 @@ function getTagsForMutationSubpath(subpath: string): string[] {
   return Array.from(tags);
 }
 
-function triggerStorefrontRevalidation(subpath: string, mutatedSlug?: string | null) {
+function triggerStorefrontRevalidation(
+  subpath: string,
+  mutatedSlug?: string | null
+): { attempted: boolean; revalidated: boolean; error?: string } {
   try {
     const clean = subpath.toLowerCase();
     if (clean === 'reviews/upload-photo' || clean === 'reviews/cleanup-photos') {
-      return;
+      return { attempted: false, revalidated: true };
     }
 
     const tags = getTagsForMutationSubpath(subpath);
@@ -148,7 +151,9 @@ function triggerStorefrontRevalidation(subpath: string, mutatedSlug?: string | n
 
     const isContentMutation = REVALIDATABLE_PREFIXES.some((prefix) => clean.startsWith(prefix));
     const isStockMutation = STOCK_MUTATION_PREFIXES.some((prefix) => clean.startsWith(prefix));
-    if (!isContentMutation && !isStockMutation) return;
+    if (!isContentMutation && !isStockMutation) {
+      return { attempted: tags.length > 0, revalidated: true };
+    }
 
     revalidatePath('/');
     revalidatePath('/shop');
@@ -164,8 +169,14 @@ function triggerStorefrontRevalidation(subpath: string, mutatedSlug?: string | n
       revalidatePath('/faq');
       revalidatePath('/contact');
     }
-  } catch {
-    // Best-effort ISR revalidation
+    return { attempted: true, revalidated: true };
+  } catch (err: any) {
+    console.error(`[API Proxy Revalidation Error] Failed revalidating after ${subpath}:`, err?.message || err);
+    return {
+      attempted: true,
+      revalidated: false,
+      error: err?.message || 'Storefront cache revalidation failed',
+    };
   }
 }
 
@@ -393,7 +404,13 @@ async function handleProxy(
           } catch {
             // Ignore non-JSON body parse failures
           }
-          triggerStorefrontRevalidation(subpath, mutatedSlug);
+          const revalResult = triggerStorefrontRevalidation(subpath, mutatedSlug);
+          if (revalResult.attempted) {
+            responseHeaders.set('X-Storefront-Revalidated', revalResult.revalidated ? 'true' : 'false');
+            if (revalResult.error) {
+              responseHeaders.set('X-Storefront-Revalidation-Error', revalResult.error.slice(0, 200));
+            }
+          }
           return new NextResponse(bodyBuf, {
             status: upstreamRes.status,
             statusText: upstreamRes.statusText,
@@ -401,7 +418,13 @@ async function handleProxy(
           });
         }
 
-        triggerStorefrontRevalidation(subpath, mutatedSlug);
+        const revalResult = triggerStorefrontRevalidation(subpath, mutatedSlug);
+        if (revalResult.attempted) {
+          responseHeaders.set('X-Storefront-Revalidated', revalResult.revalidated ? 'true' : 'false');
+          if (revalResult.error) {
+            responseHeaders.set('X-Storefront-Revalidation-Error', revalResult.error.slice(0, 200));
+          }
+        }
       }
 
       return new NextResponse(upstreamRes.body, {
