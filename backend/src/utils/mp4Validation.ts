@@ -41,7 +41,35 @@ const KNOWN_NEXT_BOX_TYPES = new Set([
   'moof',
   'junk',
   'pict',
+  'beam',
+  'udta',
+  'edts',
+  'prft',
+  'emsg',
+  'ipro',
+  'iref',
+  'mere',
 ]);
+
+const STRUCTURAL_MP4_BOX_TYPES = new Set([
+  'moov',
+  'mdat',
+  'moof',
+  'styp',
+  'sidx',
+  'free',
+  'skip',
+  'wide',
+  'meta',
+  'uuid',
+  'pdin',
+  'junk',
+  'pict',
+]);
+
+function isPrintableFourCC(code: string): boolean {
+  return /^[\x20-\x7E]{4}$/.test(code);
+}
 
 /**
  * Validates actual container bytes of a Node Buffer to confirm it is an authentic
@@ -127,10 +155,51 @@ export function validateMp4Buffer(buffer: Buffer, fileName = 'upload.mp4'): Mp4V
         error: `"${fileName}" is truncated or not a valid MP4 (.mp4) video file.`,
       };
     }
-    const nextBoxSize = buffer.readUInt32BE(ftypSize);
-    const nextBoxType = buffer.toString('ascii', ftypSize + 4, ftypSize + 8);
-    const isValidNextSize = nextBoxSize === 0 || nextBoxSize === 1 || nextBoxSize >= 8;
-    if (!isValidNextSize || !KNOWN_NEXT_BOX_TYPES.has(nextBoxType)) {
+
+    let offset = ftypSize;
+    let verifiedStructuralBox = false;
+    let boxesChecked = 0;
+
+    while (offset + 8 <= buffer.length && boxesChecked < 32) {
+      const boxSize = buffer.readUInt32BE(offset);
+      const boxType = buffer.toString('ascii', offset + 4, offset + 8);
+      const isValidSize = boxSize === 0 || boxSize === 1 || boxSize >= 8;
+
+      if (!isPrintableFourCC(boxType) || !isValidSize) {
+        return {
+          valid: false,
+          error: `"${fileName}" is corrupted or not a valid MP4 (.mp4) video file.`,
+        };
+      }
+
+      if (boxesChecked === 0 && !KNOWN_NEXT_BOX_TYPES.has(boxType)) {
+        return {
+          valid: false,
+          error: `"${fileName}" is corrupted or not a valid MP4 (.mp4) video file.`,
+        };
+      }
+
+      if (STRUCTURAL_MP4_BOX_TYPES.has(boxType)) {
+        verifiedStructuralBox = true;
+        break;
+      }
+
+      if (boxSize === 0 || boxSize === 1) {
+        break;
+      }
+
+      if (offset + boxSize > buffer.length) {
+        return {
+          valid: false,
+          error: `"${fileName}" is corrupted or not a valid MP4 (.mp4) video file.`,
+        };
+      }
+
+      offset += boxSize;
+      boxesChecked += 1;
+    }
+
+    if (!verifiedStructuralBox && boxesChecked === 0) {
       return {
         valid: false,
         error: `"${fileName}" is corrupted or not a valid MP4 (.mp4) video file.`,
