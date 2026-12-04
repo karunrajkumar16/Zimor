@@ -93,97 +93,133 @@ async function handleProxy(
 
   // Request body handling
   const method = req.method.toUpperCase();
+  const isIdempotent = method === 'GET' || method === 'HEAD';
   let body: BodyInit | undefined = undefined;
-  if (method !== 'GET' && method !== 'HEAD') {
+  if (!isIdempotent) {
     const arrayBuffer = await req.arrayBuffer();
     if (arrayBuffer.byteLength > 0) {
       body = arrayBuffer;
     }
   }
 
-  try {
-    const upstreamRes = await fetch(targetUrl, {
-      method,
-      headers: forwardHeaders,
-      body,
-      redirect: 'manual', // Preserve 301/302/307 redirects for caller (e.g. Google OAuth)
-      cache: 'no-store',
-    });
+  const upstreamTimeoutMs = isIdempotent ? 12_000 : 22_000;
+  const maxAttempts = isIdempotent ? 2 : 1;
 
-    // Handle redirects (e.g. Google OAuth 302)
-    if (upstreamRes.status >= 300 && upstreamRes.status < 400 && upstreamRes.headers.has('location')) {
-      const location = upstreamRes.headers.get('location')!;
-      const redirectResponse = NextResponse.redirect(location, upstreamRes.status);
+  for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), upstreamTimeoutMs);
+
+    try {
+      const upstreamRes = await fetch(targetUrl, {
+        method,
+        headers: forwardHeaders,
+        body,
+        redirect: 'manual', // Preserve 301/302/307 redirects for caller (e.g. Google OAuth)
+        cache: 'no-store',
+        signal: controller.signal,
+      });
+      clearTimeout(timer);
+
+      if (
+        isIdempotent &&
+        attempt < maxAttempts &&
+        (upstreamRes.status === 502 || upstreamRes.status === 503 || upstreamRes.status === 504)
+      ) {
+        await new Promise((r) => setTimeout(r, 200));
+        continue;
+      }
+
+      // Handle redirects (e.g. Google OAuth 302)
+      if (upstreamRes.status >= 300 && upstreamRes.status < 400 && upstreamRes.headers.has('location')) {
+        const location = upstreamRes.headers.get('location')!;
+        const redirectResponse = NextResponse.redirect(location, upstreamRes.status);
+        if (typeof (upstreamRes.headers as any).getSetCookie === 'function') {
+          const cookies = (upstreamRes.headers as any).getSetCookie();
+          for (const cookie of cookies) {
+            redirectResponse.headers.append('set-cookie', cookie);
+          }
+        }
+        return redirectResponse;
+      }
+
+      // Forward response headers
+      const responseHeaders = new Headers();
+      upstreamRes.headers.forEach((val, key) => {
+        const lowerKey = key.toLowerCase();
+        if (!HOP_BY_HOP_HEADERS.has(lowerKey) && lowerKey !== 'content-encoding') {
+          responseHeaders.set(key, val);
+        }
+      });
+
+      // Forward set-cookie headers
       if (typeof (upstreamRes.headers as any).getSetCookie === 'function') {
         const cookies = (upstreamRes.headers as any).getSetCookie();
-        for (const cookie of cookies) {
-          redirectResponse.headers.append('set-cookie', cookie);
+        if (cookies.length > 0) {
+          responseHeaders.delete('set-cookie');
+          for (const cookie of cookies) {
+            responseHeaders.append('set-cookie', cookie);
+          }
         }
       }
-      return redirectResponse;
-    }
 
-    // Forward response headers
-    const responseHeaders = new Headers();
-    upstreamRes.headers.forEach((val, key) => {
-      const lowerKey = key.toLowerCase();
-      if (!HOP_BY_HOP_HEADERS.has(lowerKey) && lowerKey !== 'content-encoding') {
-        responseHeaders.set(key, val);
-      }
-    });
+      if (!isIdempotent && upstreamRes.ok) {
+        const lowerSubpath = subpath.toLowerCase();
+        let mutatedSlug: string | null = req.nextUrl.searchParams.get('slug');
+        const isSlugEndpoint = lowerSubpath.startsWith('products') || lowerSubpath.startsWith('reviews');
+        const isJsonResponse = upstreamRes.headers.get('content-type')?.includes('application/json');
 
-    // Forward set-cookie headers
-    if (typeof (upstreamRes.headers as any).getSetCookie === 'function') {
-      const cookies = (upstreamRes.headers as any).getSetCookie();
-      if (cookies.length > 0) {
-        responseHeaders.delete('set-cookie');
-        for (const cookie of cookies) {
-          responseHeaders.append('set-cookie', cookie);
+        if (isSlugEndpoint && isJsonResponse) {
+          const bodyBuf = await upstreamRes.arrayBuffer();
+          try {
+            const parsed = JSON.parse(new TextDecoder().decode(bodyBuf));
+            mutatedSlug =
+              parsed?.product?.slug ||
+              parsed?.review?.productSlug ||
+              parsed?.slug ||
+              mutatedSlug;
+          } catch {
+            // Ignore non-JSON body parse failures
+          }
+          triggerStorefrontRevalidation(subpath, mutatedSlug);
+          return new NextResponse(bodyBuf, {
+            status: upstreamRes.status,
+            statusText: upstreamRes.statusText,
+            headers: responseHeaders,
+          });
         }
-      }
-    }
 
-    if (method !== 'GET' && method !== 'HEAD' && upstreamRes.ok) {
-      const lowerSubpath = subpath.toLowerCase();
-      let mutatedSlug: string | null = req.nextUrl.searchParams.get('slug');
-      const isSlugEndpoint = lowerSubpath.startsWith('products') || lowerSubpath.startsWith('reviews');
-      const isJsonResponse = upstreamRes.headers.get('content-type')?.includes('application/json');
-
-      if (isSlugEndpoint && isJsonResponse) {
-        const bodyBuf = await upstreamRes.arrayBuffer();
-        try {
-          const parsed = JSON.parse(new TextDecoder().decode(bodyBuf));
-          mutatedSlug =
-            parsed?.product?.slug ||
-            parsed?.review?.productSlug ||
-            parsed?.slug ||
-            mutatedSlug;
-        } catch {
-          // Ignore non-JSON body parse failures
-        }
         triggerStorefrontRevalidation(subpath, mutatedSlug);
-        return new NextResponse(bodyBuf, {
-          status: upstreamRes.status,
-          statusText: upstreamRes.statusText,
-          headers: responseHeaders,
-        });
       }
 
-      triggerStorefrontRevalidation(subpath, mutatedSlug);
+      return new NextResponse(upstreamRes.body, {
+        status: upstreamRes.status,
+        statusText: upstreamRes.statusText,
+        headers: responseHeaders,
+      });
+    } catch (err: any) {
+      clearTimeout(timer);
+      if (isIdempotent && attempt < maxAttempts) {
+        await new Promise((r) => setTimeout(r, 200));
+        continue;
+      }
+      const isTimeout = err?.name === 'AbortError';
+      console.error(`[API Proxy Error] Failed to proxy ${method} ${targetUrl}:`, err?.message || err);
+      return NextResponse.json(
+        {
+          error: isTimeout
+            ? 'Backend service timed out. Please try again.'
+            : 'Backend service temporarily unavailable',
+          details: err?.message,
+        },
+        { status: isTimeout ? 504 : 502 }
+      );
     }
-
-    return new NextResponse(upstreamRes.body, {
-      status: upstreamRes.status,
-      statusText: upstreamRes.statusText,
-      headers: responseHeaders,
-    });
-  } catch (err: any) {
-    console.error(`[API Proxy Error] Failed to proxy ${method} ${targetUrl}:`, err.message);
-    return NextResponse.json(
-      { error: 'Backend service temporarily unavailable', details: err.message },
-      { status: 502 }
-    );
   }
+
+  return NextResponse.json(
+    { error: 'Backend service temporarily unavailable' },
+    { status: 502 }
+  );
 }
 
 export const GET = handleProxy;

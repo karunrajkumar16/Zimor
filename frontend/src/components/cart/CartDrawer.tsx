@@ -3,9 +3,10 @@
 import React, { useState } from 'react';
 import Link from 'next/link';
 import Image from 'next/image';
-import { X, Trash2, Plus, Minus, ShoppingBag, ArrowRight, Check } from 'lucide-react';
+import { X, Trash2, Plus, Minus, ShoppingBag, ArrowRight, Check, Loader2 } from 'lucide-react';
 import { useCart } from '@/context/CartContext';
 import { DEFAULT_PRODUCT_MEDIA_URL } from '@/lib/cloudinaryUrl';
+import { useCheckoutNavigation } from '@/lib/useCheckoutNavigation';
 
 export const CartDrawer: React.FC = () => {
   const {
@@ -24,6 +25,11 @@ export const CartDrawer: React.FC = () => {
   } = useCart();
 
   const [promoInput, setPromoInput] = useState('');
+  const { isProceeding, navigationError, goToCheckout } = useCheckoutNavigation({
+    hasItems: items.length > 0,
+    shouldPrefetch: isCartDrawerOpen && items.length > 0,
+    onArrivedAtCheckout: closeCartDrawer,
+  });
 
   if (!isCartDrawerOpen) return null;
 
@@ -36,7 +42,7 @@ export const CartDrawer: React.FC = () => {
   };
 
   return (
-    <div data-lenis-prevent-modal className="fixed inset-0 z-50 overflow-hidden">
+    <div data-lenis-prevent-modal className="fixed inset-0 z-[60] overflow-hidden">
       {/* Backdrop */}
       <div
         className="fixed inset-0 bg-black/60 backdrop-blur-xs transition-opacity"
@@ -232,14 +238,29 @@ export const CartDrawer: React.FC = () => {
 
               {/* Action Buttons */}
               <div className="space-y-2 pt-1">
-                <Link
-                  href="/checkout"
-                  onClick={closeCartDrawer}
-                  className="w-full bg-ink hover:bg-ink-secondary text-white py-3.5 px-4 rounded font-primary font-medium text-sm tracking-normal flex items-center justify-center gap-2 transition-colors shadow-sm"
+                {navigationError && (
+                  <p className="text-[11px] text-red-600 text-center">{navigationError}</p>
+                )}
+                <button
+                  type="button"
+                  onClick={goToCheckout}
+                  disabled={isProceeding || items.length === 0}
+                  aria-busy={isProceeding}
+                  data-testid="drawer-proceed-to-checkout"
+                  className="w-full bg-ink hover:bg-ink-secondary text-white py-3.5 px-4 rounded font-primary font-medium text-sm tracking-normal flex items-center justify-center gap-2 transition-colors shadow-sm disabled:opacity-75 cursor-pointer"
                 >
-                  <span>Proceed to Checkout</span>
-                  <ArrowRight className="w-4 h-4" />
-                </Link>
+                  {isProceeding ? (
+                    <>
+                      <Loader2 className="w-4 h-4 animate-spin" />
+                      <span>Opening Checkout...</span>
+                    </>
+                  ) : (
+                    <>
+                      <span>Proceed to Checkout</span>
+                      <ArrowRight className="w-4 h-4" />
+                    </>
+                  )}
+                </button>
 
                 <Link
                   href="/cart"

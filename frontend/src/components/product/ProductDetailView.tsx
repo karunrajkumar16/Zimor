@@ -22,6 +22,7 @@ import { apiFetch } from '@/lib/api';
 import { getProductStockIndicator } from '@/lib/stockStatus';
 import { trackMetaViewContent } from '@/lib/metaPixel';
 import { useMetaTrackingConsent } from '@/lib/metaConsent';
+import { useCheckoutNavigation } from '@/lib/useCheckoutNavigation';
 import { ProductGallery } from '@/components/product/ProductGallery';
 import { ProductCard } from '@/components/product/ProductCard';
 import { ProductMoreInformation } from '@/components/product/ProductMoreInformation';
@@ -198,10 +199,16 @@ export function ProductDetailView({
     addItem({ ...product, stock: liveStock }, quantity, selectedSize);
   };
 
-  const handleBuyNow = () => {
-    if (stockIndicator.isOutOfStock) return;
-    addItem({ ...product, stock: liveStock }, quantity, selectedSize);
-    router.push('/checkout');
+  const { isProceeding: isBuyingNow, goToCheckout: navigateInstantCheckout } =
+    useCheckoutNavigation({
+      hasItems: !stockIndicator.isOutOfStock,
+      shouldPrefetch: !product.isComingSoon && !stockIndicator.isOutOfStock,
+    });
+
+  const handleBuyNow = (e: React.MouseEvent) => {
+    if (stockIndicator.isOutOfStock || isBuyingNow) return;
+    addItem({ ...product, stock: liveStock }, quantity, selectedSize, { openDrawer: false });
+    navigateInstantCheckout(e);
   };
 
   const handleShare = () => {
@@ -465,11 +472,12 @@ export function ProductDetailView({
                   {/* Instant Buy Now Direct Button */}
                   <button
                     type="button"
-                    disabled={stockIndicator.isOutOfStock}
+                    disabled={stockIndicator.isOutOfStock || isBuyingNow}
+                    aria-busy={isBuyingNow}
                     onClick={handleBuyNow}
-                    className="w-full h-11 bg-white border border-black hover:bg-neutral-100 text-black font-medium text-xs sm:text-sm tracking-wider uppercase flex items-center justify-center transition-colors disabled:opacity-45 disabled:cursor-not-allowed disabled:hover:bg-white"
+                    className="w-full h-11 bg-white border border-black hover:bg-neutral-100 text-black font-medium text-xs sm:text-sm tracking-wider uppercase flex items-center justify-center transition-colors disabled:opacity-45 disabled:cursor-not-allowed disabled:hover:bg-white cursor-pointer"
                   >
-                    Instant Buy Now
+                    {isBuyingNow ? 'Opening Checkout...' : 'Instant Buy Now'}
                   </button>
 
                   {/* WhatsApp Enquiry Button */}

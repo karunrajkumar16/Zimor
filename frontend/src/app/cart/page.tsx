@@ -13,9 +13,11 @@ import {
   ShieldCheck,
   RefreshCw,
   Check,
+  Loader2,
 } from 'lucide-react';
 import { useCart } from '@/context/CartContext';
 import { DEFAULT_PRODUCT_MEDIA_URL } from '@/lib/cloudinaryUrl';
+import { useCheckoutNavigation } from '@/lib/useCheckoutNavigation';
 
 export default function CartPage() {
   const {
@@ -32,6 +34,9 @@ export default function CartPage() {
   } = useCart();
 
   const [promoCodeInput, setPromoCodeInput] = useState('');
+  const { isProceeding, navigationError, goToCheckout } = useCheckoutNavigation({
+    hasItems: items.length > 0,
+  });
 
   const handleApplyPromo = (e: React.FormEvent) => {
     e.preventDefault();
@@ -243,13 +248,29 @@ export default function CartPage() {
               </div>
 
               {/* Checkout CTA */}
-              <Link
-                href="/checkout"
-                className="w-full bg-ink hover:bg-ink-secondary text-white py-4 px-6 rounded font-primary font-medium text-sm tracking-normal flex items-center justify-center gap-2 transition-colors shadow-sm"
+              {navigationError && (
+                <p className="text-[11px] text-red-600 text-center">{navigationError}</p>
+              )}
+              <button
+                type="button"
+                onClick={goToCheckout}
+                disabled={isProceeding || items.length === 0}
+                aria-busy={isProceeding}
+                data-testid="cart-proceed-to-checkout"
+                className="w-full bg-ink hover:bg-ink-secondary text-white py-4 px-6 rounded font-primary font-medium text-sm tracking-normal flex items-center justify-center gap-2 transition-colors shadow-sm disabled:opacity-75 cursor-pointer"
               >
-                <span>Proceed to Checkout</span>
-                <ArrowRight className="w-4 h-4" />
-              </Link>
+                {isProceeding ? (
+                  <>
+                    <Loader2 className="w-4 h-4 animate-spin" />
+                    <span>Opening Checkout...</span>
+                  </>
+                ) : (
+                  <>
+                    <span>Proceed to Checkout</span>
+                    <ArrowRight className="w-4 h-4" />
+                  </>
+                )}
+              </button>
 
               {/* Trust Features */}
               <div className="space-y-2 pt-2 border-t border-line text-[11px] text-ink-muted">

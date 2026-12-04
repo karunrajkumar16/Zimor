@@ -4,6 +4,7 @@ import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { X, ShieldCheck, SlidersHorizontal, Check } from 'lucide-react';
+import { useCart } from '@/context/CartContext';
 import {
   OPEN_COOKIE_PREFERENCES_EVENT,
   acceptAllCookies,
@@ -17,6 +18,7 @@ const BANNER_DISMISSED_SESSION_KEY = 'zimor_cookie_banner_dismissed_v2';
 
 export function CookieConsentBanner() {
   const pathname = usePathname();
+  const { isCartDrawerOpen } = useCart();
   const [isVisible, setIsVisible] = useState(false);
   const [showPreferences, setShowPreferences] = useState(false);
   const [analyticsEnabled, setAnalyticsEnabled] = useState(false);
@@ -50,7 +52,7 @@ export function CookieConsentBanner() {
     };
   }, [pathname]);
 
-  if (!isVisible || pathname?.startsWith('/admin')) return null;
+  if (!isVisible || isCartDrawerOpen || pathname?.startsWith('/admin')) return null;
 
   const markDismissedForSession = () => {
     try {
@@ -85,7 +87,7 @@ export function CookieConsentBanner() {
       aria-modal="false"
       aria-label="Cookie Consent and Privacy Preferences"
       data-testid="cookie-consent-banner"
-      className={`fixed left-3 right-3 sm:left-5 sm:right-auto sm:max-w-md z-50 bg-white border border-neutral-300 shadow-2xl p-4 sm:p-5 text-ink ${
+      className={`fixed left-3 right-3 sm:left-5 sm:right-auto sm:max-w-md z-40 bg-white border border-neutral-300 shadow-2xl p-4 sm:p-5 text-ink ${
         pathname?.startsWith('/product/') ? 'bottom-20 lg:bottom-5' : 'bottom-3 sm:bottom-5'
       }`}
     >

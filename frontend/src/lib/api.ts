@@ -20,16 +20,25 @@ export function apiUrl(endpoint: string): string {
   return `${base}/api${path}`;
 }
 
-export async function apiFetch(endpoint: string, options: RequestInit = {}): Promise<Response> {
+export interface ApiFetchOptions extends RequestInit {
+  timeoutMs?: number;
+}
+
+export async function apiFetch(endpoint: string, options: ApiFetchOptions = {}): Promise<Response> {
   const url = apiUrl(endpoint);
-  const headers = new Headers(options.headers || {});
+  const { timeoutMs, signal: externalSignal, ...fetchOptions } = options;
+  const headers = new Headers(fetchOptions.headers || {});
 
   if (typeof window !== 'undefined') {
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+      throw new Error('You appear to be offline. Please check your internet connection and try again.');
+    }
+
     const isAdminTarget =
       endpoint.includes('/admin') ||
       endpoint === '/api/auth/me' ||
       endpoint === '/api/auth/logout' ||
-      (typeof window !== 'undefined' && window.location.pathname.startsWith('/admin'));
+      window.location.pathname.startsWith('/admin');
 
     const adminToken = localStorage.getItem('zimor_admin_token');
     const customerToken =
@@ -42,9 +51,38 @@ export async function apiFetch(endpoint: string, options: RequestInit = {}): Pro
     }
   }
 
-  return fetch(url, {
-    ...options,
-    headers,
-    credentials: options.credentials || 'include',
-  });
+  const effectiveTimeoutMs =
+    typeof timeoutMs === 'number'
+      ? timeoutMs
+      : typeof window !== 'undefined'
+        ? 18_000
+        : 0;
+
+  let controller: AbortController | null = null;
+  let timer: ReturnType<typeof setTimeout> | null = null;
+  let didTimeout = false;
+
+  if (effectiveTimeoutMs > 0 && !externalSignal) {
+    controller = new AbortController();
+    timer = setTimeout(() => {
+      didTimeout = true;
+      controller?.abort();
+    }, effectiveTimeoutMs);
+  }
+
+  try {
+    return await fetch(url, {
+      ...fetchOptions,
+      headers,
+      signal: externalSignal || controller?.signal,
+      credentials: fetchOptions.credentials || 'include',
+    });
+  } catch (err: any) {
+    if (didTimeout || err?.name === 'AbortError') {
+      throw new Error('Request timed out while contacting the server. Please try again.');
+    }
+    throw err;
+  } finally {
+    if (timer) clearTimeout(timer);
+  }
 }

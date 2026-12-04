@@ -173,11 +173,11 @@ export function getSafeRedirectOrigin(candidateOrigin?: string | null): string {
     return validated;
   }
 
-  // Safe fallback
+  // Safe fallback to canonical domain in production
   if (config.isProduction) {
     return config.clientUrl && config.clientUrl !== 'http://localhost:3000'
       ? config.clientUrl
-      : TRUSTED_ORIGINS.production;
+      : 'https://www.zimorworld.com';
   }
 
   return config.clientUrl || 'http://localhost:3000';

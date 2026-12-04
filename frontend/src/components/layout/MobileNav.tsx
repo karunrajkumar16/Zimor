@@ -148,7 +148,7 @@ export const MobileNav: React.FC<MobileNavProps> = ({ isOpen, onClose }) => {
   ];
 
   return (
-    <div data-lenis-prevent-modal className="fixed inset-0 z-50 lg:hidden">
+    <div data-lenis-prevent-modal className="fixed inset-0 z-[60] lg:hidden">
       {/* Dimmed Backdrop */}
       <div
         className="fixed inset-0 bg-black/60 backdrop-blur-xs transition-opacity"

@@ -36,11 +36,18 @@ export function normalizeProduct(p: any): Product {
 async function fetchJsonWithRevalidate<T>(endpoint: string, revalidate = DEFAULT_REVALIDATE_SECONDS): Promise<T | null> {
   try {
     const freshEndpoint = endpoint.includes('?') ? `${endpoint}&fresh=1` : `${endpoint}?fresh=1`;
-    const res = await fetch(apiUrl(freshEndpoint), {
-      next: { revalidate },
-    });
-    if (!res.ok) return null;
-    return (await res.json()) as T;
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 6000);
+    try {
+      const res = await fetch(apiUrl(freshEndpoint), {
+        next: { revalidate },
+        signal: controller.signal,
+      });
+      if (!res.ok) return null;
+      return (await res.json()) as T;
+    } finally {
+      clearTimeout(timer);
+    }
   } catch {
     return null;
   }

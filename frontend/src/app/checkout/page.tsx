@@ -101,29 +101,55 @@ function loadRazorpayScript(): Promise<boolean> {
   if (razorpayScriptPromise) return razorpayScriptPromise;
 
   razorpayScriptPromise = new Promise<boolean>((resolve) => {
+    let settled = false;
+    const finish = (ok: boolean) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      if (!ok) {
+        razorpayScriptPromise = null;
+      }
+      resolve(ok);
+    };
+
+    const timer = setTimeout(() => {
+      finish(typeof (window as any).Razorpay !== 'undefined');
+    }, 12_000);
+
     const existing = document.querySelector<HTMLScriptElement>(
       'script[src="https://checkout.razorpay.com/v1/checkout.js"]'
     );
     if (existing) {
-      existing.addEventListener('load', () => resolve(true), { once: true });
-      existing.addEventListener(
-        'error',
-        () => {
-          razorpayScriptPromise = null;
-          resolve(false);
-        },
-        { once: true }
-      );
-      return;
+      if (existing.dataset.rzpFailed === '1') {
+        existing.remove();
+      } else {
+        existing.addEventListener(
+          'load',
+          () => finish(typeof (window as any).Razorpay !== 'undefined'),
+          { once: true }
+        );
+        existing.addEventListener(
+          'error',
+          () => {
+            existing.dataset.rzpFailed = '1';
+            finish(false);
+          },
+          { once: true }
+        );
+        return;
+      }
     }
 
     const script = document.createElement('script');
     script.src = 'https://checkout.razorpay.com/v1/checkout.js';
     script.async = true;
-    script.onload = () => resolve(true);
+    script.onload = () => {
+      script.dataset.rzpFailed = '0';
+      finish(typeof (window as any).Razorpay !== 'undefined');
+    };
     script.onerror = () => {
-      razorpayScriptPromise = null;
-      resolve(false);
+      script.dataset.rzpFailed = '1';
+      finish(false);
     };
     document.body.appendChild(script);
   });
@@ -365,6 +391,20 @@ export default function CheckoutPage() {
     return () => clearTimeout(timer);
   }, [isCartLoaded, items.length]);
 
+  // Recover interactive state cleanly if restored from browser bfcache
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const handlePageShow = () => {
+      submittingRef.current = false;
+      setCheckoutPhase((prev) => (prev === 'redirecting' ? 'idle' : prev));
+    };
+    window.addEventListener('pageshow', handlePageShow);
+    return () => {
+      window.removeEventListener('pageshow', handlePageShow);
+      submittingRef.current = false;
+    };
+  }, []);
+
   useEffect(() => {
     if (user) {
       const def = user.addresses?.find((a) => a.isDefault) || user.addresses?.[0];
@@ -532,6 +572,7 @@ export default function CheckoutPage() {
       if (paymentMethod === 'cod') {
         const orderRes = await apiFetch('/api/orders', {
           method: 'POST',
+          timeoutMs: 22_000,
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
             items: serializedItems,
@@ -550,7 +591,7 @@ export default function CheckoutPage() {
           }),
         });
 
-        const orderData = await orderRes.json();
+        const orderData = await orderRes.json().catch(() => ({}));
         const createdOrder = orderData.order || (orderData.success ? orderData.order : null);
         if (!orderRes.ok || !createdOrder) {
           throw new Error(orderData.error || 'Failed to place Cash on Delivery order.');
@@ -570,6 +611,7 @@ export default function CheckoutPage() {
       const [payRes, isLoaded] = await Promise.all([
         apiFetch('/api/checkout/create-payment', {
           method: 'POST',
+          timeoutMs: 22_000,
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
             items: serializedItems,
@@ -586,7 +628,7 @@ export default function CheckoutPage() {
         loadRazorpayScript(),
       ]);
 
-      const payData = await payRes.json();
+      const payData = await payRes.json().catch(() => ({}));
       if (!payRes.ok || !payData.success || !payData.razorpayOrderId) {
         throw new Error(payData.error || 'Failed to initialize Razorpay checkout session.');
       }
@@ -630,6 +672,7 @@ export default function CheckoutPage() {
             const { fbp, fbc } = getMetaBrowserIdentifiers();
             const verifyRes = await apiFetch('/api/checkout/verify-payment', {
               method: 'POST',
+              timeoutMs: 25_000,
               headers: { 'Content-Type': 'application/json' },
               body: JSON.stringify({
                 razorpayOrderId: response.razorpay_order_id,
@@ -651,7 +694,7 @@ export default function CheckoutPage() {
               }),
             });
 
-            const verifyData = await verifyRes.json();
+            const verifyData = await verifyRes.json().catch(() => ({}));
             if (!verifyRes.ok || !verifyData.success || !verifyData.order) {
               throw new Error(verifyData.error || 'Server-side payment verification failed.');
             }

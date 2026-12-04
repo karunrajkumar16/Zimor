@@ -20,9 +20,9 @@ function resolveClientUrl(): string {
     if (isProduction) {
       console.warn(
         '[CONFIG NOTICE] Missing CLIENT_URL environment variable in production. ' +
-        'Defaulting safely to authorized production origin: https://zimorworld.com.'
+        'Defaulting safely to authorized production origin: https://www.zimorworld.com.'
       );
-      return 'https://zimorworld.com';
+      return 'https://www.zimorworld.com';
     }
     return 'http://localhost:3000';
   }
@@ -32,9 +32,9 @@ function resolveClientUrl(): string {
   if (isProduction && (cleanUrl.includes('localhost') || cleanUrl.includes('127.0.0.1'))) {
     console.warn(
       `[CONFIG WARNING] Invalid production CLIENT_URL "${cleanUrl}". ` +
-      'Production deployments must not point to localhost. Defaulting safely to https://zimorworld.com.'
+      'Production deployments must not point to localhost. Defaulting safely to https://www.zimorworld.com.'
     );
-    return 'https://zimorworld.com';
+    return 'https://www.zimorworld.com';
   }
 
   return cleanUrl;

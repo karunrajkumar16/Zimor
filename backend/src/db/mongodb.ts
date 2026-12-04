@@ -7,6 +7,7 @@ import { config } from '../config/index.js';
 interface MongooseCache {
   conn: typeof mongoose | null;
   promise: Promise<typeof mongoose> | null;
+  listenersAttached?: boolean;
 }
 
 declare global {
@@ -17,7 +18,27 @@ declare global {
 let cached = global.mongooseCache;
 
 if (!cached) {
-  cached = global.mongooseCache = { conn: null, promise: null };
+  cached = global.mongooseCache = { conn: null, promise: null, listenersAttached: false };
+}
+
+function attachConnectionLifecycleListeners() {
+  if (cached?.listenersAttached) return;
+  cached!.listenersAttached = true;
+
+  mongoose.connection.on('disconnected', () => {
+    if (cached) {
+      cached.conn = null;
+      cached.promise = null;
+    }
+  });
+
+  mongoose.connection.on('error', (err) => {
+    console.error('[MongoDB Connection Error]', err?.message || err);
+    if (cached) {
+      cached.conn = null;
+      cached.promise = null;
+    }
+  });
 }
 
 export async function connectToDatabase(): Promise<typeof mongoose> {
@@ -26,14 +47,29 @@ export async function connectToDatabase(): Promise<typeof mongoose> {
     throw new Error('Please define the MONGODB_URI environment variable inside backend/.env');
   }
 
-  if (cached!.conn) {
+  attachConnectionLifecycleListeners();
+
+  // Reuse cached connection only while active/connected (readyState === 1)
+  if (cached!.conn && mongoose.connection.readyState === 1) {
     return cached!.conn;
+  }
+
+  // Clear stale disconnected handle left behind after serverless idle periods
+  if (mongoose.connection.readyState === 0 || mongoose.connection.readyState === 3) {
+    cached!.conn = null;
+    if (mongoose.connection.readyState === 0) {
+      cached!.promise = null;
+    }
   }
 
   if (!cached!.promise) {
     const opts = {
       bufferCommands: false,
       maxPoolSize: 10,
+      serverSelectionTimeoutMS: 8000,
+      connectTimeoutMS: 8000,
+      socketTimeoutMS: 20000,
+      maxIdleTimeMS: 30000,
     };
 
     cached!.promise = mongoose.connect(uri, opts).then((m) => {
@@ -45,6 +81,7 @@ export async function connectToDatabase(): Promise<typeof mongoose> {
   try {
     cached!.conn = await cached!.promise;
   } catch (e) {
+    cached!.conn = null;
     cached!.promise = null;
     throw e;
   }

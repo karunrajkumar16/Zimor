@@ -13,7 +13,12 @@ interface PromoDetails {
 
 interface CartContextType {
   items: CartItem[];
-  addItem: (product: Product, quantity?: number, size?: string) => void;
+  addItem: (
+    product: Product,
+    quantity?: number,
+    size?: string,
+    options?: { openDrawer?: boolean }
+  ) => void;
   removeItem: (itemId: string) => void;
   updateQuantity: (itemId: string, quantity: number) => void;
   clearCart: () => void;
@@ -83,35 +88,45 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
   }, [items, appliedPromo, promoDetails, isLoaded]);
 
-  const addItem = useCallback((product: Product, quantity = 1, size?: string) => {
-    const selectedSize = size || product.sizes?.[0] || 'Standard';
+  const addItem = useCallback(
+    (
+      product: Product,
+      quantity = 1,
+      size?: string,
+      options?: { openDrawer?: boolean }
+    ) => {
+      const selectedSize = size || product.sizes?.[0] || 'Standard';
 
-    setItems((prev) => {
-      const idx = prev.findIndex(
-        (item) =>
-          item.productId === product.id &&
-          item.selectedSize === selectedSize
-      );
-      if (idx > -1) {
-        return prev.map((item, i) =>
-          i === idx ? { ...item, quantity: item.quantity + quantity } : item
+      setItems((prev) => {
+        const idx = prev.findIndex(
+          (item) =>
+            item.productId === product.id &&
+            item.selectedSize === selectedSize
         );
+        if (idx > -1) {
+          return prev.map((item, i) =>
+            i === idx ? { ...item, quantity: item.quantity + quantity } : item
+          );
+        }
+        return [
+          ...prev,
+          {
+            id: `${product.id}-${selectedSize}-${Date.now()}`,
+            productId: product.id,
+            product,
+            quantity,
+            selectedSize,
+          },
+        ];
+      });
+      if (options?.openDrawer !== false) {
+        setIsCartDrawerOpen(true);
       }
-      return [
-        ...prev,
-        {
-          id: `${product.id}-${selectedSize}-${Date.now()}`,
-          productId: product.id,
-          product,
-          quantity,
-          selectedSize,
-        },
-      ];
-    });
-    setIsCartDrawerOpen(true);
-    clearMetaCheckoutDedupState();
-    trackMetaAddToCart(product, quantity);
-  }, []);
+      clearMetaCheckoutDedupState();
+      trackMetaAddToCart(product, quantity);
+    },
+    []
+  );
 
   const removeItem = useCallback((itemId: string) => {
     setItems((prev) => prev.filter((i) => i.id !== itemId));
