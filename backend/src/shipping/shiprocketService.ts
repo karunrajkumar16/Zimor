@@ -5,10 +5,22 @@
 
 import dotenv from 'dotenv';
 import path from 'path';
+import { fileURLToPath } from 'url';
 
-// Ensure backend .env is loaded
-dotenv.config({ path: path.resolve(process.cwd(), 'backend/.env') });
+const __shiprocketFilename = fileURLToPath(import.meta.url);
+const __shiprocketDirname = path.dirname(__shiprocketFilename);
+
+// Ensure backend/.env is loaded reliably regardless of process cwd
+dotenv.config({ path: path.resolve(__shiprocketDirname, '../../.env') });
+dotenv.config({ path: path.resolve(process.cwd(), '.env') });
 dotenv.config();
+
+function maskEmailAddress(email: string): string {
+  const clean = (email || '').trim();
+  const atIdx = clean.indexOf('@');
+  if (atIdx <= 1) return clean ? '***' : '';
+  return `${clean[0]}***${clean.slice(atIdx)}`;
+}
 
 export interface ShiprocketCredentials {
   email: string;
@@ -112,11 +124,43 @@ class ShiprocketService {
   private static readonly PICKUP_CACHE_TTL_MS = 30 * 60 * 1000;
 
   /**
-   * Order creation permission in Shiprocket
-   * Allows automatic order creation in New Orders for manual Ship Now processing
+   * Order creation permission in Shiprocket.
+   * Reads SHIPROCKET_ORDER_CREATION_ENABLED (defaults to enabled unless explicitly set to 'false').
    */
   public isOrderCreationEnabled(): boolean {
-    return process.env.SHIPROCKET_ORDER_CREATION_ENABLED !== 'false';
+    return (process.env.SHIPROCKET_ORDER_CREATION_ENABLED || '').trim().toLowerCase() !== 'false';
+  }
+
+  /**
+   * Determines whether an order was created in Razorpay Test Mode or Demo simulation.
+   */
+  public isTestOrder(order: any): boolean {
+    if (!order) return false;
+    const method = String(order.paymentMethod || '').toLowerCase();
+    const orderNum = String(order.orderNumber || '').toUpperCase();
+    return (
+      order.paymentMode === 'test' ||
+      Boolean(order.isDemo) ||
+      method.includes('test') ||
+      orderNum.startsWith('DEMO-') ||
+      orderNum.startsWith('TEST-')
+    );
+  }
+
+  /**
+   * Explicit authorization gate before sending a test/demo order to live Shiprocket production courier APIs.
+   * Disabled by default in production unless explicitly enabled via SHIPROCKET_TEST_ORDER_SYNC_ENABLED=true
+   * or matching SHIPROCKET_AUTHORIZED_TEST_ORDER.
+   */
+  public isTestOrderSyncEnabled(orderNumber?: string): boolean {
+    if ((process.env.SHIPROCKET_TEST_ORDER_SYNC_ENABLED || '').trim().toLowerCase() === 'true') {
+      return true;
+    }
+    const authorizedOrder = (process.env.SHIPROCKET_AUTHORIZED_TEST_ORDER || '').trim().toUpperCase();
+    if (authorizedOrder && orderNumber && orderNumber.trim().toUpperCase() === authorizedOrder) {
+      return true;
+    }
+    return false;
   }
 
   /**
@@ -258,16 +302,19 @@ class ShiprocketService {
    */
   public async checkConnection(): Promise<{
     connected: boolean;
+    credentialsConfigured: boolean;
     environment: string;
     baseUrl: string;
     accountEmail: string;
     orderCreationEnabled: boolean;
+    testOrderSyncEnabled: boolean;
     shipmentBookingEnabled: boolean;
     mutationsEnabled: boolean;
     pickupLocationsCount?: number;
     primaryPickupLocation?: string;
     error?: string;
   }> {
+    const credentialsConfigured = Boolean(this.config.email && this.config.password);
     try {
       await this.getAuthToken();
       const pickupData = await this.getPickupLocations().catch(() => ({ data: { shipping_address: [] } }));
@@ -277,10 +324,12 @@ class ShiprocketService {
 
       return {
         connected: true,
+        credentialsConfigured,
         environment: this.config.env,
         baseUrl: this.config.baseUrl,
-        accountEmail: this.config.email,
+        accountEmail: maskEmailAddress(this.config.email),
         orderCreationEnabled: this.isOrderCreationEnabled(),
+        testOrderSyncEnabled: this.isTestOrderSyncEnabled(),
         shipmentBookingEnabled: this.isShipmentBookingEnabled(),
         mutationsEnabled: this.isShipmentBookingEnabled(),
         pickupLocationsCount: addresses.length,
@@ -289,10 +338,12 @@ class ShiprocketService {
     } catch (err: any) {
       return {
         connected: false,
+        credentialsConfigured,
         environment: this.config.env,
         baseUrl: this.config.baseUrl,
-        accountEmail: this.config.email,
+        accountEmail: maskEmailAddress(this.config.email),
         orderCreationEnabled: this.isOrderCreationEnabled(),
+        testOrderSyncEnabled: this.isTestOrderSyncEnabled(),
         shipmentBookingEnabled: this.isShipmentBookingEnabled(),
         mutationsEnabled: this.isShipmentBookingEnabled(),
         error: err.message,
@@ -456,6 +507,11 @@ class ShiprocketService {
       ? '[TEST ORDER - DO NOT DISPATCH] Verified via Razorpay Test Mode. Real money not collected.'
       : 'ZIMOR Luxury Order';
 
+    const normalizedPhone = String(phone || '').replace(/\D/g, '').slice(-10);
+    if (normalizedPhone.length !== 10) {
+      throw new Error('Valid 10-digit recipient phone number is required for Shiprocket order creation.');
+    }
+
     const payload = {
       order_id: shiprocketOrderId,
       order_date: formattedDate,
@@ -471,7 +527,7 @@ class ShiprocketService {
       billing_state: state,
       billing_country: 'India',
       billing_email: email,
-      billing_phone: phone.replace(/\D/g, '').slice(-10) || '9876543210',
+      billing_phone: normalizedPhone,
       shipping_is_billing: true,
       order_items: items.map((it) => ({
         name: it.name,
@@ -499,9 +555,17 @@ class ShiprocketService {
       body: JSON.stringify(payload),
     });
 
+    const parsedShipmentId = Number(data?.shipment_id);
+    if (!data?.order_id || !Number.isFinite(parsedShipmentId) || parsedShipmentId <= 0) {
+      const reason =
+        data?.message ||
+        (data?.errors ? JSON.stringify(data.errors) : 'Shiprocket API did not return a valid order_id/shipment_id.');
+      throw new Error(`Shiprocket order creation incomplete: ${reason}`);
+    }
+
     return {
       orderId: data.order_id,
-      shipmentId: data.shipment_id,
+      shipmentId: parsedShipmentId,
       status: data.status || 'NEW',
       statusCode: data.status_code || 1,
       raw: data,

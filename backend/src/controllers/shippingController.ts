@@ -126,7 +126,7 @@ export async function getConnectionStatus(_req: Request, res: Response) {
       success: true,
       ...status,
       mutationsEnabled: process.env.SHIPROCKET_MUTATIONS_ENABLED === 'true',
-      authorizedTestOrder: process.env.SHIPROCKET_AUTHORIZED_TEST_ORDER || '',
+      authorizedTestOrder: process.env.SHIPROCKET_AUTHORIZED_TEST_ORDER ? 'CONFIGURED' : '',
       demoMode: isDemo,
       logisticsMode: isDemo ? 'demo' : 'live',
     });
@@ -206,223 +206,70 @@ export async function checkServiceability(req: Request, res: Response) {
 
 /**
  * Create Shipment in Shiprocket for an Order
- * Supports both Mock Demo Mode and Live Shiprocket execution
+ * Supports both safe test simulation and live Shiprocket execution via unified pipeline guards.
  */
 export async function createShipmentForOrder(req: Request, res: Response) {
   try {
     await connectToDatabase();
     const { orderId } = req.params;
-    const { pickupLocation } = req.body;
+    const { pickupLocation, syncMode } = req.body || {};
+    const safeSyncMode =
+      syncMode === 'simulate' || syncMode === 'live' || syncMode === 'auto' ? syncMode : 'auto';
 
-    const order = await OrderModel.findOne(getOrderQuery(orderId));
+    const result = await processOrderFulfillment(orderId, {
+      actor: 'ADMIN (Manual)',
+      allowRetryWhenProcessing: true,
+      pickupLocation,
+      syncMode: safeSyncMode,
+    });
 
-    if (!order) {
+    if (result.message === 'Order not found in database') {
       return res.status(404).json({ success: false, error: 'Order not found' });
     }
 
-    // 1. DEMO LOGISTICS MODE
-    if (mockShiprocket.isDemoMode() || order.isDemoLogistics) {
-      if (order.shiprocketShipmentId) {
-        return res.status(200).json({
-          success: true,
-          alreadyCreated: true,
-          isSimulated: true,
-          message: `Simulated shipment already created (Shipment ID: ${order.shiprocketShipmentId})`,
-          order,
-        });
-      }
+    const order = result.updatedOrder || (await OrderModel.findOne(getOrderQuery(orderId)));
 
-      const mockShipment = await mockShiprocket.createShipment(order);
-      order.shiprocketOrderId = String(mockShipment.orderId);
-      order.shiprocketShipmentId = Number(mockShipment.shipmentId);
-      order.shiprocketStatus = 'NEW';
-      order.status = 'Processing';
-      order.fulfillmentStatus = 'partially_fulfilled';
-      order.isDemoLogistics = true;
-      order.pickupLocation = 'Varanasi Atelier (Demo)';
-      order.lastSyncedAt = new Date();
-      order.shiprocketError = '';
-
-      addOrderAuditLog(
-        order,
-        'ADMIN (Manual)',
-        'DEMO_SHIPMENT_CREATED_MANUAL',
-        `Simulated shipment created in Shiprocket Demo Mode. Shipment ID: ${mockShipment.shipmentId}, Order ID: ${mockShipment.orderId}.`
-      );
-
-      await order.save();
-
-      return res.status(201).json({
-        success: true,
-        isSimulated: true,
-        message: 'Simulated shipment created successfully in Demo Mode',
-        order,
-        shiprocketOrderId: mockShipment.orderId,
-        shiprocketShipmentId: mockShipment.shipmentId,
-      });
-    }
-
-    // 2. LIVE INTEGRATION CHECK: Ensure order creation is enabled
-    if (!shiprocket.isOrderCreationEnabled()) {
-      return res.status(403).json({
-        success: false,
-        error:
-          'Shipment creation is currently disabled (SHIPROCKET_ORDER_CREATION_ENABLED=false).',
-        isMutationsDisabled: true,
-      });
-    }
-
-    // Duplicate shipment prevention
-    if (order.shiprocketShipmentId) {
+    if (result.status === 'already_fulfilled') {
       return res.status(200).json({
         success: true,
         alreadyCreated: true,
-        message: `Shipment already created in Shiprocket (Shipment ID: ${order.shiprocketShipmentId})`,
+        isSimulated: Boolean(result.isSimulated),
+        message: result.message,
+        order,
+        shiprocketOrderId: result.shiprocketOrderId,
+        shiprocketShipmentId: result.shiprocketShipmentId,
+      });
+    }
+
+    if (!result.success) {
+      const statusCode =
+        result.orderCreationDisabled || result.testOrderHeld
+          ? 403
+          : result.validationFailed ||
+              result.status === 'eligible' ||
+              result.message.includes('Cancelled') ||
+              result.message.includes('restricted')
+            ? 400
+            : 502;
+      return res.status(statusCode).json({
+        success: false,
+        error: result.message,
+        isMutationsDisabled: Boolean(result.orderCreationDisabled),
+        testOrderHeld: Boolean(result.testOrderHeld),
+        result,
         order,
       });
     }
 
-    // Payment condition verification
-    const isCod =
-      order.paymentMethod?.toLowerCase().includes('cash on delivery') ||
-      order.paymentMethod?.toLowerCase().includes('cod');
-
-    if (!isCod && order.paymentStatus !== 'Paid') {
-      return res.status(400).json({
-        success: false,
-        error: `Cannot create shipment: Payment status is "${order.paymentStatus}". Prepaid orders must be marked as Paid before dispatch.`,
-      });
-    }
-
-    // Determine pickup location
-    const pickupDetails = await shiprocket.getPrimaryPickupDetails();
-    const selectedPickupLocation = pickupLocation || order.pickupLocation || pickupDetails.nickname || 'Primary';
-
-    // Batch-fetch product dimensions and SKUs in a single query instead of N+1 roundtrips
-    const lookupIds: string[] = [];
-    const lookupSlugs: string[] = [];
-    for (const item of order.items) {
-      if (item.productId && mongoose.Types.ObjectId.isValid(String(item.productId))) {
-        lookupIds.push(String(item.productId));
-      }
-      if (item.slug) {
-        lookupSlugs.push(String(item.slug));
-      }
-    }
-    const productOr: any[] = [];
-    if (lookupIds.length > 0) productOr.push({ _id: { $in: Array.from(new Set(lookupIds)) } });
-    if (lookupSlugs.length > 0) productOr.push({ slug: { $in: Array.from(new Set(lookupSlugs)) } });
-
-    const productLookupMap = new Map<string, any>();
-    if (productOr.length > 0) {
-      const prods = await ProductModel.find({ $or: productOr })
-        .select('_id slug sku dimensions')
-        .lean();
-      for (const p of prods) {
-        productLookupMap.set(String((p as any)._id), p);
-        if ((p as any).slug) productLookupMap.set(String((p as any).slug), p);
-      }
-    }
-
-    let totalWeight = 0;
-    const shipmentItems: any[] = [];
-
-    for (const item of order.items) {
-      const prod =
-        productLookupMap.get(String(item.productId || '')) ||
-        productLookupMap.get(String(item.slug || '')) ||
-        null;
-
-      const dims = shiprocket.parseProductDimensions(prod?.dimensions || (item as any).dimensions);
-      const itemWeight = (item as any).weight || dims.weight;
-      totalWeight += itemWeight * item.quantity;
-
-      const resolvedSku = prod?.sku || item.slug || 'ITEM';
-
-      shipmentItems.push({
-        name: item.name,
-        sku: resolvedSku,
-        units: item.quantity,
-        sellingPrice: item.price,
-        discount: 0,
-        tax: 0,
-        hsn: 4202,
-      });
-    }
-
-    // Create shipment in Shiprocket
-    const fullName = order.shippingAddress?.fullName || 'Customer';
-    const nameParts = fullName.trim().split(' ');
-    const firstName = nameParts[0] || 'Valued';
-    const lastName = nameParts.slice(1).join(' ') || 'Customer';
-
-    const isTestPayment =
-      order.paymentMode === 'test' ||
-      order.isDemo ||
-      String(order.paymentMethod).toLowerCase().includes('test');
-
-    const shipmentResult = await shiprocket.createShipment({
-      orderNumber: order.orderNumber,
-      orderDate: order.date || new Date().toISOString(),
-      pickupLocation: selectedPickupLocation,
-      customerName: firstName,
-      customerLastName: lastName,
-      addressLine1: order.shippingAddress.addressLine1,
-      addressLine2: order.shippingAddress.addressLine2 || '',
-      city: order.shippingAddress.city,
-      state: order.shippingAddress.state,
-      pincode: order.shippingAddress.pincode,
-      phone: order.shippingAddress.phone,
-      email: order.customerEmail || 'orders@zimorworld.com',
-      items: shipmentItems,
-      paymentMethod: isCod ? 'COD' : 'Prepaid',
-      subtotal: order.subtotal,
-      shippingCharges: order.shippingFee || 0,
-      discount: order.discount || 0,
-      total: order.total,
-      length: 35,
-      breadth: 28,
-      height: 12,
-      weight: Math.max(0.5, totalWeight),
-      isTestOrder: isTestPayment,
-    });
-
-    // Update Order in MongoDB
-    order.shiprocketOrderId = String(shipmentResult.orderId);
-    order.shiprocketShipmentId = Number(shipmentResult.shipmentId);
-    order.shiprocketStatus = shipmentResult.status || 'NEW';
-    order.shiprocketStatusCode = shipmentResult.statusCode || 1;
-    order.pickupLocation = selectedPickupLocation;
-    order.status = 'Processing';
-    order.fulfillmentStatus = order.awbCode ? 'fulfilled' : 'partially_fulfilled';
-    order.lastSyncedAt = new Date();
-    order.shiprocketError = '';
-
-    addOrderAuditLog(
-      order,
-      'ADMIN (Manual)',
-      'SHIPMENT_CREATED_MANUAL',
-      `Shipment created manually by administrator in Shiprocket. Shipment ID: ${shipmentResult.shipmentId}, Order ID: ${shipmentResult.orderId}.`
-    );
-
-    await order.save();
-
     return res.status(201).json({
       success: true,
-      message: 'Shipment created successfully in Shiprocket',
+      isSimulated: Boolean(result.isSimulated),
+      message: result.message,
       order,
-      shiprocketOrderId: shipmentResult.orderId,
-      shiprocketShipmentId: shipmentResult.shipmentId,
+      shiprocketOrderId: result.shiprocketOrderId,
+      shiprocketShipmentId: result.shiprocketShipmentId,
     });
   } catch (err: any) {
-    try {
-      const { orderId } = req.params;
-      await OrderModel.findOneAndUpdate(
-        getOrderQuery(orderId),
-        { shiprocketError: err.message, lastSyncedAt: new Date() }
-      );
-    } catch {}
-
     return res.status(500).json({
       success: false,
       error: err.message || 'Failed to create shipment in Shiprocket',
@@ -877,22 +724,49 @@ export async function cancelShipmentForOrder(req: Request, res: Response) {
 }
 
 /**
- * Retry or trigger automated fulfillment manually for an order
+ * Retry or trigger automated fulfillment manually for an order.
+ * Always enforces payment verification, cancellation, shipping validation,
+ * test-order protection, and atomic duplicate prevention.
  */
 export async function retryFulfillmentForOrder(req: Request, res: Response) {
   try {
     await connectToDatabase();
     const { orderId } = req.params;
+    const { syncMode, pickupLocation } = req.body || {};
+    const safeSyncMode =
+      syncMode === 'simulate' || syncMode === 'live' || syncMode === 'auto' ? syncMode : 'auto';
 
     const result = await processOrderFulfillment(orderId, {
       actor: 'ADMIN (Manual Trigger)',
-      force: true,
+      allowRetryWhenProcessing: true,
+      syncMode: safeSyncMode,
+      pickupLocation,
     });
 
-    const order = await OrderModel.findOne(getOrderQuery(orderId));
+    const order = result.updatedOrder || (await OrderModel.findOne(getOrderQuery(orderId)));
+
+    if (!result.success) {
+      const statusCode =
+        result.message === 'Order not found in database'
+          ? 404
+          : result.orderCreationDisabled || result.testOrderHeld
+            ? 403
+            : result.validationFailed ||
+                result.status === 'eligible' ||
+                result.message.includes('Cancelled') ||
+                result.message.includes('restricted')
+              ? 400
+              : 502;
+      return res.status(statusCode).json({
+        success: false,
+        error: result.message,
+        result,
+        order,
+      });
+    }
 
     return res.json({
-      success: result.success,
+      success: true,
       result,
       order,
     });

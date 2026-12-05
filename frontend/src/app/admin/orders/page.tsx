@@ -56,6 +56,13 @@ export default function AdminOrdersPage() {
   const [selectedOrder, setSelectedOrder] = useState<Order | null>(null);
   const [syncingTracking, setSyncingTracking] = useState(false);
   const [retryingShiprocket, setRetryingShiprocket] = useState(false);
+  const [shippingConfig, setShippingConfig] = useState<{
+    orderCreationEnabled: boolean;
+    testOrderSyncEnabled: boolean;
+    connected: boolean;
+    environment: string;
+    logisticsMode: string;
+  } | null>(null);
   const [cancellingOrder, setCancellingOrder] = useState(false);
   const [showCancelPrompt, setShowCancelPrompt] = useState(false);
   const [cancelReason, setCancelReason] = useState('');
@@ -94,13 +101,28 @@ export default function AdminOrdersPage() {
     setLoading(true);
     setShippingFeedback(null);
     try {
-      const res = await apiFetch('/api/orders');
+      const [res, statusRes] = await Promise.all([
+        apiFetch('/api/orders'),
+        apiFetch('/api/shipping/status').catch(() => null),
+      ]);
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {
         throw new Error(data.error || 'Failed to load orders');
       }
       if (data.orders) {
         setOrders(data.orders);
+      }
+      if (statusRes && statusRes.ok) {
+        const statusData = await statusRes.json().catch(() => null);
+        if (statusData) {
+          setShippingConfig({
+            orderCreationEnabled: Boolean(statusData.orderCreationEnabled),
+            testOrderSyncEnabled: Boolean(statusData.testOrderSyncEnabled),
+            connected: Boolean(statusData.connected),
+            environment: String(statusData.environment || 'sandbox'),
+            logisticsMode: String(statusData.logisticsMode || 'live'),
+          });
+        }
       }
     } catch (err: any) {
       console.error('Failed to load orders', err);
@@ -192,17 +214,24 @@ export default function AdminOrdersPage() {
     }
   };
 
-  const handleRetryShiprocketSync = async (orderId: string) => {
+  const handleRetryShiprocketSync = async (
+    orderId: string,
+    syncMode: 'live' | 'simulate' = 'live'
+  ) => {
     setRetryingShiprocket(true);
     setShippingFeedback(null);
     try {
       const res = await apiFetch(`/api/shipping/orders/${encodeURIComponent(orderId)}/retry-fulfillment`, {
         method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ syncMode }),
       });
-      const data = await res.json();
-      if (res.ok && data.order) {
+      const data = await res.json().catch(() => ({}));
+      if (data.order) {
         setOrders((prev) =>
-          prev.map((o) => (o.id === data.order.id || o.orderNumber === data.order.orderNumber ? data.order : o))
+          prev.map((o) =>
+            o.id === data.order.id || o.orderNumber === data.order.orderNumber ? data.order : o
+          )
         );
         setSelectedOrder(data.order);
       }
@@ -514,11 +543,10 @@ export default function AdminOrdersPage() {
       {/* Table-level Feedback Banner (visible even when no order drawer is open) */}
       {shippingFeedback && !selectedOrder && (
         <div
-          className={`p-3.5 rounded-lg border text-xs flex items-center justify-between gap-3 ${
-            shippingFeedback.type === 'success'
-              ? 'bg-[#2E7D5A]/15 border-[#2E7D5A]/30 text-[#2E7D5A] dark:text-[#52B788]'
-              : 'bg-[#B9382C]/15 border-[#B9382C]/30 text-[#B9382C] dark:text-[#F28B82]'
-          }`}
+          className={`p-3.5 rounded-lg border text-xs flex items-center justify-between gap-3 ${shippingFeedback.type === 'success'
+            ? 'bg-[#2E7D5A]/15 border-[#2E7D5A]/30 text-[#2E7D5A] dark:text-[#52B788]'
+            : 'bg-[#B9382C]/15 border-[#B9382C]/30 text-[#B9382C] dark:text-[#F28B82]'
+            }`}
         >
           <span className="font-medium">{shippingFeedback.message}</span>
           <button
@@ -535,9 +563,8 @@ export default function AdminOrdersPage() {
       <div className={`rounded-xl border overflow-hidden ${cardBg}`}>
         {/* Navigation Ribbon: 4 Primary Status Tabs + Separate Returned Filter + Search */}
         <div
-          className={`p-5 border-b space-y-3 sm:space-y-0 sm:flex sm:items-center sm:justify-between gap-4 ${
-            isDark ? 'border-[#2E3A47]' : 'border-[#E2E8F0]'
-          }`}
+          className={`p-5 border-b space-y-3 sm:space-y-0 sm:flex sm:items-center sm:justify-between gap-4 ${isDark ? 'border-[#2E3A47]' : 'border-[#E2E8F0]'
+            }`}
         >
           <div className="flex flex-wrap items-center gap-2">
             {/* Exactly Four Simple Order Status Tabs */}
@@ -547,10 +574,10 @@ export default function AdminOrdersPage() {
                   tab === 'Order Received'
                     ? countOrderReceived
                     : tab === 'Delivered'
-                    ? countDelivered
-                    : tab === 'Returned'
-                    ? countReturned
-                    : countCancelled;
+                      ? countDelivered
+                      : tab === 'Returned'
+                        ? countReturned
+                        : countCancelled;
 
                 const isActive = activeTab === tab;
 
@@ -558,13 +585,12 @@ export default function AdminOrdersPage() {
                   <button
                     key={tab}
                     onClick={() => setActiveTab(tab)}
-                    className={`px-3 py-1.5 rounded-md text-xs font-semibold transition-all cursor-pointer ${
-                      isActive
-                        ? 'bg-[#5146E5] text-[#F7F5F2] shadow-xs'
-                        : isDark
+                    className={`px-3 py-1.5 rounded-md text-xs font-semibold transition-all cursor-pointer ${isActive
+                      ? 'bg-[#5146E5] text-[#F7F5F2] shadow-xs'
+                      : isDark
                         ? 'text-[#B4B4B4] hover:text-[#E8E1DA] hover:bg-[#2A2724]'
                         : 'text-[#5A534E] hover:text-[#24211F] hover:bg-[#EFEAE2]'
-                    }`}
+                      }`}
                   >
                     {tab} <span className="opacity-75 text-[11px] ml-1">({count})</span>
                   </button>
@@ -591,11 +617,10 @@ export default function AdminOrdersPage() {
           <table className="w-full text-left text-sm">
             <thead>
               <tr
-                className={`border-b text-sm font-medium ${
-                  isDark
-                    ? 'border-[#2E3A47] bg-[#1E1C1A] text-[#94A3B8]'
-                    : 'border-[#E2E8F0] bg-white text-[#64748B]'
-                }`}
+                className={`border-b text-sm font-medium ${isDark
+                  ? 'border-[#2E3A47] bg-[#1E1C1A] text-[#94A3B8]'
+                  : 'border-[#E2E8F0] bg-white text-[#64748B]'
+                  }`}
               >
                 <th className="py-4 px-5 font-medium">Order ID</th>
                 <th className="py-4 px-4 font-medium">Date</th>
@@ -626,9 +651,8 @@ export default function AdminOrdersPage() {
                   return (
                     <tr
                       key={ord.id}
-                      className={`transition-colors cursor-pointer ${
-                        isDark ? 'hover:bg-[#25221F]' : 'hover:bg-[#F8FAFC]'
-                      }`}
+                      className={`transition-colors cursor-pointer ${isDark ? 'hover:bg-[#25221F]' : 'hover:bg-[#F8FAFC]'
+                        }`}
                       onClick={() => openOrderInspector(ord)}
                     >
                       {/* 1. Order ID */}
@@ -638,10 +662,10 @@ export default function AdminOrdersPage() {
                           {(ord.paymentMode === 'test' ||
                             ord.paymentMethod?.includes('Test') ||
                             ord.orderNumber?.startsWith('DEMO-')) && (
-                            <span className="px-1.5 py-0.2 rounded text-[9px] font-bold tracking-wider uppercase bg-amber-500/15 text-amber-700 dark:text-amber-300 border border-amber-500/30">
-                              TEST
-                            </span>
-                          )}
+                              <span className="px-1.5 py-0.2 rounded text-[9px] font-bold tracking-wider uppercase bg-amber-500/15 text-amber-700 dark:text-amber-300 border border-amber-500/30">
+                                TEST
+                              </span>
+                            )}
                         </div>
                       </td>
 
@@ -712,15 +736,14 @@ export default function AdminOrdersPage() {
                           )}
                           {ord.returnRequest && ord.returnRequest.status !== 'none' && (
                             <span
-                              className={`inline-block px-2 py-0.5 rounded text-[10px] font-bold border ${
-                                ord.returnRequest.status === 'requested'
-                                  ? 'bg-amber-500/15 text-amber-700 dark:text-amber-300 border-amber-500/30'
-                                  : ord.returnRequest.status === 'approved'
+                              className={`inline-block px-2 py-0.5 rounded text-[10px] font-bold border ${ord.returnRequest.status === 'requested'
+                                ? 'bg-amber-500/15 text-amber-700 dark:text-amber-300 border-amber-500/30'
+                                : ord.returnRequest.status === 'approved'
                                   ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border-emerald-500/30'
                                   : ord.returnRequest.status === 'completed'
-                                  ? 'bg-purple-500/15 text-purple-700 dark:text-purple-300 border-purple-500/30'
-                                  : 'bg-rose-500/15 text-rose-700 dark:text-rose-300 border-rose-500/30'
-                              }`}
+                                    ? 'bg-purple-500/15 text-purple-700 dark:text-purple-300 border-purple-500/30'
+                                    : 'bg-rose-500/15 text-rose-700 dark:text-rose-300 border-rose-500/30'
+                                }`}
                             >
                               {ord.returnRequest.status === 'requested' && 'Return Pending'}
                               {ord.returnRequest.status === 'approved' && 'Return Approved'}
@@ -758,9 +781,8 @@ export default function AdminOrdersPage() {
 
         return (
           <div
-            className={`fixed inset-0 z-[9999] flex justify-end bg-black/60 backdrop-blur-xs animate-fadeIn admin-panel-theme ${
-              isDark ? 'dark admin-dark' : 'admin-light'
-            }`}
+            className={`fixed inset-0 z-[9999] flex justify-end bg-black/60 backdrop-blur-xs animate-fadeIn admin-panel-theme ${isDark ? 'dark admin-dark' : 'admin-light'
+              }`}
             onClick={(e) => {
               if (e.target === e.currentTarget) {
                 closeOrderInspector();
@@ -768,9 +790,8 @@ export default function AdminOrdersPage() {
             }}
           >
             <div
-              className={`w-full max-w-xl h-full overflow-y-auto p-6 flex flex-col justify-between border-l shadow-2xl ${
-                isDark ? 'bg-[#1E1C1A] border-[#36312C] text-[#E8E1DA]' : 'bg-[#FFFFFF] border-[#E5DFD7] text-[#24211F]'
-              }`}
+              className={`w-full max-w-xl h-full overflow-y-auto p-6 flex flex-col justify-between border-l shadow-2xl ${isDark ? 'bg-[#1E1C1A] border-[#36312C] text-[#E8E1DA]' : 'bg-[#FFFFFF] border-[#E5DFD7] text-[#24211F]'
+                }`}
             >
               <div className="space-y-6">
                 {/* 1. Header: Order ID, Status Badge, Order Date, and Action Buttons */}
@@ -843,11 +864,10 @@ export default function AdminOrdersPage() {
                 {/* Feedback Alert if Syncing */}
                 {shippingFeedback && (
                   <div
-                    className={`p-2.5 rounded text-xs border ${
-                      shippingFeedback.type === 'success'
-                        ? 'bg-emerald-50 border-emerald-200 text-emerald-800 dark:bg-emerald-950/40 dark:border-emerald-800 dark:text-emerald-300'
-                        : 'bg-red-50 border-red-200 text-red-800 dark:bg-red-950/40 dark:border-red-800 dark:text-red-300'
-                    }`}
+                    className={`p-2.5 rounded text-xs border ${shippingFeedback.type === 'success'
+                      ? 'bg-emerald-50 border-emerald-200 text-emerald-800 dark:bg-emerald-950/40 dark:border-emerald-800 dark:text-emerald-300'
+                      : 'bg-red-50 border-red-200 text-red-800 dark:bg-red-950/40 dark:border-red-800 dark:text-red-300'
+                      }`}
                   >
                     {shippingFeedback.message}
                   </div>
@@ -873,11 +893,10 @@ export default function AdminOrdersPage() {
                       {/* 1. Order Received */}
                       <div className="flex flex-col items-center text-center relative z-10">
                         <div
-                          className={`w-9 h-9 rounded-full flex items-center justify-center text-xs font-bold transition-all shadow-xs ${
-                            progress.currentStage === 'Order Received'
-                              ? 'bg-[#5146E5] text-white ring-4 ring-[#5146E5]/25 scale-105'
-                              : 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-400 border border-emerald-500/40'
-                          }`}
+                          className={`w-9 h-9 rounded-full flex items-center justify-center text-xs font-bold transition-all shadow-xs ${progress.currentStage === 'Order Received'
+                            ? 'bg-[#5146E5] text-white ring-4 ring-[#5146E5]/25 scale-105'
+                            : 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-400 border border-emerald-500/40'
+                            }`}
                         >
                           <CheckCircle2 className="w-4 h-4" />
                         </div>
@@ -887,21 +906,19 @@ export default function AdminOrdersPage() {
 
                       {/* Connecting Line 1 -> 2 */}
                       <div
-                        className={`absolute top-4 left-[12.5%] w-[25%] h-0.5 -translate-y-1/2 z-0 ${
-                          progress.dispatchedPassed ? 'bg-emerald-500/80 dark:bg-emerald-400/80' : 'bg-[#E5DFD7] dark:bg-[#36312C]'
-                        }`}
+                        className={`absolute top-4 left-[12.5%] w-[25%] h-0.5 -translate-y-1/2 z-0 ${progress.dispatchedPassed ? 'bg-emerald-500/80 dark:bg-emerald-400/80' : 'bg-[#E5DFD7] dark:bg-[#36312C]'
+                          }`}
                       />
 
                       {/* 2. Dispatched */}
                       <div className="flex flex-col items-center text-center relative z-10">
                         <div
-                          className={`w-9 h-9 rounded-full flex items-center justify-center text-xs font-bold transition-all shadow-xs ${
-                            progress.currentStage === 'Dispatched'
-                              ? 'bg-[#5146E5] text-white ring-4 ring-[#5146E5]/25 scale-105'
-                              : progress.dispatchedPassed
+                          className={`w-9 h-9 rounded-full flex items-center justify-center text-xs font-bold transition-all shadow-xs ${progress.currentStage === 'Dispatched'
+                            ? 'bg-[#5146E5] text-white ring-4 ring-[#5146E5]/25 scale-105'
+                            : progress.dispatchedPassed
                               ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-400 border border-emerald-500/40'
                               : 'bg-[#FAF7F2] dark:bg-[#1E1C1A] text-[#8C837A] dark:text-[#8A837C] border border-[#E5DFD7] dark:border-[#36312C]'
-                          }`}
+                            }`}
                         >
                           {progress.dispatchedPassed && progress.currentStage !== 'Dispatched' ? (
                             <CheckCircle2 className="w-4 h-4" />
@@ -915,21 +932,19 @@ export default function AdminOrdersPage() {
 
                       {/* Connecting Line 2 -> 3 */}
                       <div
-                        className={`absolute top-4 left-[37.5%] w-[25%] h-0.5 -translate-y-1/2 z-0 ${
-                          progress.inTransitPassed ? 'bg-emerald-500/80 dark:bg-emerald-400/80' : 'bg-[#E5DFD7] dark:bg-[#36312C]'
-                        }`}
+                        className={`absolute top-4 left-[37.5%] w-[25%] h-0.5 -translate-y-1/2 z-0 ${progress.inTransitPassed ? 'bg-emerald-500/80 dark:bg-emerald-400/80' : 'bg-[#E5DFD7] dark:bg-[#36312C]'
+                          }`}
                       />
 
                       {/* 3. In Transit */}
                       <div className="flex flex-col items-center text-center relative z-10">
                         <div
-                          className={`w-9 h-9 rounded-full flex items-center justify-center text-xs font-bold transition-all shadow-xs ${
-                            progress.currentStage === 'In Transit'
-                              ? 'bg-indigo-600 text-white ring-4 ring-indigo-500/25 scale-105'
-                              : progress.inTransitPassed
+                          className={`w-9 h-9 rounded-full flex items-center justify-center text-xs font-bold transition-all shadow-xs ${progress.currentStage === 'In Transit'
+                            ? 'bg-indigo-600 text-white ring-4 ring-indigo-500/25 scale-105'
+                            : progress.inTransitPassed
                               ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-400 border border-emerald-500/40'
                               : 'bg-[#FAF7F2] dark:bg-[#1E1C1A] text-[#8C837A] dark:text-[#8A837C] border border-[#E5DFD7] dark:border-[#36312C]'
-                          }`}
+                            }`}
                         >
                           {progress.inTransitPassed && progress.currentStage !== 'In Transit' ? (
                             <CheckCircle2 className="w-4 h-4" />
@@ -943,25 +958,23 @@ export default function AdminOrdersPage() {
 
                       {/* Connecting Line 3 -> 4 */}
                       <div
-                        className={`absolute top-4 left-[62.5%] w-[25%] h-0.5 -translate-y-1/2 z-0 ${
-                          progress.deliveredPassed
-                            ? 'bg-emerald-500/80 dark:bg-emerald-400/80'
-                            : progress.isReturned
+                        className={`absolute top-4 left-[62.5%] w-[25%] h-0.5 -translate-y-1/2 z-0 ${progress.deliveredPassed
+                          ? 'bg-emerald-500/80 dark:bg-emerald-400/80'
+                          : progress.isReturned
                             ? 'border-t-2 border-dashed border-[#8C837A]/40'
                             : 'bg-[#E5DFD7] dark:bg-[#36312C]'
-                        }`}
+                          }`}
                       />
 
                       {/* 4. Delivered */}
                       <div className="flex flex-col items-center text-center relative z-10">
                         <div
-                          className={`w-9 h-9 rounded-full flex items-center justify-center text-xs font-bold transition-all shadow-xs ${
-                            progress.currentStage === 'Delivered'
-                              ? 'bg-emerald-600 text-white ring-4 ring-emerald-500/25 scale-105'
-                              : progress.isReturned
+                          className={`w-9 h-9 rounded-full flex items-center justify-center text-xs font-bold transition-all shadow-xs ${progress.currentStage === 'Delivered'
+                            ? 'bg-emerald-600 text-white ring-4 ring-emerald-500/25 scale-105'
+                            : progress.isReturned
                               ? 'bg-neutral-200 dark:bg-neutral-800 text-neutral-400 border border-neutral-300 dark:border-neutral-700 opacity-50'
                               : 'bg-[#FAF7F2] dark:bg-[#1E1C1A] text-[#8C837A] dark:text-[#8A837C] border border-[#E5DFD7] dark:border-[#36312C]'
-                          }`}
+                            }`}
                         >
                           <ShieldCheck className="w-4 h-4" />
                         </div>
@@ -978,29 +991,25 @@ export default function AdminOrdersPage() {
                     <div className="pt-2 pl-[50%] relative">
                       {/* Connecting Branch Line downwards and curving right to Returned */}
                       <div
-                        className={`absolute top-0 left-[62.5%] w-px h-6 ${
-                          progress.isReturned ? 'bg-rose-500' : 'border-l border-dashed border-[#8C837A]/50'
-                        }`}
+                        className={`absolute top-0 left-[62.5%] w-px h-6 ${progress.isReturned ? 'bg-rose-500' : 'border-l border-dashed border-[#8C837A]/50'
+                          }`}
                       />
                       <div
-                        className={`absolute top-6 left-[62.5%] w-6 h-px ${
-                          progress.isReturned ? 'bg-rose-500' : 'border-t border-dashed border-[#8C837A]/50'
-                        }`}
+                        className={`absolute top-6 left-[62.5%] w-6 h-px ${progress.isReturned ? 'bg-rose-500' : 'border-t border-dashed border-[#8C837A]/50'
+                          }`}
                       />
 
                       {/* Returned Outcome Card */}
                       <div
-                        className={`ml-6 p-2.5 rounded-md border flex items-center justify-between gap-3 transition-all ${
-                          progress.isReturned
-                            ? 'bg-rose-500/15 border-rose-500/50 text-rose-800 dark:text-rose-300 ring-2 ring-rose-500/20'
-                            : 'bg-white/60 dark:bg-[#1E1C1A]/60 border-[#E5DFD7] dark:border-[#36312C] text-[#8C837A] dark:text-[#8A837C] opacity-75'
-                        }`}
+                        className={`ml-6 p-2.5 rounded-md border flex items-center justify-between gap-3 transition-all ${progress.isReturned
+                          ? 'bg-rose-500/15 border-rose-500/50 text-rose-800 dark:text-rose-300 ring-2 ring-rose-500/20'
+                          : 'bg-white/60 dark:bg-[#1E1C1A]/60 border-[#E5DFD7] dark:border-[#36312C] text-[#8C837A] dark:text-[#8A837C] opacity-75'
+                          }`}
                       >
                         <div className="flex items-center gap-2">
                           <div
-                            className={`w-7 h-7 rounded-full flex items-center justify-center shrink-0 ${
-                              progress.isReturned ? 'bg-rose-600 text-white shadow-xs' : 'bg-neutral-200 dark:bg-neutral-800 text-neutral-500'
-                            }`}
+                            className={`w-7 h-7 rounded-full flex items-center justify-center shrink-0 ${progress.isReturned ? 'bg-rose-600 text-white shadow-xs' : 'bg-neutral-200 dark:bg-neutral-800 text-neutral-500'
+                              }`}
                           >
                             <RotateCcw className="w-3.5 h-3.5" />
                           </div>
@@ -1038,13 +1047,12 @@ export default function AdminOrdersPage() {
                       {/* Dispatched */}
                       <div className="relative">
                         <span
-                          className={`absolute -left-[31px] top-0.5 w-6 h-6 rounded-full flex items-center justify-center text-[10px] ${
-                            progress.currentStage === 'Dispatched'
-                              ? 'bg-[#5146E5] text-white ring-2 ring-[#5146E5]/30'
-                              : progress.dispatchedPassed
+                          className={`absolute -left-[31px] top-0.5 w-6 h-6 rounded-full flex items-center justify-center text-[10px] ${progress.currentStage === 'Dispatched'
+                            ? 'bg-[#5146E5] text-white ring-2 ring-[#5146E5]/30'
+                            : progress.dispatchedPassed
                               ? 'bg-emerald-500 text-white'
                               : 'bg-neutral-200 dark:bg-neutral-800 text-neutral-500'
-                          }`}
+                            }`}
                         >
                           {progress.dispatchedPassed && progress.currentStage !== 'Dispatched' ? '✓' : '2'}
                         </span>
@@ -1057,13 +1065,12 @@ export default function AdminOrdersPage() {
                       {/* In Transit */}
                       <div className="relative">
                         <span
-                          className={`absolute -left-[31px] top-0.5 w-6 h-6 rounded-full flex items-center justify-center text-[10px] ${
-                            progress.currentStage === 'In Transit'
-                              ? 'bg-indigo-600 text-white ring-2 ring-indigo-500/30'
-                              : progress.inTransitPassed
+                          className={`absolute -left-[31px] top-0.5 w-6 h-6 rounded-full flex items-center justify-center text-[10px] ${progress.currentStage === 'In Transit'
+                            ? 'bg-indigo-600 text-white ring-2 ring-indigo-500/30'
+                            : progress.inTransitPassed
                               ? 'bg-emerald-500 text-white'
                               : 'bg-neutral-200 dark:bg-neutral-800 text-neutral-500'
-                          }`}
+                            }`}
                         >
                           {progress.inTransitPassed && progress.currentStage !== 'In Transit' ? '✓' : '3'}
                         </span>
@@ -1076,13 +1083,12 @@ export default function AdminOrdersPage() {
                       {/* Delivered */}
                       <div className="relative">
                         <span
-                          className={`absolute -left-[31px] top-0.5 w-6 h-6 rounded-full flex items-center justify-center text-[10px] ${
-                            progress.currentStage === 'Delivered'
-                              ? 'bg-emerald-600 text-white ring-2 ring-emerald-500/30'
-                              : progress.isReturned
+                          className={`absolute -left-[31px] top-0.5 w-6 h-6 rounded-full flex items-center justify-center text-[10px] ${progress.currentStage === 'Delivered'
+                            ? 'bg-emerald-600 text-white ring-2 ring-emerald-500/30'
+                            : progress.isReturned
                               ? 'bg-neutral-200 dark:bg-neutral-800 text-neutral-400'
                               : 'bg-neutral-200 dark:bg-neutral-800 text-neutral-500'
-                          }`}
+                            }`}
                         >
                           {progress.currentStage === 'Delivered' ? '✓' : '4'}
                         </span>
@@ -1097,11 +1103,10 @@ export default function AdminOrdersPage() {
 
                     {/* Mobile Returned Outcome Branch */}
                     <div
-                      className={`p-3 rounded-lg border mt-2 flex items-center justify-between gap-2 ${
-                        progress.isReturned
-                          ? 'bg-rose-500/15 border-rose-500/50 text-rose-800 dark:text-rose-300'
-                          : 'bg-white/60 dark:bg-[#1E1C1A]/60 border-[#E5DFD7] dark:border-[#36312C] text-[#8C837A] dark:text-[#8A837C] opacity-75'
-                      }`}
+                      className={`p-3 rounded-lg border mt-2 flex items-center justify-between gap-2 ${progress.isReturned
+                        ? 'bg-rose-500/15 border-rose-500/50 text-rose-800 dark:text-rose-300'
+                        : 'bg-white/60 dark:bg-[#1E1C1A]/60 border-[#E5DFD7] dark:border-[#36312C] text-[#8C837A] dark:text-[#8A837C] opacity-75'
+                        }`}
                     >
                       <div className="flex items-center gap-2">
                         <CornerDownRight className="w-4 h-4 text-rose-500 shrink-0" />
@@ -1129,8 +1134,15 @@ export default function AdminOrdersPage() {
                       <span>Shiprocket Fulfillment & Order Actions</span>
                     </span>
                     {selectedOrder.shiprocketShipmentId ? (
-                      <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border border-emerald-500/30">
-                        Synced to Shiprocket #{selectedOrder.shiprocketOrderId || selectedOrder.shiprocketShipmentId}
+                      <span
+                        className={`px-2 py-0.5 rounded text-[10px] font-bold border ${
+                          selectedOrder.isDemoLogistics
+                            ? 'bg-indigo-500/10 text-indigo-700 dark:text-indigo-300 border-indigo-500/30'
+                            : 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border-emerald-500/30'
+                        }`}
+                      >
+                        {selectedOrder.isDemoLogistics ? 'Simulated Sync' : 'Synced to Shiprocket'} #
+                        {selectedOrder.shiprocketOrderId || selectedOrder.shiprocketShipmentId}
                       </span>
                     ) : (
                       <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-amber-500/10 text-amber-700 dark:text-amber-300 border border-amber-500/30">
@@ -1150,6 +1162,7 @@ export default function AdminOrdersPage() {
                         <strong className="text-[#24211F] dark:text-[#E8E1DA]">
                           {selectedOrder.shiprocketStatus || 'NEW'}
                         </strong>
+                        {selectedOrder.isDemoLogistics && ' (Safe Simulation — No Real Courier Order)'}
                         {selectedOrder.awbCode && (
                           <>
                             {' '}• AWB: <span className="font-mono font-semibold">{selectedOrder.awbCode}</span>
@@ -1160,7 +1173,9 @@ export default function AdminOrdersPage() {
                         )}
                       </p>
                       <p className="text-[10px] opacity-80">
-                        Dispatch and pickup are managed directly via the Shiprocket Dashboard (Ship Now).
+                        {selectedOrder.isDemoLogistics
+                          ? 'Executed in non-production safe simulation mode.'
+                          : 'Dispatch and pickup are managed directly via the Shiprocket Dashboard (Ship Now).'}
                       </p>
                     </div>
                   ) : (
@@ -1175,6 +1190,21 @@ export default function AdminOrdersPage() {
                           Order has not been registered in Shiprocket New Orders yet.
                         </p>
                       )}
+                      {shippingConfig && !shippingConfig.orderCreationEnabled && (
+                        <p className="text-[10px] text-amber-700 dark:text-amber-300">
+                          Config notice: Live order creation is disabled on the backend (SHIPROCKET_ORDER_CREATION_ENABLED=false).
+                        </p>
+                      )}
+                      {(selectedOrder.paymentMode === 'test' ||
+                        selectedOrder.paymentMethod?.includes('Test') ||
+                        selectedOrder.isDemo ||
+                        selectedOrder.orderNumber?.startsWith('DEMO-') ||
+                        selectedOrder.orderNumber?.startsWith('TEST-')) &&
+                        !shippingConfig?.testOrderSyncEnabled && (
+                          <p className="text-[10px] text-amber-700 dark:text-amber-300">
+                            Test-order safeguard: Test orders are held from live Shiprocket dispatch unless authorized. Use Run Safe Test Sync for non-production verification.
+                          </p>
+                        )}
                     </div>
                   )}
 
@@ -1192,14 +1222,30 @@ export default function AdminOrdersPage() {
                     <div className="flex flex-wrap items-center gap-2 pt-1">
                       {!selectedOrder.shiprocketShipmentId &&
                         getPrimaryStage(selectedOrder) === 'Order Received' && (
-                          <button
-                            type="button"
-                            onClick={() => handleRetryShiprocketSync(selectedOrder.orderNumber)}
-                            disabled={retryingShiprocket}
-                            className="px-3 py-1.5 rounded bg-[#5146E5] hover:bg-[#4338CA] text-white font-semibold text-xs transition-colors disabled:opacity-50 cursor-pointer"
-                          >
-                            {retryingShiprocket ? 'Syncing to Shiprocket...' : 'Retry Shiprocket Sync'}
-                          </button>
+                          <>
+                            <button
+                              type="button"
+                              onClick={() => handleRetryShiprocketSync(selectedOrder.orderNumber, 'live')}
+                              disabled={retryingShiprocket}
+                              className="px-3 py-1.5 rounded bg-[#5146E5] hover:bg-[#4338CA] text-white font-semibold text-xs transition-colors disabled:opacity-50 cursor-pointer"
+                            >
+                              {retryingShiprocket ? 'Syncing to Shiprocket...' : 'Retry Shiprocket Sync'}
+                            </button>
+                            {(selectedOrder.paymentMode === 'test' ||
+                              selectedOrder.paymentMethod?.includes('Test') ||
+                              selectedOrder.isDemo ||
+                              selectedOrder.orderNumber?.startsWith('DEMO-') ||
+                              selectedOrder.orderNumber?.startsWith('TEST-')) && (
+                              <button
+                                type="button"
+                                onClick={() => handleRetryShiprocketSync(selectedOrder.orderNumber, 'simulate')}
+                                disabled={retryingShiprocket}
+                                className="px-3 py-1.5 rounded border border-amber-500/40 bg-amber-500/10 hover:bg-amber-500/20 text-amber-800 dark:text-amber-300 font-semibold text-xs transition-colors disabled:opacity-50 cursor-pointer"
+                              >
+                                {retryingShiprocket ? 'Running Safe Test Sync...' : 'Run Safe Test Sync'}
+                              </button>
+                            )}
+                          </>
                         )}
 
                       {getPrimaryStage(selectedOrder) === 'Order Received' && (
@@ -1398,13 +1444,12 @@ export default function AdminOrdersPage() {
                     <div className="flex justify-between items-center">
                       <span className="text-[#8C837A] dark:text-[#8A837C]">Payment Status:</span>
                       <span
-                        className={`px-2 py-0.5 rounded text-[10px] font-bold uppercase border ${
-                          selectedOrder.paymentStatus === 'Paid'
-                            ? 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border-emerald-500/30'
-                            : selectedOrder.paymentStatus === 'Refunded'
+                        className={`px-2 py-0.5 rounded text-[10px] font-bold uppercase border ${selectedOrder.paymentStatus === 'Paid'
+                          ? 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border-emerald-500/30'
+                          : selectedOrder.paymentStatus === 'Refunded'
                             ? 'bg-rose-500/10 text-rose-700 dark:text-rose-300 border-rose-500/30'
                             : 'bg-amber-500/10 text-amber-700 dark:text-amber-300 border-amber-500/30'
-                        }`}
+                          }`}
                       >
                         {selectedOrder.paymentStatus || 'Paid'}
                       </span>
@@ -1529,15 +1574,14 @@ export default function AdminOrdersPage() {
                         <span>Return & Exchange Request Review</span>
                       </h3>
                       <span
-                        className={`px-2 py-0.5 rounded text-[10px] font-bold uppercase border ${
-                          selectedOrder.returnRequest.status === 'requested'
-                            ? 'bg-amber-500/15 text-amber-700 dark:text-amber-300 border-amber-500/30'
-                            : selectedOrder.returnRequest.status === 'approved'
+                        className={`px-2 py-0.5 rounded text-[10px] font-bold uppercase border ${selectedOrder.returnRequest.status === 'requested'
+                          ? 'bg-amber-500/15 text-amber-700 dark:text-amber-300 border-amber-500/30'
+                          : selectedOrder.returnRequest.status === 'approved'
                             ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border-emerald-500/30'
                             : selectedOrder.returnRequest.status === 'completed'
-                            ? 'bg-purple-500/15 text-purple-700 dark:text-purple-300 border-purple-500/30'
-                            : 'bg-rose-500/15 text-rose-700 dark:text-rose-300 border-rose-500/30'
-                        }`}
+                              ? 'bg-purple-500/15 text-purple-700 dark:text-purple-300 border-purple-500/30'
+                              : 'bg-rose-500/15 text-rose-700 dark:text-rose-300 border-rose-500/30'
+                          }`}
                       >
                         {selectedOrder.returnRequest.status}
                       </span>
@@ -1692,137 +1736,137 @@ export default function AdminOrdersPage() {
                       {(selectedOrder.returnRequest.status === 'approved' ||
                         selectedOrder.returnRequest.status === 'completed' ||
                         selectedOrder.status === 'Returned') && (
-                        <div className="pt-3 border-t border-[#E5DFD7]/60 dark:border-[#36312C]/60 space-y-2.5">
-                          <div className="flex items-center justify-between">
-                            <span className="text-[10px] text-[#8C837A] dark:text-[#8A837C] uppercase font-semibold block">
-                              Atelier Physical Return & Inventory Restocking
-                            </span>
-                            {selectedOrder.returnRequest.totalRestockedQuantity !== undefined && (
-                              <span className="text-[10px] text-neutral-500 font-mono">
-                                Restocked: {selectedOrder.returnRequest.totalRestockedQuantity} • Quarantined: {selectedOrder.returnRequest.totalQuarantinedQuantity || 0}
+                          <div className="pt-3 border-t border-[#E5DFD7]/60 dark:border-[#36312C]/60 space-y-2.5">
+                            <div className="flex items-center justify-between">
+                              <span className="text-[10px] text-[#8C837A] dark:text-[#8A837C] uppercase font-semibold block">
+                                Atelier Physical Return & Inventory Restocking
                               </span>
+                              {selectedOrder.returnRequest.totalRestockedQuantity !== undefined && (
+                                <span className="text-[10px] text-neutral-500 font-mono">
+                                  Restocked: {selectedOrder.returnRequest.totalRestockedQuantity} • Quarantined: {selectedOrder.returnRequest.totalQuarantinedQuantity || 0}
+                                </span>
+                              )}
+                            </div>
+
+                            {/* Item-Level Partial Return & Quarantine Inspection Records */}
+                            {selectedOrder.returnRequest.items && selectedOrder.returnRequest.items.length > 0 && (
+                              <div className="space-y-2">
+                                {selectedOrder.returnRequest.items.map((item, itIdx) => (
+                                  <div
+                                    key={item.productId || itIdx}
+                                    className="p-2.5 rounded border border-[#E5DFD7] dark:border-[#36312C] bg-[#FAF7F2]/60 dark:bg-[#1E1C1A]/60 text-xs space-y-1.5"
+                                  >
+                                    <div className="flex items-center justify-between">
+                                      <span className="font-bold text-[#24211F] dark:text-[#E8E1DA]">
+                                        {item.name} {item.color ? `• ${item.color}` : ''}
+                                      </span>
+                                      <span className="text-[11px] text-[#8C837A] dark:text-[#8A837C]">
+                                        Requested: <strong>{item.quantityRequested}</strong> of {item.quantityOrdered}
+                                      </span>
+                                    </div>
+
+                                    <div className="flex flex-wrap items-center gap-2 text-[11px]">
+                                      {item.restockedQuantity > 0 && (
+                                        <span className="text-emerald-700 dark:text-emerald-400 font-semibold bg-emerald-50 dark:bg-emerald-950/40 px-2 py-0.5 rounded border border-emerald-200 dark:border-emerald-900/40">
+                                          ✓ Restocked: {item.restockedQuantity} unit(s)
+                                        </span>
+                                      )}
+                                      {item.quarantinedQuantity > 0 && (
+                                        <span className="text-rose-700 dark:text-rose-400 font-semibold bg-rose-50 dark:bg-rose-950/40 px-2 py-0.5 rounded border border-rose-200 dark:border-rose-900/40">
+                                          ⚠ Quarantined: {item.quarantinedQuantity} unit(s)
+                                        </span>
+                                      )}
+                                      {item.inspectionStatus === 'pending' && (
+                                        <span className="text-amber-700 dark:text-amber-400 bg-amber-50 dark:bg-amber-950/40 px-2 py-0.5 rounded border border-amber-200 dark:border-amber-900/40">
+                                          Awaiting Physical Receipt
+                                        </span>
+                                      )}
+                                    </div>
+
+                                    {/* Quarantine Resolution Controls */}
+                                    {item.quarantined && item.quarantinedQuantity > 0 && (
+                                      <div className="p-2 rounded bg-rose-50/80 dark:bg-rose-950/30 border border-rose-200 dark:border-rose-900/40 flex flex-wrap items-center justify-between gap-2 mt-1">
+                                        <div>
+                                          <span className="font-semibold text-rose-900 dark:text-rose-200 text-[11px] block">
+                                            Quarantine Hold: {item.quarantineReason || 'Failed physical inspection'}
+                                          </span>
+                                          <span className="text-[10px] text-rose-700 dark:text-rose-400">
+                                            Stock is NOT in sellable inventory. Explicit authorized release required.
+                                          </span>
+                                        </div>
+                                        <div className="flex items-center gap-1.5">
+                                          <button
+                                            type="button"
+                                            onClick={() => handleReleaseQuarantine(item.productId, 'restock')}
+                                            disabled={handlingReturnAction}
+                                            className="px-2 py-1 rounded bg-emerald-600 hover:bg-emerald-700 text-white font-semibold text-[10px] transition-colors cursor-pointer"
+                                          >
+                                            Release to Sellable Stock
+                                          </button>
+                                          <button
+                                            type="button"
+                                            onClick={() => handleReleaseQuarantine(item.productId, 'write_off')}
+                                            disabled={handlingReturnAction}
+                                            className="px-2 py-1 rounded bg-neutral-600 hover:bg-neutral-700 text-white font-semibold text-[10px] transition-colors cursor-pointer"
+                                          >
+                                            Write Off (Scrap)
+                                          </button>
+                                        </div>
+                                      </div>
+                                    )}
+                                  </div>
+                                ))}
+                              </div>
+                            )}
+
+                            {selectedOrder.returnRequest.inventoryRestocked ? (
+                              <div className="p-2.5 rounded bg-emerald-500/10 border border-emerald-500/30 text-emerald-900 dark:text-emerald-300 text-xs flex items-center justify-between">
+                                <div>
+                                  <span className="font-bold block">✓ Physical Inspection Completed & Approved Items Restocked</span>
+                                  <span className="text-[11px] text-emerald-700 dark:text-emerald-400">
+                                    Restocked: {selectedOrder.returnRequest.totalRestockedQuantity} unit(s) • Inspected by {selectedOrder.returnRequest.inspectedBy || 'Atelier'}
+                                  </span>
+                                </div>
+                              </div>
+                            ) : selectedOrder.returnRequest.inspectionStatus === 'failed' ? (
+                              <div className="p-2.5 rounded bg-rose-500/10 border border-rose-500/30 text-rose-900 dark:text-rose-300 text-xs flex items-center justify-between">
+                                <div>
+                                  <span className="font-bold block">⚠ Physical Inspection Failed — Stock Placed in Quarantine</span>
+                                  <span className="text-[11px] text-rose-700 dark:text-rose-400">
+                                    Merchandise non-sellable • Quarantined ({selectedOrder.returnRequest.inspectedBy || 'Atelier'})
+                                  </span>
+                                </div>
+                              </div>
+                            ) : (
+                              <div className="p-2.5 rounded bg-amber-500/10 border border-amber-500/30 text-amber-900 dark:text-amber-300 text-xs space-y-2">
+                                <div>
+                                  <span className="font-bold block">Awaiting Atelier Physical Arrival & Inspection</span>
+                                  <span className="text-[11px] text-amber-700 dark:text-amber-400 block mt-0.5">
+                                    Financial refund does not affect stock. Inventory is restocked strictly after physical item verification.
+                                  </span>
+                                </div>
+                                <div className="flex flex-wrap items-center gap-2 pt-1">
+                                  <button
+                                    type="button"
+                                    onClick={() => handleInspectReturn(true)}
+                                    disabled={handlingReturnAction}
+                                    className="px-3 py-1.5 rounded bg-emerald-600 hover:bg-emerald-700 text-white font-semibold text-xs transition-colors cursor-pointer disabled:opacity-50"
+                                  >
+                                    Accept & Restock Approved Items
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => handleInspectReturn(false)}
+                                    disabled={handlingReturnAction}
+                                    className="px-3 py-1.5 rounded bg-neutral-600 hover:bg-neutral-700 text-white font-semibold text-xs transition-colors cursor-pointer disabled:opacity-50"
+                                  >
+                                    Mark Damaged (Quarantine All)
+                                  </button>
+                                </div>
+                              </div>
                             )}
                           </div>
-
-                          {/* Item-Level Partial Return & Quarantine Inspection Records */}
-                          {selectedOrder.returnRequest.items && selectedOrder.returnRequest.items.length > 0 && (
-                            <div className="space-y-2">
-                              {selectedOrder.returnRequest.items.map((item, itIdx) => (
-                                <div
-                                  key={item.productId || itIdx}
-                                  className="p-2.5 rounded border border-[#E5DFD7] dark:border-[#36312C] bg-[#FAF7F2]/60 dark:bg-[#1E1C1A]/60 text-xs space-y-1.5"
-                                >
-                                  <div className="flex items-center justify-between">
-                                    <span className="font-bold text-[#24211F] dark:text-[#E8E1DA]">
-                                      {item.name} {item.color ? `• ${item.color}` : ''}
-                                    </span>
-                                    <span className="text-[11px] text-[#8C837A] dark:text-[#8A837C]">
-                                      Requested: <strong>{item.quantityRequested}</strong> of {item.quantityOrdered}
-                                    </span>
-                                  </div>
-
-                                  <div className="flex flex-wrap items-center gap-2 text-[11px]">
-                                    {item.restockedQuantity > 0 && (
-                                      <span className="text-emerald-700 dark:text-emerald-400 font-semibold bg-emerald-50 dark:bg-emerald-950/40 px-2 py-0.5 rounded border border-emerald-200 dark:border-emerald-900/40">
-                                        ✓ Restocked: {item.restockedQuantity} unit(s)
-                                      </span>
-                                    )}
-                                    {item.quarantinedQuantity > 0 && (
-                                      <span className="text-rose-700 dark:text-rose-400 font-semibold bg-rose-50 dark:bg-rose-950/40 px-2 py-0.5 rounded border border-rose-200 dark:border-rose-900/40">
-                                        ⚠ Quarantined: {item.quarantinedQuantity} unit(s)
-                                      </span>
-                                    )}
-                                    {item.inspectionStatus === 'pending' && (
-                                      <span className="text-amber-700 dark:text-amber-400 bg-amber-50 dark:bg-amber-950/40 px-2 py-0.5 rounded border border-amber-200 dark:border-amber-900/40">
-                                        Awaiting Physical Receipt
-                                      </span>
-                                    )}
-                                  </div>
-
-                                  {/* Quarantine Resolution Controls */}
-                                  {item.quarantined && item.quarantinedQuantity > 0 && (
-                                    <div className="p-2 rounded bg-rose-50/80 dark:bg-rose-950/30 border border-rose-200 dark:border-rose-900/40 flex flex-wrap items-center justify-between gap-2 mt-1">
-                                      <div>
-                                        <span className="font-semibold text-rose-900 dark:text-rose-200 text-[11px] block">
-                                          Quarantine Hold: {item.quarantineReason || 'Failed physical inspection'}
-                                        </span>
-                                        <span className="text-[10px] text-rose-700 dark:text-rose-400">
-                                          Stock is NOT in sellable inventory. Explicit authorized release required.
-                                        </span>
-                                      </div>
-                                      <div className="flex items-center gap-1.5">
-                                        <button
-                                          type="button"
-                                          onClick={() => handleReleaseQuarantine(item.productId, 'restock')}
-                                          disabled={handlingReturnAction}
-                                          className="px-2 py-1 rounded bg-emerald-600 hover:bg-emerald-700 text-white font-semibold text-[10px] transition-colors cursor-pointer"
-                                        >
-                                          Release to Sellable Stock
-                                        </button>
-                                        <button
-                                          type="button"
-                                          onClick={() => handleReleaseQuarantine(item.productId, 'write_off')}
-                                          disabled={handlingReturnAction}
-                                          className="px-2 py-1 rounded bg-neutral-600 hover:bg-neutral-700 text-white font-semibold text-[10px] transition-colors cursor-pointer"
-                                        >
-                                          Write Off (Scrap)
-                                        </button>
-                                      </div>
-                                    </div>
-                                  )}
-                                </div>
-                              ))}
-                            </div>
-                          )}
-
-                          {selectedOrder.returnRequest.inventoryRestocked ? (
-                            <div className="p-2.5 rounded bg-emerald-500/10 border border-emerald-500/30 text-emerald-900 dark:text-emerald-300 text-xs flex items-center justify-between">
-                              <div>
-                                <span className="font-bold block">✓ Physical Inspection Completed & Approved Items Restocked</span>
-                                <span className="text-[11px] text-emerald-700 dark:text-emerald-400">
-                                  Restocked: {selectedOrder.returnRequest.totalRestockedQuantity} unit(s) • Inspected by {selectedOrder.returnRequest.inspectedBy || 'Atelier'}
-                                </span>
-                              </div>
-                            </div>
-                          ) : selectedOrder.returnRequest.inspectionStatus === 'failed' ? (
-                            <div className="p-2.5 rounded bg-rose-500/10 border border-rose-500/30 text-rose-900 dark:text-rose-300 text-xs flex items-center justify-between">
-                              <div>
-                                <span className="font-bold block">⚠ Physical Inspection Failed — Stock Placed in Quarantine</span>
-                                <span className="text-[11px] text-rose-700 dark:text-rose-400">
-                                  Merchandise non-sellable • Quarantined ({selectedOrder.returnRequest.inspectedBy || 'Atelier'})
-                                </span>
-                              </div>
-                            </div>
-                          ) : (
-                            <div className="p-2.5 rounded bg-amber-500/10 border border-amber-500/30 text-amber-900 dark:text-amber-300 text-xs space-y-2">
-                              <div>
-                                <span className="font-bold block">Awaiting Atelier Physical Arrival & Inspection</span>
-                                <span className="text-[11px] text-amber-700 dark:text-amber-400 block mt-0.5">
-                                  Financial refund does not affect stock. Inventory is restocked strictly after physical item verification.
-                                </span>
-                              </div>
-                              <div className="flex flex-wrap items-center gap-2 pt-1">
-                                <button
-                                  type="button"
-                                  onClick={() => handleInspectReturn(true)}
-                                  disabled={handlingReturnAction}
-                                  className="px-3 py-1.5 rounded bg-emerald-600 hover:bg-emerald-700 text-white font-semibold text-xs transition-colors cursor-pointer disabled:opacity-50"
-                                >
-                                  Accept & Restock Approved Items
-                                </button>
-                                <button
-                                  type="button"
-                                  onClick={() => handleInspectReturn(false)}
-                                  disabled={handlingReturnAction}
-                                  className="px-3 py-1.5 rounded bg-neutral-600 hover:bg-neutral-700 text-white font-semibold text-xs transition-colors cursor-pointer disabled:opacity-50"
-                                >
-                                  Mark Damaged (Quarantine All)
-                                </button>
-                              </div>
-                            </div>
-                          )}
-                        </div>
-                      )}
+                        )}
                     </div>
                   </div>
                 )}

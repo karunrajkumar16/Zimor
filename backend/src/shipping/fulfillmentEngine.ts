@@ -48,7 +48,45 @@ export interface FulfillmentExecutionResult {
   shiprocketShipmentId?: number;
   awbCode?: string;
   courierName?: string;
+  isSimulated?: boolean;
+  orderCreationDisabled?: boolean;
+  testOrderHeld?: boolean;
+  validationFailed?: boolean;
   updatedOrder?: any;
+}
+
+export function validateOrderForFulfillment(order: any): string | null {
+  if (!order) return 'Order record is missing.';
+  if (!Array.isArray(order.items) || order.items.length === 0) {
+    return 'Order contains no items to fulfill.';
+  }
+  for (const item of order.items) {
+    if (!item?.name || Number(item.quantity) < 1 || !Number.isFinite(Number(item.price))) {
+      return `Invalid line item "${item?.name || 'Unknown'}" in order.`;
+    }
+  }
+  const addr = order.shippingAddress;
+  if (!addr || typeof addr !== 'object') {
+    return 'Shipping address is missing from order.';
+  }
+  if (!String(addr.fullName || '').trim()) return 'Recipient full name is required for Shiprocket sync.';
+  if (String(addr.addressLine1 || '').trim().length < 3) {
+    return 'Valid street address (addressLine1) is required for Shiprocket sync.';
+  }
+  if (!String(addr.city || '').trim()) return 'Shipping city is required for Shiprocket sync.';
+  if (!String(addr.state || '').trim()) return 'Shipping state is required for Shiprocket sync.';
+  const cleanPincode = String(addr.pincode || '').trim();
+  if (!/^[1-9]\d{5}$/.test(cleanPincode)) {
+    return `Valid 6-digit Indian pincode is required (received "${cleanPincode || 'empty'}").`;
+  }
+  const phoneDigits = String(addr.phone || '').replace(/\D/g, '').slice(-10);
+  if (phoneDigits.length !== 10) {
+    return 'Valid 10-digit recipient phone number is required for Shiprocket sync.';
+  }
+  if (!Number.isFinite(Number(order.subtotal)) || !Number.isFinite(Number(order.total))) {
+    return 'Order subtotal and total must be valid numbers.';
+  }
+  return null;
 }
 
 /**
@@ -58,12 +96,14 @@ export async function processOrderFulfillment(
   orderIdOrDoc: string | any,
   options?: {
     actor?: string;
-    force?: boolean;
+    allowRetryWhenProcessing?: boolean;
+    syncMode?: 'auto' | 'live' | 'simulate';
     pickupLocation?: string;
     prefetchedProductsMap?: Map<string, any>;
   }
 ): Promise<FulfillmentExecutionResult> {
   const actor = options?.actor || 'SYSTEM_AUTO_FULFILLMENT';
+  const syncMode = options?.syncMode || 'auto';
 
   // 1. Resolve order document
   let order: any;
@@ -85,31 +125,7 @@ export async function processOrderFulfillment(
     };
   }
 
-  // 2. Evaluate Eligibility
-  const isCod =
-    order.paymentMethod?.toLowerCase().includes('cash on delivery') ||
-    order.paymentMethod?.toLowerCase().includes('cod');
-
-  const isPaymentVerified = order.paymentStatus === 'Paid' || isCod;
-
-  if (!isPaymentVerified && !options?.force) {
-    order.fulfillmentStatus = 'pending_payment';
-    addOrderAuditLog(
-      order,
-      actor,
-      'FULFILLMENT_INELIGIBLE',
-      `Order is not eligible for fulfillment yet. Payment status is "${order.paymentStatus}".`
-    );
-    await order.save();
-    return {
-      success: false,
-      status: 'eligible',
-      message: `Order payment pending (${order.paymentStatus})`,
-      orderNumber: order.orderNumber,
-    };
-  }
-
-  // Check if order is already cancelled or refunded
+  // 2. Cancelled / Refunded safeguard (always enforced)
   if (order.status === 'Cancelled' || order.paymentStatus === 'Refunded') {
     order.fulfillmentStatus = 'cancelled';
     addOrderAuditLog(
@@ -122,57 +138,161 @@ export async function processOrderFulfillment(
     return {
       success: false,
       status: 'failed',
-      message: 'Order is cancelled or refunded',
+      message: 'Cancelled or refunded orders cannot be synced to Shiprocket.',
       orderNumber: order.orderNumber,
+      updatedOrder: order,
     };
   }
 
-  // Idempotency: If already created in Shiprocket (Shipment ID exists), prevent duplicate order creation
+  // 3. Payment eligibility check (never bypassed by manual retry)
+  const paymentMethodLower = String(order.paymentMethod || '').toLowerCase();
+  const isCod = paymentMethodLower.includes('cash on delivery') || paymentMethodLower.includes('cod');
+  const isPaymentVerified =
+    order.paymentStatus === 'Paid' ||
+    (isCod && order.paymentStatus !== 'Failed' && order.paymentStatus !== 'Refunded');
+
+  if (!isPaymentVerified) {
+    order.fulfillmentStatus = 'pending_payment';
+    addOrderAuditLog(
+      order,
+      actor,
+      'FULFILLMENT_INELIGIBLE',
+      `Order is not eligible for Shiprocket sync yet. Payment status is "${order.paymentStatus}".`
+    );
+    await order.save();
+    return {
+      success: false,
+      status: 'eligible',
+      message: `Cannot sync unpaid order (payment status: "${order.paymentStatus}"). Prepaid orders must be verified Paid first.`,
+      orderNumber: order.orderNumber,
+      updatedOrder: order,
+    };
+  }
+
+  // 4. Duplicate prevention (idempotency before any locking or API calls)
   if (order.shiprocketShipmentId) {
     return {
       success: true,
       status: 'already_fulfilled',
-      message: `Order already registered in Shiprocket (Shipment ID: ${order.shiprocketShipmentId}${order.shiprocketOrderId ? `, Order ID: ${order.shiprocketOrderId}` : ''})`,
+      message: `Order already registered in Shiprocket (${order.isDemoLogistics ? 'Simulated ' : ''}Shipment ID: ${order.shiprocketShipmentId}${order.shiprocketOrderId ? `, Order ID: ${order.shiprocketOrderId}` : ''})`,
       orderNumber: order.orderNumber,
       shiprocketShipmentId: order.shiprocketShipmentId,
       shiprocketOrderId: order.shiprocketOrderId,
       awbCode: order.awbCode,
       courierName: order.courierPartner,
+      isSimulated: Boolean(order.isDemoLogistics),
+      updatedOrder: order,
     };
   }
 
-  // 3. Order Creation Permission Check before syncing to Shiprocket
-  if (!shiprocket.isOrderCreationEnabled()) {
-    order.fulfillmentStatus = 'held';
-    addOrderAuditLog(
-      order,
-      actor,
-      'FULFILLMENT_ELIGIBILITY_CONFIRMED',
-      `Verified payment received (Status: ${order.paymentStatus}, Method: ${order.paymentMethod}).`
-    );
-    addOrderAuditLog(
-      order,
-      actor,
-      'ORDER_SYNC_HELD',
-      'Shiprocket order synchronization is currently disabled (SHIPROCKET_ORDER_CREATION_ENABLED=false).'
-    );
+  // 5. Order & shipping address validation
+  const validationError = validateOrderForFulfillment(order);
+  if (validationError) {
+    order.fulfillmentStatus = 'failed';
+    order.shiprocketError = validationError;
+    order.lastSyncedAt = new Date();
+    addOrderAuditLog(order, actor, 'SHIPROCKET_VALIDATION_ERROR', validationError);
     await order.save();
     return {
       success: false,
-      status: 'held',
-      message: 'Order creation is disabled in configuration.',
+      status: 'failed',
+      validationFailed: true,
+      message: validationError,
       orderNumber: order.orderNumber,
+      updatedOrder: order,
     };
   }
 
-  // Atomic concurrency guard + eligibility audit entry in one write
-  if (!options?.force && order._id) {
+  const isTestPayment = shiprocket.isTestOrder(order);
+  const useSimulationSync =
+    mockShiprocket.isDemoMode() || Boolean(order.isDemoLogistics) || syncMode === 'simulate';
+
+  // Protect live paid orders from accidental simulated fulfillment
+  if (syncMode === 'simulate' && !isTestPayment && !mockShiprocket.isDemoMode()) {
+    return {
+      success: false,
+      status: 'failed',
+      message: 'Simulated Shiprocket sync is restricted to test/demo orders only. Real customer orders must sync with live Shiprocket.',
+      orderNumber: order.orderNumber,
+      updatedOrder: order,
+    };
+  }
+
+  // 6. Test-order & live configuration gates before calling Shiprocket
+  if (!useSimulationSync) {
+    if (
+      isTestPayment &&
+      shiprocket.config.env === 'production' &&
+      !shiprocket.isTestOrderSyncEnabled(order.orderNumber)
+    ) {
+      order.fulfillmentStatus = 'held';
+      addOrderAuditLog(
+        order,
+        actor,
+        'TEST_ORDER_SYNC_HELD',
+        'Test/demo order held from live Shiprocket production sync for safety. Use "Run Safe Test Sync" for non-production validation or authorize explicitly via SHIPROCKET_TEST_ORDER_SYNC_ENABLED=true.'
+      );
+      await order.save();
+      return {
+        success: false,
+        status: 'held',
+        testOrderHeld: true,
+        message:
+          'Test order held from live Shiprocket production operations by default. Use "Run Safe Test Sync" to test synchronization safely, or authorize test sync via configuration.',
+        orderNumber: order.orderNumber,
+        updatedOrder: order,
+      };
+    }
+
+    if (!shiprocket.isOrderCreationEnabled()) {
+      order.fulfillmentStatus = 'held';
+      addOrderAuditLog(
+        order,
+        actor,
+        'FULFILLMENT_ELIGIBILITY_CONFIRMED',
+        `Verified payment received (Status: ${order.paymentStatus}, Method: ${order.paymentMethod}).`
+      );
+      addOrderAuditLog(
+        order,
+        actor,
+        'ORDER_SYNC_HELD',
+        'Shiprocket order synchronization is currently disabled (SHIPROCKET_ORDER_CREATION_ENABLED=false).'
+      );
+      await order.save();
+      return {
+        success: false,
+        status: 'held',
+        orderCreationDisabled: true,
+        message:
+          'Order creation is disabled in configuration (SHIPROCKET_ORDER_CREATION_ENABLED=false on backend).',
+        orderNumber: order.orderNumber,
+        updatedOrder: order,
+      };
+    }
+  }
+
+  // 7. Atomic concurrency claim (prevents duplicate Shiprocket orders across simultaneous requests/clicks)
+  if (order._id) {
+    const staleProcessingCutoff = new Date(Date.now() - 15_000);
+    const lockFilter: Record<string, any> = {
+      _id: order._id,
+      $or: [{ shiprocketShipmentId: null }, { shiprocketShipmentId: { $exists: false } }],
+      ...(options?.allowRetryWhenProcessing
+        ? {
+            $and: [
+              {
+                $or: [
+                  { fulfillmentStatus: { $ne: 'processing' } },
+                  { updatedAt: { $lt: staleProcessingCutoff } },
+                ],
+              },
+            ],
+          }
+        : { fulfillmentStatus: { $ne: 'processing' } }),
+    };
+
     const claimed = await OrderModel.findOneAndUpdate(
-      {
-        _id: order._id,
-        shiprocketShipmentId: null,
-        fulfillmentStatus: { $ne: 'processing' },
-      },
+      lockFilter,
       {
         $set: { fulfillmentStatus: 'processing' },
         $push: {
@@ -182,13 +302,15 @@ export async function processOrderFulfillment(
                 timestamp: new Date().toISOString(),
                 actor,
                 action: 'FULFILLMENT_ELIGIBILITY_CONFIRMED',
-                message: `Verified payment received (Status: ${order.paymentStatus}, Method: ${order.paymentMethod}). Order confirmed eligible for Shiprocket New Orders sync.`,
+                message: `Verified payment received (Status: ${order.paymentStatus}, Method: ${order.paymentMethod}). Order confirmed eligible for ${useSimulationSync ? 'safe simulated' : 'Shiprocket New Orders'} sync.`,
               },
               {
                 timestamp: new Date().toISOString(),
                 actor,
                 action: 'FULFILLMENT_PROCESSING',
-                message: 'Executing automated logistics synchronization: pushing order details to Shiprocket New Orders.',
+                message: useSimulationSync
+                  ? 'Executing safe simulated Shiprocket order synchronization for test validation.'
+                  : 'Executing logistics synchronization: pushing order details to Shiprocket New Orders.',
               },
             ],
           },
@@ -197,11 +319,25 @@ export async function processOrderFulfillment(
       { new: true }
     );
     if (!claimed) {
+      const latest = await OrderModel.findById(order._id);
+      if (latest?.shiprocketShipmentId) {
+        return {
+          success: true,
+          status: 'already_fulfilled',
+          message: `Order already registered in Shiprocket (Shipment ID: ${latest.shiprocketShipmentId}${latest.shiprocketOrderId ? `, Order ID: ${latest.shiprocketOrderId}` : ''})`,
+          orderNumber: latest.orderNumber,
+          shiprocketShipmentId: latest.shiprocketShipmentId,
+          shiprocketOrderId: latest.shiprocketOrderId,
+          isSimulated: Boolean(latest.isDemoLogistics),
+          updatedOrder: latest,
+        };
+      }
       return {
-        success: true,
-        status: 'already_fulfilled',
-        message: 'Shiprocket synchronization is already in progress or completed for this order.',
+        success: false,
+        status: 'failed',
+        message: 'Shiprocket synchronization is already in progress for this order. Please wait a few seconds and refresh.',
         orderNumber: order.orderNumber,
+        updatedOrder: latest || order,
       };
     }
     order = claimed;
@@ -211,8 +347,59 @@ export async function processOrderFulfillment(
       order,
       actor,
       'FULFILLMENT_PROCESSING',
-      'Executing automated logistics synchronization: pushing order details to Shiprocket New Orders.'
+      'Executing logistics synchronization: pushing order details to Shiprocket New Orders.'
     );
+  }
+
+  // 8. Safe Simulated Test Sync Execution (zero real Shiprocket courier requests)
+  if (useSimulationSync) {
+    try {
+      const simShipment = await mockShiprocket.createShipment(order);
+      order.shiprocketOrderId = String(simShipment.orderId);
+      order.shiprocketShipmentId = Number(simShipment.shipmentId);
+      order.shiprocketStatus = simShipment.status || 'NEW';
+      order.shiprocketStatusCode = simShipment.statusCode || 1;
+      order.pickupLocation = 'Varanasi Atelier (Simulated Test)';
+      if (!['Delivered', 'Returned', 'Cancelled'].includes(order.status)) {
+        order.status = 'Order Received';
+      }
+      order.fulfillmentStatus = 'processing';
+      order.isDemoLogistics = true;
+      order.shiprocketError = '';
+      order.lastSyncedAt = new Date();
+
+      addOrderAuditLog(
+        order,
+        actor,
+        'SAFE_TEST_SHIPROCKET_SYNCED',
+        `Safe simulated Shiprocket sync completed (no live courier order created). Simulated Order ID: ${simShipment.orderId}, Shipment ID: ${simShipment.shipmentId}.`
+      );
+      await order.save();
+
+      return {
+        success: true,
+        status: 'fulfilled',
+        isSimulated: true,
+        message: `Safe test synchronization succeeded (Simulated Shipment ID: ${simShipment.shipmentId}, Order ID: ${simShipment.orderId}). No real courier order was created.`,
+        orderNumber: order.orderNumber,
+        shiprocketShipmentId: Number(simShipment.shipmentId),
+        shiprocketOrderId: String(simShipment.orderId),
+        updatedOrder: order,
+      };
+    } catch (simErr: any) {
+      order.fulfillmentStatus = 'failed';
+      order.shiprocketError = simErr.message || 'Safe test simulation failed';
+      order.lastSyncedAt = new Date();
+      addOrderAuditLog(order, actor, 'SHIPROCKET_SYNC_ERROR', order.shiprocketError);
+      await order.save();
+      return {
+        success: false,
+        status: 'failed',
+        message: order.shiprocketError,
+        orderNumber: order.orderNumber,
+        updatedOrder: order,
+      };
+    }
   }
 
   try {
@@ -284,10 +471,7 @@ export async function processOrderFulfillment(
     const firstName = nameParts[0] || 'Valued';
     const lastName = nameParts.slice(1).join(' ') || 'Customer';
 
-    const isTestPayment =
-      order.paymentMode === 'test' ||
-      order.isDemo ||
-      String(order.paymentMethod).toLowerCase().includes('test');
+    const isTestPaymentOrder = shiprocket.isTestOrder(order);
 
     // Create order in Shiprocket (Places order under New Orders with Ship Now option)
     const shipmentResult = await shiprocket.createShipment({
@@ -313,7 +497,7 @@ export async function processOrderFulfillment(
       breadth: maxBreadth,
       height: maxHeight,
       weight: Math.max(0.5, totalWeight),
-      isTestOrder: isTestPayment,
+      isTestOrder: isTestPaymentOrder,
     });
 
     order.shiprocketOrderId = String(shipmentResult.orderId);
@@ -333,7 +517,7 @@ export async function processOrderFulfillment(
       order,
       actor,
       'SHIPROCKET_ORDER_SYNCED',
-      `Order details successfully pushed to Shiprocket production account. Shiprocket Order ID: ${shipmentResult.orderId}, Shipment ID: ${shipmentResult.shipmentId}. Order sits in "NEW" status in Shiprocket Dashboard with "Ship Now" available for manual processing.${isTestPayment ? ' [MARKED AS TEST ORDER]' : ''}`
+      `Order details successfully pushed to Shiprocket ${shiprocket.config.env} account. Shiprocket Order ID: ${shipmentResult.orderId}, Shipment ID: ${shipmentResult.shipmentId}. Order sits in "NEW" status in Shiprocket Dashboard with "Ship Now" available for manual processing.${isTestPaymentOrder ? ' [MARKED AS TEST ORDER]' : ''}`
     );
 
     // Keep all shipment-related operations disabled until manually approved:
@@ -343,7 +527,7 @@ export async function processOrderFulfillment(
     return {
       success: true,
       status: 'fulfilled',
-      message: `Order successfully pushed to Shiprocket production account (Shipment ID: ${shipmentResult.shipmentId}). Available under New Orders with 'Ship Now' option.${isTestPayment ? ' (Marked as TEST ORDER)' : ''}`,
+      message: `Order successfully pushed to Shiprocket (Order ID: ${shipmentResult.orderId}, Shipment ID: ${shipmentResult.shipmentId}). Available under New Orders with 'Ship Now' option.${isTestPaymentOrder ? ' (Marked as TEST ORDER)' : ''}`,
       orderNumber: order.orderNumber,
       shiprocketShipmentId: Number(shipmentResult.shipmentId),
       shiprocketOrderId: String(shipmentResult.orderId),
@@ -351,22 +535,23 @@ export async function processOrderFulfillment(
     };
   } catch (fulfillmentErr: any) {
     order.fulfillmentStatus = 'failed';
-    order.shiprocketError = fulfillmentErr.message;
+    order.shiprocketError = fulfillmentErr.message || 'Shiprocket synchronization failed';
     order.lastSyncedAt = new Date();
 
     addOrderAuditLog(
       order,
       actor,
       'SHIPROCKET_SYNC_ERROR',
-      `Failed to push order to Shiprocket: ${fulfillmentErr.message}`
+      `Failed to push order to Shiprocket: ${order.shiprocketError}`
     );
     await order.save();
 
     return {
       success: false,
       status: 'failed',
-      message: fulfillmentErr.message,
+      message: order.shiprocketError,
       orderNumber: order.orderNumber,
+      updatedOrder: order,
     };
   }
 }
