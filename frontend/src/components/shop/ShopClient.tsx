@@ -184,13 +184,35 @@ export function ShopClient({
   };
 
   const bagCategories = useMemo(() => {
-    return categories.length > 0
-      ? categories.filter((c) => !['everyday', 'work', 'travel'].includes(c.slug))
-      : [
-          { slug: 'tote-bags', name: 'Totes' },
-          { slug: 'shoulder-bags', name: 'Shoulder Bags' },
-        ];
-  }, [categories]);
+    const base =
+      categories.length > 0
+        ? categories.filter((c) => !['everyday', 'work', 'travel'].includes(c.slug))
+        : [
+            { slug: 'tote-bags', name: 'Totes' },
+            { slug: 'shoulder-bags', name: 'Shoulder Bags' },
+          ];
+    const seen = new Set(base.map((c) => c.slug));
+    const extras: { slug: string; name: string }[] = [];
+    for (const p of products) {
+      const slug = (p.category || '').trim().toLowerCase();
+      if (slug && !seen.has(slug)) {
+        seen.add(slug);
+        extras.push({
+          slug,
+          name:
+            p.categoryLabel ||
+            (slug === 'laptop-bags'
+              ? 'Laptop Bags'
+              : slug === 'handbags'
+                ? 'Handbags'
+                : slug === 'crossbody'
+                  ? 'Crossbody Bags'
+                  : slug),
+        });
+      }
+    }
+    return [...base, ...extras];
+  }, [categories, products]);
 
   const lifestyleSubsections = useMemo(() => {
     return LIFESTYLE_BASE_CONFIG.map((cfg) => {
@@ -301,8 +323,13 @@ export function ShopClient({
             name.includes('classic')
           );
         }
-        if (selectedCategory === 'crossbody-bags') {
-          return cat === 'crossbody-bags' || catLabel.includes('crossbody') || name.includes('crossbody');
+        if (selectedCategory === 'crossbody' || selectedCategory === 'crossbody-bags') {
+          return (
+            cat === 'crossbody' ||
+            cat === 'crossbody-bags' ||
+            catLabel.includes('crossbody') ||
+            name.includes('crossbody')
+          );
         }
         return cat === selectedCategory || catLabel.includes(selectedCategory);
       });
@@ -619,18 +646,22 @@ export function ShopClient({
 
           {filteredProducts.length > 0 ? (
             <div
-              className={`grid gap-x-3.5 gap-y-8 sm:gap-x-6 sm:gap-y-12 lg:gap-x-8 lg:gap-y-14 relative z-10 ${
-                columns === 2 ? 'grid-cols-2 md:grid-cols-2' : 'grid-cols-2 md:grid-cols-3 lg:grid-cols-4'
+              className={`grid gap-x-3.5 gap-y-5 md:gap-x-5 md:gap-y-8 lg:gap-x-6 lg:gap-y-9 xl:gap-x-7 relative z-10 ${
+                columns === 2
+                  ? 'grid-cols-2 md:grid-cols-2 md:max-w-[564px] md:mx-auto'
+                  : 'grid-cols-2 md:grid-cols-3 md:max-w-[700px] lg:max-w-[780px] xl:max-w-[860px] md:mx-auto'
               }`}
             >
               {filteredProducts.map((product, index) => (
-                <ProductCard
-                  key={product.id}
-                  product={product}
-                  priority={index === 0}
-                  columns={columns}
-                  onQuickView={(p) => setQuickViewProduct(p)}
-                />
+                <div key={product.id} className="w-full md:max-w-[268px] md:mx-auto min-w-0">
+                  <ProductCard
+                    product={product}
+                    priority={index === 0}
+                    columns={columns}
+                    collectionCompact
+                    onQuickView={(p) => setQuickViewProduct(p)}
+                  />
+                </div>
               ))}
             </div>
           ) : (
@@ -782,6 +813,8 @@ export function ShopClient({
                             <ProductCard
                               key={product.id}
                               product={product}
+                              columns={2}
+                              collectionCompact
                               onQuickView={(p) => setQuickViewProduct(p)}
                             />
                           ))}

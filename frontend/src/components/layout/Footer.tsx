@@ -334,7 +334,7 @@ export const Footer: React.FC = () => {
                   rel="noopener noreferrer"
                   className="hover:text-white transition-colors"
                 >
-                  WhatsApp: +91 86046 47888
+                  Chat on WhatsApp
                 </a>
               </div>
               <div className="flex items-center gap-2.5">

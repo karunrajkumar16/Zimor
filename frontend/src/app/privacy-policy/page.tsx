@@ -81,7 +81,7 @@ export default function PrivacyPolicyPage() {
                 <strong className="text-black font-medium">Through Our Website:</strong> When you create an account, place an order, subscribe to our newsletter, contact customer support or interact with our website.
               </p>
               <p>
-                <strong className="text-black font-medium">Through Direct Communication:</strong> When you contact us through email, telephone, WhatsApp, social media or other communication channels.
+                <strong className="text-black font-medium">Through Direct Communication:</strong> When you contact us through email, WhatsApp, social media or other communication channels.
               </p>
               <p>
                 <strong className="text-black font-medium">From Third Parties:</strong> We may receive relevant information from payment providers, delivery partners, advertising partners, social media platforms and other service providers.
@@ -303,7 +303,17 @@ export default function PrivacyPolicyPage() {
                   care@zimorworld.com
                 </a>
               </p>
-              <p><strong className="text-black font-medium">Phone:</strong> +91 86046 47888</p>
+              <p>
+                <strong className="text-black font-medium">WhatsApp:</strong>{' '}
+                <a
+                  href="https://wa.me/918604647888"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="text-black underline underline-offset-4 hover:text-[#B44220] transition-colors"
+                >
+                  Chat on WhatsApp
+                </a>
+              </p>
               <p><strong className="text-black font-medium">Business Address:</strong> Shivdaspur, Manduadih, Varanasi, Uttar Pradesh - 221103</p>
               <p><strong className="text-black font-medium">Privacy Contact:</strong> ZIMOR WORLD Customer Support</p>
             </div>

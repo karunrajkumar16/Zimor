@@ -20,7 +20,11 @@ export function normalizeProduct(p: any): Product {
         ? 'Tote Bags'
         : p.category === 'laptop-bags'
           ? 'Laptop Bags'
-          : 'Shoulder Bags'),
+          : p.category === 'handbags'
+            ? 'Handbags'
+            : p.category === 'crossbody'
+              ? 'Crossbody Bags'
+              : 'Shoulder Bags'),
     images: Array.isArray(p.images)
       ? p.images.map((img: any) => ({
           ...img,

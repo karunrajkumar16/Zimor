@@ -29,7 +29,11 @@ function normalizeClientProduct(p: any): Product {
         ? 'Tote Bags'
         : p.category === 'laptop-bags'
           ? 'Laptop Bags'
-          : 'Shoulder Bags'),
+          : p.category === 'handbags'
+            ? 'Handbags'
+            : p.category === 'crossbody'
+              ? 'Crossbody Bags'
+              : 'Shoulder Bags'),
     images: Array.isArray(p.images)
       ? p.images.map((img: any) => ({
           ...img,
@@ -53,9 +57,24 @@ export const ProductProvider: React.FC<{ children: React.ReactNode }> = ({ child
   const hydrateCatalog = useCallback((initialProducts: Product[], initialCategories?: Category[]) => {
     if (!Array.isArray(initialProducts) || initialProducts.length === 0) return;
     hasHydratedRef.current = true;
-    setAllProducts((prev) => (prev.length > 0 ? prev : initialProducts.map(normalizeClientProduct)));
+    const normalized = initialProducts.map(normalizeClientProduct);
+    setAllProducts((prev) => {
+      if (
+        prev.length === normalized.length &&
+        prev.every(
+          (item, idx) =>
+            item.id === normalized[idx].id &&
+            (item as any).updatedAt === (normalized[idx] as any).updatedAt &&
+            item.isFeatured === normalized[idx].isFeatured &&
+            item.isPublished === normalized[idx].isPublished
+        )
+      ) {
+        return prev;
+      }
+      return normalized;
+    });
     if (Array.isArray(initialCategories) && initialCategories.length > 0) {
-      setCategories((prev) => (prev.length > 0 ? prev : initialCategories));
+      setCategories((prev) => (prev.length === initialCategories.length ? prev : initialCategories));
     }
     setIsLoading(false);
     setError(null);

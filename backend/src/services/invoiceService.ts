@@ -100,7 +100,7 @@ export async function generateInvoicePdf(order: Order): Promise<Buffer> {
         .text('Marketed & Managed by VS Creation', pageMargin, detailsTop + 27)
         .text('Registered Atelier & Fulfillment Center', pageMargin, detailsTop + 39)
         .text('Email: care@zimorworld.com', pageMargin, detailsTop + 51)
-        .text('Support WhatsApp: +91 89536 96928', pageMargin, detailsTop + 63)
+        .text('Support WhatsApp: https://wa.me/918604647888', pageMargin, detailsTop + 63)
         .text('GST Status: Registered Taxable Person', pageMargin, detailsTop + 75);
 
       // Buyer Column (Right)
@@ -369,7 +369,7 @@ export async function generateInvoicePdf(order: Order): Promise<Buffer> {
         .font('Helvetica')
         .fontSize(7.5)
         .fillColor(mutedColor)
-        .text('Customer Support: care@zimorworld.com | +91 89536 96928', pageMargin, footerY + 10, {
+        .text('Customer Support: care@zimorworld.com | https://wa.me/918604647888', pageMargin, footerY + 10, {
           align: 'right',
           width: contentWidth,
         });

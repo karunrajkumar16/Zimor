@@ -190,7 +190,7 @@ export default function ContactPage() {
                   WhatsApp
                 </h3>
                 <p className="text-[15px] font-medium text-black mb-3">
-                  +91 86046 47888
+                  Direct Concierge Chat
                 </p>
 
                 {/* Informative Guidance */}

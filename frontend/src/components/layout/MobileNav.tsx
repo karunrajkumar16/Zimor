@@ -156,7 +156,7 @@ export const MobileNav: React.FC<MobileNavProps> = ({ isOpen, onClose }) => {
       label: 'Contact Us',
       subItems: [
         { label: 'Contact Page & Inquiries', href: '/contact', isFeatured: true },
-        { label: 'WhatsApp (+91 86046 47888)', href: whatsappUrl },
+        { label: 'Chat on WhatsApp', href: whatsappUrl },
         { label: 'Send Email', href: 'mailto:care@zimorworld.com' },
         { label: 'Track Your Order', href: '/account/orders' },
         { label: 'Policy & Customer Guidelines', href: '/policy' },
@@ -256,27 +256,51 @@ export const MobileNav: React.FC<MobileNavProps> = ({ isOpen, onClose }) => {
                   {isExpanded && (
                     <div className="px-5 pb-3 pt-1 animate-in slide-in-from-top-1 duration-200">
                       <div className="pl-3 border-l-2 border-[#000000] space-y-1.5 my-1">
-                        {section.subItems.map((sub, idx) => (
-                          <Link
-                            key={sub.label + idx}
-                            href={sub.href}
-                            onClick={() => {
-                              if (sub.onClick) {
-                                sub.onClick();
-                              } else {
-                                onClose();
-                              }
-                            }}
-                            className={`block py-1.5 text-xs transition-colors ${
-                              sub.isFeatured
-                                ? 'font-semibold text-[#000000] hover:text-[#b4b4b4] flex items-center justify-between'
-                                : 'text-[#333333] hover:text-[#000000]'
-                            }`}
-                          >
-                            <span>{sub.label}</span>
-                            {sub.isFeatured && <ArrowRight className="w-3.5 h-3.5 text-[#000000]" />}
-                          </Link>
-                        ))}
+                        {section.subItems.map((sub, idx) => {
+                          const isExternalOrProtocol =
+                            sub.href.startsWith('http') ||
+                            sub.href.startsWith('mailto:');
+                          const linkClass = `block py-1.5 text-xs transition-colors ${
+                            sub.isFeatured
+                              ? 'font-semibold text-[#000000] hover:text-[#b4b4b4] flex items-center justify-between'
+                              : 'text-[#333333] hover:text-[#000000]'
+                          }`;
+                          const handleItemClick = () => {
+                            if (sub.onClick) {
+                              sub.onClick();
+                            } else {
+                              onClose();
+                            }
+                          };
+
+                          if (isExternalOrProtocol) {
+                            return (
+                              <a
+                                key={sub.label + idx}
+                                href={sub.href}
+                                target={sub.href.startsWith('http') ? '_blank' : undefined}
+                                rel={sub.href.startsWith('http') ? 'noopener noreferrer' : undefined}
+                                onClick={handleItemClick}
+                                className={linkClass}
+                              >
+                                <span>{sub.label}</span>
+                                {sub.isFeatured && <ArrowRight className="w-3.5 h-3.5 text-[#000000]" />}
+                              </a>
+                            );
+                          }
+
+                          return (
+                            <Link
+                              key={sub.label + idx}
+                              href={sub.href}
+                              onClick={handleItemClick}
+                              className={linkClass}
+                            >
+                              <span>{sub.label}</span>
+                              {sub.isFeatured && <ArrowRight className="w-3.5 h-3.5 text-[#000000]" />}
+                            </Link>
+                          );
+                        })}
                       </div>
                     </div>
                   )}

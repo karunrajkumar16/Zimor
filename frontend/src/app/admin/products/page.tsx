@@ -197,6 +197,7 @@ export default function AdminProductsPage() {
   const [mutatingProductId, setMutatingProductId] = useState<string | null>(null);
   const [bulkBusy, setBulkBusy] = useState(false);
   const editorCloseTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const savingRef = useRef(false);
 
   useEffect(() => {
     return () => {
@@ -224,7 +225,7 @@ export default function AdminProductsPage() {
   const [formDescription, setFormDescription] = useState('');
   const [formWhyLoveIt, setFormWhyLoveIt] = useState('');
   const [formLaptopCompatibility, setFormLaptopCompatibility] = useState('Up to 15.6 inch');
-  const [formImages, setFormImages] = useState<{ url: string; alt?: string }[]>([]);
+  const [formImages, setFormImages] = useState<{ url: string; alt?: string; publicId?: string }[]>([]);
   const [formFeatures, setFormFeatures] = useState<string[]>([]);
   const [formLength, setFormLength] = useState('40 cm');
   const [formHeight, setFormHeight] = useState('30 cm');
@@ -253,7 +254,7 @@ export default function AdminProductsPage() {
     setUploadingProductImages(true);
     setMessage(null);
 
-    const newUploadedImages: { url: string; alt: string }[] = [];
+    const newUploadedImages: { url: string; alt: string; publicId?: string }[] = [];
     const failedMessages: string[] = [];
 
     for (let i = 0; i < files.length; i++) {
@@ -268,7 +269,11 @@ export default function AdminProductsPage() {
         });
 
         if (uploaded.secureUrl) {
-          newUploadedImages.push({ url: uploaded.secureUrl, alt: altText });
+          newUploadedImages.push({
+            url: uploaded.secureUrl,
+            alt: altText,
+            publicId: uploaded.publicId,
+          });
         }
       } catch (err: any) {
         console.error('Product image upload failed:', err);
@@ -582,63 +587,123 @@ export default function AdminProductsPage() {
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
-  const closeEditor = () => {
+  const closeEditor = (preserveMessage = false) => {
     setEditingProduct(null);
     setIsCreatingNew(false);
-    setMessage(null);
+    if (!preserveMessage) {
+      setMessage(null);
+    }
   };
 
   const handleSaveProduct = async (e: React.FormEvent) => {
     e.preventDefault();
-    setSaving(true);
-    setMessage(null);
+    if (savingRef.current) return;
 
-    const trimmedSku = formSku.trim().toUpperCase();
-    if (!trimmedSku) {
-      setMessage({ type: 'error', text: 'Product Code (SKU) is required.' });
-      setSaving(false);
+    const showValidationError = (text: string) => {
+      setMessage({ type: 'error', text });
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    };
+
+    if (uploadingProductImages) {
+      showValidationError('Please wait for product images to finish uploading before saving.');
       return;
     }
 
-    const duplicate = products.some(
+    const trimmedName = formName.trim();
+    if (!trimmedName) {
+      showValidationError('Product Title / Name is required.');
+      return;
+    }
+
+    const trimmedSku = formSku.trim().toUpperCase();
+    if (!trimmedSku) {
+      showValidationError('Product Code (SKU) is required.');
+      return;
+    }
+
+    const duplicateSku = products.some(
       (p) => (p.id !== editingProduct?.id && p.slug !== editingProduct?.slug) && p.sku?.toUpperCase() === trimmedSku
     );
-    if (duplicate) {
-      setMessage({
-        type: 'error',
-        text: `Product Code (SKU) "${trimmedSku}" is already assigned to another product.`,
-      });
-      setSaving(false);
+    if (duplicateSku) {
+      showValidationError(`Product Code (SKU) "${trimmedSku}" is already assigned to another product.`);
       return;
     }
 
     const generatedSlug = (editingProduct?.slug && !isCreatingNew)
       ? editingProduct.slug
-      : formName.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)/g, '');
+      : trimmedName.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)/g, '');
+    if (!generatedSlug) {
+      showValidationError('Unable to generate a valid URL slug from the Product Title. Please include letters or numbers.');
+      return;
+    }
+
+    if (isCreatingNew || !editingProduct) {
+      const duplicateSlug = products.some((p) => p.slug?.toLowerCase() === generatedSlug.toLowerCase());
+      if (duplicateSlug) {
+        showValidationError(`A product with URL slug "/product/${generatedSlug}" already exists. Please use a distinct Product Title.`);
+        return;
+      }
+    }
+
+    const parsedPrice = Number(formPrice);
+    if (!Number.isFinite(parsedPrice) || parsedPrice <= 0) {
+      showValidationError('Selling Price must be greater than ₹0.');
+      return;
+    }
+
+    const parsedCompareAt = Number(formComparePrice);
+    const normalizedCompareAt =
+      Number.isFinite(parsedCompareAt) && parsedCompareAt >= 0 ? parsedCompareAt : parsedPrice;
+
+    const parsedStock = Number(formStock);
+    if (!Number.isFinite(parsedStock) || parsedStock < 0) {
+      showValidationError('Stock Units Available must be 0 or greater.');
+      return;
+    }
+
+    const trimmedDescription = formDescription.trim();
+    if (!trimmedDescription) {
+      showValidationError('Product Description is required.');
+      return;
+    }
+
+    const effectiveImages = [...formImages];
+    if (newImageUrl.trim()) {
+      effectiveImages.push({ url: newImageUrl.trim(), alt: trimmedName });
+    }
+
     const categoryObj = CATEGORIES.find((c) => c.id === formCategory);
 
+    savingRef.current = true;
+    setSaving(true);
+    setMessage(null);
+
     const payload: Partial<Product> = {
-      name: formName,
+      name: trimmedName,
       slug: generatedSlug,
       sku: trimmedSku,
-      tagline: formTagline,
+      tagline: formTagline.trim(),
       category: formCategory,
       categoryLabel: categoryObj?.label || 'Tote Bags',
-      price: Number(formPrice),
-      compareAtPrice: Number(formComparePrice),
-      stock: Number(formStock),
-      description: formDescription,
-      whyYoullLoveIt: formWhyLoveIt,
-      laptopCompatibility: formLaptopCompatibility,
-      images: formImages.map((img) => ({ url: img.url, alt: img.alt || formName })),
+      price: parsedPrice,
+      compareAtPrice: normalizedCompareAt,
+      stock: Math.floor(parsedStock),
+      description: trimmedDescription,
+      whyYoullLoveIt: formWhyLoveIt.trim(),
+      laptopCompatibility: formLaptopCompatibility.trim(),
+      images: effectiveImages.map((img) => ({
+        url: img.url,
+        alt: img.alt || trimmedName,
+        ...(img.publicId ? { publicId: img.publicId } : {}),
+      })),
       sizes: ['Standard'],
-      features: formFeatures,
+      features: formFeatures.map((f) => f.trim()).filter(Boolean),
       dimensions: {
-        length: formLength,
-        height: formHeight,
-        width: formWidth,
-        strapDrop: formStrapDrop,
-        weight: formWeight,
+        length: formLength.trim(),
+        height: formHeight.trim(),
+        width: formWidth.trim(),
+        strapDrop: formStrapDrop.trim(),
+        weight: formWeight.trim(),
       },
       isFeatured: formIsFeatured,
       isComingSoon: formIsComingSoon,
@@ -659,21 +724,32 @@ export default function AdminProductsPage() {
 
       const resData = await res.json().catch(() => ({}));
       if (res.ok && resData.product) {
+        if (newImageUrl.trim()) {
+          setFormImages(effectiveImages);
+          setNewImageUrl('');
+        }
         setMessage({
           type: 'success',
           text: `Product "${resData.product.name}" successfully saved to catalog!`,
         });
+        window.scrollTo({ top: 0, behavior: 'smooth' });
         await fetchProducts();
         if (editorCloseTimerRef.current) clearTimeout(editorCloseTimerRef.current);
         editorCloseTimerRef.current = setTimeout(() => {
-          closeEditor();
-        }, 1200);
+          closeEditor(true);
+        }, 1000);
       } else {
-        throw new Error(resData.error || 'Failed to save product');
+        const errMsg =
+          res.status === 401
+            ? 'Your admin session has expired. Please sign in again and retry.'
+            : resData.error || `Failed to save product (HTTP ${res.status})`;
+        throw new Error(errMsg);
       }
     } catch (err: any) {
       setMessage({ type: 'error', text: err.message || 'Error saving product' });
+      window.scrollTo({ top: 0, behavior: 'smooth' });
     } finally {
+      savingRef.current = false;
       setSaving(false);
     }
   };
@@ -898,7 +974,7 @@ export default function AdminProductsPage() {
             <div className="flex items-center gap-3">
               <button
                 type="button"
-                onClick={closeEditor}
+                onClick={() => closeEditor(false)}
                 className="p-1.5 rounded-md hover:bg-[#EFEAE2] dark:hover:bg-[#2A2724] text-xs font-medium flex items-center gap-1.5 transition-colors cursor-pointer"
               >
                 <ArrowLeft className="w-4 h-4 text-[#5146E5]" />
@@ -913,14 +989,14 @@ export default function AdminProductsPage() {
             <div className="flex items-center gap-2">
               <button
                 type="button"
-                onClick={closeEditor}
+                onClick={() => closeEditor(false)}
                 className="px-3.5 py-2 text-xs font-medium rounded-md border border-[#E5DFD7] dark:border-[#36312C] text-[#5A534E] dark:text-[#B4B4B4] hover:bg-[#EFEAE2] dark:hover:bg-[#2A2724] transition-colors cursor-pointer"
               >
                 Cancel
               </button>
               <button
                 type="submit"
-                disabled={saving}
+                disabled={saving || uploadingProductImages}
                 className="inline-flex items-center gap-2 px-4 py-2 rounded-md text-xs font-semibold bg-[#5146E5] hover:bg-[#4338CA] text-[#F7F5F2] shadow-xs transition-colors disabled:opacity-50 cursor-pointer"
               >
                 <Save className="w-3.5 h-3.5" />
@@ -928,6 +1004,23 @@ export default function AdminProductsPage() {
               </button>
             </div>
           </div>
+
+          {/* Feedback Alert inside Create/Edit Studio */}
+          {message && (
+            <div
+              role="alert"
+              className={`p-3.5 rounded-lg text-xs font-medium flex items-center justify-between border ${
+                message.type === 'success'
+                  ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-700 dark:text-emerald-400'
+                  : 'bg-rose-500/10 border-rose-500/30 text-rose-700 dark:text-rose-400'
+              }`}
+            >
+              <span>{message.text}</span>
+              <button type="button" onClick={() => setMessage(null)} className="cursor-pointer ml-3">
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+          )}
 
           {/* Section 1: Identity & Category */}
           <div className={`p-6 rounded-xl border ${cardBg} space-y-4`}>
@@ -1043,11 +1136,12 @@ export default function AdminProductsPage() {
 
             <div className="space-y-4 text-xs">
               <div>
-                <label className="block font-semibold mb-1">Product Description</label>
+                <label className="block font-semibold mb-1">Product Description *</label>
                 <textarea
                   rows={3}
                   value={formDescription}
                   onChange={(e) => setFormDescription(e.target.value)}
+                  required
                   className={inputClass}
                   placeholder="Detail the product design, construction, and lifestyle utility..."
                 />
@@ -1258,14 +1352,14 @@ export default function AdminProductsPage() {
           >
             <button
               type="button"
-              onClick={closeEditor}
+              onClick={() => closeEditor(false)}
               className="px-4 py-2 text-xs font-medium rounded-md border border-[#E5DFD7] dark:border-[#36312C] hover:bg-[#FAF7F2] dark:hover:bg-[#25221F] transition-colors cursor-pointer"
             >
               Cancel & Exit
             </button>
             <button
               type="submit"
-              disabled={saving}
+              disabled={saving || uploadingProductImages}
               className="inline-flex items-center gap-2 px-6 py-2.5 rounded-md text-xs font-bold bg-[#5146E5] hover:bg-[#4338CA] text-white shadow-xs transition-colors disabled:opacity-50 cursor-pointer"
             >
               <Save className="w-4 h-4" />

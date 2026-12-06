@@ -174,7 +174,7 @@ function ShippingPolicyContent() {
               rel="noopener noreferrer"
               className="text-black font-medium underline underline-offset-4 hover:text-black transition-colors"
             >
-              91 89536 96928
+              Chat on WhatsApp
             </a>
           </p>
         </div>
@@ -276,7 +276,7 @@ function CancellationPolicyContent() {
               rel="noopener noreferrer"
               className="text-black font-medium underline underline-offset-4 hover:text-black transition-colors"
             >
-              91 8953696928
+              Chat on WhatsApp
             </a>
           </li>
         </ul>

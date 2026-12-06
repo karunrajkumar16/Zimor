@@ -725,7 +725,7 @@ export function ProductDetailView({
                           'Returns, exchanges, or replacements are accepted for unused items within 7 days of delivery. (Items must have original tags, dust bags, and packaging intact.)',
                           'Customised or promotional items are not eligible for return/exchange.',
                           'In case of any damage, defective item, missing item, empty parcel, or any other issue, please contact us within 24 hours of delivery. Kindly share a proper unboxing video along with a few clear pictures of the bag and box from all sides.',
-                          'For any assistance, write to us at care@zimorworld.com or call us at +91 89536 96928 from Monday to Saturday 10:00 am to 7:00 pm',
+                          'For any assistance, write to us at care@zimorworld.com or message us on WhatsApp from Monday to Saturday 10:00 am to 7:00 pm',
                           'Pick-up and delivery will be handled by Zimor.',
                           'For returns on Cash on Delivery orders, the refund will be credited to your bank account within 5–7 working days, as per standard banking timelines.',
                         ]).map((item, idx) => (

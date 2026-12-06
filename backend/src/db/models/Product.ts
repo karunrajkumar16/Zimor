@@ -26,7 +26,7 @@ const ProductSchema = new Schema(
     compareAtPrice: { type: Number, required: true },
     category: {
       type: String,
-      enum: ['tote-bags', 'laptop-bags', 'shoulder-bags'],
+      enum: ['tote-bags', 'laptop-bags', 'shoulder-bags', 'handbags', 'crossbody'],
       required: true,
       index: true,
     },

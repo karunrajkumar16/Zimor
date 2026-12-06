@@ -46,6 +46,7 @@ export async function getProducts(req: Request, res: Response) {
   try {
     const db = await getDatabaseProvider();
     const { category, featured, search, published, fresh } = req.query;
+    const isFresh = fresh === '1' || Boolean(req.headers.authorization);
     if (fresh === '1') {
       readCache.invalidatePrefix('products:');
     }
@@ -57,7 +58,11 @@ export async function getProducts(req: Request, res: Response) {
       search: search as string,
     });
 
-    setPublicCacheHeaders(req, res, 30, 120);
+    if (isFresh) {
+      res.setHeader('Cache-Control', 'private, no-store, max-age=0');
+    } else {
+      setPublicCacheHeaders(req, res, 30, 120);
+    }
     return res.json({
       products,
       orderVersion: computeCatalogOrderVersion(products),
@@ -70,6 +75,7 @@ export async function getProducts(req: Request, res: Response) {
 export async function getProductBySlug(req: Request, res: Response) {
   try {
     const db = await getDatabaseProvider();
+    const isFresh = req.query.fresh === '1' || Boolean(req.headers.authorization);
     if (req.query.fresh === '1') {
       readCache.invalidatePrefix(`product:slug:${req.params.slug}`);
     }
@@ -77,7 +83,11 @@ export async function getProductBySlug(req: Request, res: Response) {
     if (!product) {
       return res.status(404).json({ error: 'Product not found' });
     }
-    setPublicCacheHeaders(req, res, 30, 120);
+    if (isFresh) {
+      res.setHeader('Cache-Control', 'private, no-store, max-age=0');
+    } else {
+      setPublicCacheHeaders(req, res, 30, 120);
+    }
     return res.json({ product });
   } catch (err: any) {
     return res.status(500).json({ error: err.message || 'Failed to fetch product' });
@@ -99,37 +109,88 @@ export async function getProductById(req: Request, res: Response) {
 }
 
 export async function createProduct(req: Request, res: Response) {
+  res.setHeader('Cache-Control', 'private, no-store, max-age=0');
   try {
     const db = await getDatabaseProvider();
-    if (req.body.sku) {
-      await connectToDatabase();
-      const sanitizedSku = String(req.body.sku).trim().toUpperCase();
-      req.body.sku = sanitizedSku;
-      const existing = await ProductModel.findOne({ sku: sanitizedSku })
+    await connectToDatabase();
+
+    const rawBody = req.body && typeof req.body === 'object' ? { ...req.body } : {};
+    const trimmedName = typeof rawBody.name === 'string' ? rawBody.name.trim() : '';
+    if (!trimmedName) {
+      return res.status(400).json({ error: 'Product Title / Name is required.' });
+    }
+    rawBody.name = trimmedName;
+
+    const rawSlug = typeof rawBody.slug === 'string' ? rawBody.slug.trim() : '';
+    const normalizedSlug = (rawSlug || trimmedName)
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, '-')
+      .replace(/(^-|-$)/g, '');
+    if (!normalizedSlug) {
+      return res.status(400).json({ error: 'A valid product URL slug is required.' });
+    }
+    rawBody.slug = normalizedSlug;
+
+    const trimmedDescription = typeof rawBody.description === 'string' ? rawBody.description.trim() : '';
+    if (!trimmedDescription) {
+      return res.status(400).json({ error: 'Product Description is required.' });
+    }
+    rawBody.description = trimmedDescription;
+
+    const parsedPrice = Number(rawBody.price);
+    if (!Number.isFinite(parsedPrice) || parsedPrice <= 0) {
+      return res.status(400).json({ error: 'Selling Price must be greater than 0.' });
+    }
+    rawBody.price = parsedPrice;
+
+    const parsedCompareAt = Number(rawBody.compareAtPrice);
+    rawBody.compareAtPrice =
+      Number.isFinite(parsedCompareAt) && parsedCompareAt >= 0 ? parsedCompareAt : parsedPrice;
+
+    const parsedStock = Number(rawBody.stock);
+    rawBody.stock = Number.isFinite(parsedStock) && parsedStock >= 0 ? Math.floor(parsedStock) : 0;
+
+    rawBody.isPublished = typeof rawBody.isPublished === 'boolean' ? rawBody.isPublished : true;
+    rawBody.isFeatured = Boolean(rawBody.isFeatured);
+    rawBody.isComingSoon = Boolean(rawBody.isComingSoon);
+
+    if (rawBody.sku) {
+      const sanitizedSku = String(rawBody.sku).trim().toUpperCase();
+      rawBody.sku = sanitizedSku;
+      const existingSku = await ProductModel.findOne({ sku: sanitizedSku })
         .collation({ locale: 'en', strength: 2 })
         .select('_id')
         .lean();
-      if (existing) {
+      if (existingSku) {
         return res.status(400).json({
           error: `Product Code (SKU) "${sanitizedSku}" is already assigned to another product.`,
         });
       }
     }
-    const imageValidationError = sanitizeIncomingProductImages(req.body);
+
+    const existingSlug = await ProductModel.findOne({ slug: normalizedSlug }).select('_id').lean();
+    if (existingSlug) {
+      return res.status(400).json({
+        error: `Product with URL slug "${normalizedSlug}" already exists.`,
+      });
+    }
+
+    const imageValidationError = sanitizeIncomingProductImages(rawBody);
     if (imageValidationError) {
       return res.status(400).json({ error: imageValidationError });
     }
-    const newProduct = await db.createProduct(req.body);
+
+    const newProduct = await db.createProduct(rawBody as any);
     return res.status(201).json({ product: newProduct });
   } catch (err: any) {
     if (isSkuDuplicateError(err)) {
       return res.status(400).json({
-        error: `Product Code (SKU) "${req.body.sku || ''}" is already assigned to another product.`,
+        error: `Product Code (SKU) "${req.body?.sku || ''}" is already assigned to another product.`,
       });
     }
     if (isSlugDuplicateError(err)) {
       return res.status(400).json({
-        error: `Product with URL slug "${req.body.slug || ''}" already exists.`,
+        error: `Product with URL slug "${req.body?.slug || ''}" already exists.`,
       });
     }
     return res.status(err.status || 400).json({ error: err.message || 'Failed to create product' });
@@ -137,6 +198,7 @@ export async function createProduct(req: Request, res: Response) {
 }
 
 export async function updateProduct(req: Request, res: Response) {
+  res.setHeader('Cache-Control', 'private, no-store, max-age=0');
   try {
     const db = await getDatabaseProvider();
     const id = req.params.id;
@@ -223,6 +285,7 @@ export async function updateProduct(req: Request, res: Response) {
 }
 
 export async function deleteProduct(req: Request, res: Response) {
+  res.setHeader('Cache-Control', 'private, no-store, max-age=0');
   try {
     const db = await getDatabaseProvider();
     const success = await db.deleteProduct(req.params.id);

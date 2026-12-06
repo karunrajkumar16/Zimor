@@ -161,6 +161,9 @@ function triggerStorefrontRevalidation(
     if (mutatedSlug) {
       revalidatePath(`/product/${mutatedSlug}`);
     }
+    if (clean.startsWith('products')) {
+      revalidatePath('/sitemap.xml');
+    }
     if (isContentMutation) {
       revalidatePath('/about');
     }

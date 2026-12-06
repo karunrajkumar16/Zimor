@@ -31,7 +31,7 @@ ZIMOR WORLD may collect personal information in the following ways:
 
 Through Our Website: When you create an account, place an order, subscribe to our newsletter, contact customer support or interact with our website.
 
-Through Direct Communication: When you contact us through email, telephone, WhatsApp, social media or other communication channels.
+Through Direct Communication: When you contact us through email, WhatsApp, social media or other communication channels.
 
 From Third Parties: We may receive relevant information from payment providers, delivery partners, advertising partners, social media platforms and other service providers.
 
@@ -163,7 +163,7 @@ Brand: ZIMOR WORLD
 
 Email: care@zimorworld.com
 
-Phone: +91 86046 47888
+WhatsApp: https://wa.me/918604647888
 
 Business Address: Shivdaspur, Manduadih, Varanasi, Uttar Pradesh - 221103
 

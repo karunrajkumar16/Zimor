@@ -569,7 +569,7 @@ export const Header: React.FC = () => {
                               <p className="font-primary text-[13px] font-medium text-ink group-hover:text-[#25D366] transition-colors">
                                 WhatsApp
                               </p>
-                              <p className="text-[11px] text-ink-muted truncate">+91 86046 47888</p>
+                              <p className="text-[11px] text-ink-muted truncate">Chat on WhatsApp</p>
                             </div>
                           </a>
 

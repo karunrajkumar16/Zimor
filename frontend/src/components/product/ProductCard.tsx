@@ -13,12 +13,14 @@ interface ProductCardProps {
   onQuickView?: (product: Product) => void;
   priority?: boolean;
   columns?: 2 | 3 | 4;
+  collectionCompact?: boolean;
 }
 
 export const ProductCard: React.FC<ProductCardProps> = ({
   product,
   priority = false,
   columns = 4,
+  collectionCompact = false,
 }) => {
   const { isInWishlist, toggleWishlist } = useWishlist();
   const [selectedImageIndex, setSelectedImageIndex] = useState(0);
@@ -48,7 +50,11 @@ export const ProductCard: React.FC<ProductCardProps> = ({
   return (
     <div className="group flex flex-col relative bg-transparent">
       {/* Frameless Studio Image Canvas */}
-      <div className="relative w-full aspect-[4/5] bg-white overflow-hidden flex items-center justify-center">
+      <div
+        className={`relative w-full ${
+          collectionCompact ? 'aspect-[3/4] bg-[#D9D8D8]' : 'aspect-[4/5] bg-white'
+        } overflow-hidden flex items-center justify-center`}
+      >
         <Link href={`/product/${product.slug}`} className="block w-full h-full relative" aria-label={`View ${product.name}`}>
           <Image
             src={product.images?.[selectedImageIndex]?.url || product.images?.[0]?.url || DEFAULT_PRODUCT_MEDIA_URL}
@@ -59,12 +65,15 @@ export const ProductCard: React.FC<ProductCardProps> = ({
             loading={priority ? 'eager' : 'lazy'}
             decoding="async"
             sizes={
-              columns === 2
-                ? '(max-width: 640px) 48vw, 50vw'
-                : '(max-width: 640px) 48vw, (max-width: 1024px) 33vw, 25vw'
+              collectionCompact
+                ? '(max-width: 767px) 64vw, 270px'
+                : columns === 2
+                  ? '(max-width: 640px) 48vw, 50vw'
+                  : '(max-width: 640px) 48vw, (max-width: 1024px) 33vw, 25vw'
             }
-            className={`object-contain p-3 sm:p-5 lg:p-6 ${product.isComingSoon ? 'filter blur-[7px] scale-105' : ''
-              }`}
+            className={`${
+              collectionCompact ? 'object-cover object-center p-0' : 'object-contain p-3 sm:p-5 lg:p-6'
+            } ${product.isComingSoon ? 'filter blur-[7px] scale-105' : ''}`}
           />
         </Link>
 
@@ -87,14 +96,13 @@ export const ProductCard: React.FC<ProductCardProps> = ({
           aria-label={inWishlist ? 'Remove from wishlist' : 'Add to wishlist'}
         >
           <Heart
-            className={`w-4 h-4 stroke-[1.4] transition-all ${inWishlist ? 'fill-black text-black' : 'text-ink/80 hover:text-ink'
-              }`}
+            className={`w-4 h-4 stroke-[1.4] transition-all ${inWishlist ? 'fill-black text-black' : 'text-ink/80 hover:text-ink'}`}
           />
         </button>
       </div>
 
       {/* Details Container Below Image — Clean Typographic Hierarchy */}
-      <div className="pt-2.5 sm:pt-3 space-y-1">
+      <div className={collectionCompact ? 'pt-2 sm:pt-2.5 space-y-0.5' : 'pt-2.5 sm:pt-3 space-y-1'}>
         {/* Line 1: Product Name */}
         <Link
           href={`/product/${product.slug}`}
@@ -114,7 +122,7 @@ export const ProductCard: React.FC<ProductCardProps> = ({
             </span>
           )}
           {!product.isComingSoon && discountPercent > 0 && (
-            <span className="text-[10.5px] sm:text-[11px] font-medium text-ink-muted">
+            <span className="text-[10.5px] sm:text-[11px] font-medium text-ink-muted whitespace-nowrap">
               ({discountPercent}% off)
             </span>
           )}

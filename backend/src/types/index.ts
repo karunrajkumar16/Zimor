@@ -77,7 +77,7 @@ export interface Product {
   description: string;
   price: number;
   compareAtPrice: number;
-  category: 'tote-bags' | 'laptop-bags' | 'shoulder-bags';
+  category: 'tote-bags' | 'laptop-bags' | 'shoulder-bags' | 'handbags' | 'crossbody' | string;
   categoryLabel: string;
   sku?: string;
   sizes: string[];

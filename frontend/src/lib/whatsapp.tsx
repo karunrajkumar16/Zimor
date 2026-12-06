@@ -5,10 +5,10 @@ import { usePathname } from 'next/navigation';
 import { useProducts } from '@/context/ProductContext';
 
 /**
- * ZIMOR WhatsApp Click to Chat Configuration and Utilities
+ * ZIMOR Official Customer Care WhatsApp Click to Chat Configuration and Utilities
  */
 export const DEFAULT_WHATSAPP_PHONE = '918604647888';
-export const SUPPORT_WHATSAPP_PHONE = '918953696928';
+export const SUPPORT_WHATSAPP_PHONE = '918604647888';
 
 export const DEFAULT_ENQUIRY_MESSAGE =
   'Hello ZIMOR Team, I’m interested in your products and would like to know more. Could you please assist me with my enquiry?';

@@ -25,20 +25,20 @@ export const DEFAULT_REELS: ReelItem[] = [
     productSlug: 'zimor-classic-shoulder-bag',
   },
   {
-    id: 'video-3',
-    title: 'Effortless Workday Carry',
-    videoUrl: '/media/video/v1795527171/zimor/reels/reel-3.mp4',
-    posterUrl: '/media/image/v1795527173/zimor/reels/poster-3.webp',
-    instagramUrl: 'https://www.instagram.com/reel/DdeBTWksCJM/',
-    productSlug: 'zimor-rabota-tote',
-  },
-  {
     id: 'video-4',
     title: 'The Entire Day Packed',
     videoUrl: '/media/video/v1795527175/zimor/reels/reel-4.mp4',
     posterUrl: '/media/image/v1795527176/zimor/reels/poster-4.webp',
     instagramUrl: 'https://www.instagram.com/reel/DehSFkxvmew/',
     productSlug: 'zimor-delo-tote-noir',
+  },
+  {
+    id: 'video-3',
+    title: 'Effortless Workday Carry',
+    videoUrl: '/media/video/v1795527171/zimor/reels/reel-3.mp4',
+    posterUrl: '/media/image/v1795527173/zimor/reels/poster-3.webp',
+    instagramUrl: 'https://www.instagram.com/reel/DdeBTWksCJM/',
+    productSlug: 'zimor-rabota-tote',
   },
   {
     id: 'video-5',

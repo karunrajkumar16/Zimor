@@ -100,7 +100,7 @@ const ShoppableVideoCard = memo<ShoppableVideoCardProps>(({
   return (
     <div
       ref={cardRef}
-      className="group relative flex-none w-[205px] sm:w-[240px] md:w-[260px] aspect-[9/16] rounded-xl overflow-hidden bg-neutral-900 shadow-sm snap-start select-none transform-gpu isolate border border-line/40"
+      className="group relative flex-none w-[68vw] min-w-[236px] max-w-[268px] sm:w-[240px] md:w-[260px] aspect-[9/16] rounded-xl overflow-hidden bg-neutral-900 shadow-sm snap-start select-none transform-gpu isolate border border-line/40"
       style={{
         contain: 'paint layout',
         contentVisibility: 'auto',
@@ -216,6 +216,7 @@ export const ShopByVideo: React.FC<ShopByVideoProps> = ({
     Array.isArray(initialReels) ? initialReels : []
   );
   const [isLoadingReels, setIsLoadingReels] = useState(initialReels === undefined);
+  const [activeMobileIndex, setActiveMobileIndex] = useState(0);
   const scrollContainerRef = useRef<HTMLDivElement>(null);
 
   // Fetch dynamic shoppable reels only when not already hydrated by SSR
@@ -277,6 +278,29 @@ export const ShopByVideo: React.FC<ShopByVideoProps> = ({
     scrollContainerRef.current.scrollBy({ left: offset, behavior: 'smooth' });
   };
 
+  const handleTrackScroll = () => {
+    const el = scrollContainerRef.current;
+    if (!el || !el.firstElementChild) return;
+    const firstCard = el.firstElementChild as HTMLElement;
+    const step = firstCard.offsetWidth + 12;
+    if (step > 0) {
+      const idx = Math.min(
+        Math.max(0, shoppableVideos.length - 1),
+        Math.round(el.scrollLeft / step)
+      );
+      setActiveMobileIndex(idx);
+    }
+  };
+
+  const scrollToReel = (index: number) => {
+    const el = scrollContainerRef.current;
+    if (!el) return;
+    const target = el.children[index] as HTMLElement | undefined;
+    if (target) {
+      el.scrollTo({ left: Math.max(0, target.offsetLeft - 16), behavior: 'smooth' });
+    }
+  };
+
   const addedTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   useEffect(() => {
     return () => {
@@ -305,7 +329,7 @@ export const ShopByVideo: React.FC<ShopByVideoProps> = ({
 
   return (
     <section
-      className="py-10 sm:py-14 lg:py-16 bg-white select-none overflow-hidden content-auto"
+      className="py-10 sm:py-14 lg:py-16 bg-white select-none overflow-x-clip content-auto"
       aria-label="Shop by Video"
     >
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
@@ -349,10 +373,11 @@ export const ShopByVideo: React.FC<ShopByVideoProps> = ({
           </div>
         </div>
 
-        {/* Mobile-Optimized Horizontal Carousel */}
+        {/* Mobile-Optimized Horizontal Swipeable Carousel */}
         <div
           ref={scrollContainerRef}
-          className="flex overflow-x-auto snap-x snap-mandatory scroll-smooth no-scrollbar gap-3 sm:gap-4 md:gap-5 pb-3 -mx-4 px-4 sm:mx-0 sm:px-0"
+          onScroll={handleTrackScroll}
+          className="flex overflow-x-auto overflow-y-hidden snap-x snap-mandatory no-scrollbar gap-3 sm:gap-4 md:gap-5 pb-3 -mx-4 px-4 scroll-px-4 sm:mx-0 sm:px-0 sm:scroll-px-0"
           style={{
             scrollbarWidth: 'none',
             msOverflowStyle: 'none',
@@ -366,7 +391,7 @@ export const ShopByVideo: React.FC<ShopByVideoProps> = ({
             ? Array.from({ length: 4 }).map((_, idx) => (
               <div
                 key={`video-skeleton-${idx}`}
-                className="flex-none w-[205px] sm:w-[240px] md:w-[260px] aspect-[9/16] rounded-xl bg-canvas-card animate-pulse border border-line/40"
+                className="flex-none w-[68vw] min-w-[236px] max-w-[268px] sm:w-[240px] md:w-[260px] aspect-[9/16] rounded-xl bg-canvas-card animate-pulse border border-line/40 snap-start"
               />
             ))
             : shoppableVideos.map((item) => (
@@ -378,6 +403,23 @@ export const ShopByVideo: React.FC<ShopByVideoProps> = ({
               />
             ))}
         </div>
+
+        {/* Mobile Carousel Position Indicators */}
+        {shoppableVideos.length > 1 && (
+          <div className="flex sm:hidden items-center justify-center gap-1.5 mt-1.5">
+            {shoppableVideos.map((item, idx) => (
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => scrollToReel(idx)}
+                className={`h-1 transition-all duration-300 rounded-full ${
+                  activeMobileIndex === idx ? 'w-6 bg-ink' : 'w-1.5 bg-line hover:bg-ink-muted'
+                }`}
+                aria-label={`View video ${idx + 1}: ${item.title}`}
+              />
+            ))}
+          </div>
+        )}
       </div>
     </section>
   );
