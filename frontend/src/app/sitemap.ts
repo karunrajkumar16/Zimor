@@ -64,6 +64,8 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     },
   ];
 
+  const baseCategories = ['tote-bags', 'laptop-bags', 'shoulder-bags'];
+  let categoryRoutes: MetadataRoute.Sitemap = [];
   let productRoutes: MetadataRoute.Sitemap = [];
   try {
     const { products } = await getStorefrontCatalogServer();
@@ -79,8 +81,30 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
         };
       });
     }
+    const activeExtraCats = Array.from(
+      new Set(
+        published
+          .map((p) => (p.category || '').trim().toLowerCase())
+          .filter((slug) => Boolean(slug) && !baseCategories.includes(slug))
+      )
+    );
+    categoryRoutes = [...baseCategories, ...activeExtraCats].map((slug) => ({
+      url: buildCanonicalUrl(`/category/${slug}`),
+      lastModified: now,
+      changeFrequency: 'weekly' as const,
+      priority: 0.85,
+    }));
   } catch {
     // Fall back safely during offline builds
+  }
+
+  if (categoryRoutes.length === 0) {
+    categoryRoutes = baseCategories.map((slug) => ({
+      url: buildCanonicalUrl(`/category/${slug}`),
+      lastModified: now,
+      changeFrequency: 'weekly' as const,
+      priority: 0.85,
+    }));
   }
 
   if (productRoutes.length === 0) {
@@ -92,5 +116,5 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     }));
   }
 
-  return [...staticRoutes, ...productRoutes];
+  return [...staticRoutes, ...categoryRoutes, ...productRoutes];
 }

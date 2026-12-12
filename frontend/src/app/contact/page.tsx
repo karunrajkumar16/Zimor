@@ -196,7 +196,7 @@ export default function ContactPage() {
                 {/* Informative Guidance */}
                 <div className="space-y-2 text-xs sm:text-[12.5px] text-[#555555] leading-relaxed pt-3 border-t border-line/80 mb-6">
                   <p>
-                    <strong className="text-black font-medium">Best for:</strong> Real-time product consultations, 15.6" laptop fit verification, immediate order status, and leather aftercare advice.
+                    <strong className="text-black font-medium">Best for:</strong> Real-time product consultations, up to 16" laptop fit verification, immediate order status, and leather aftercare advice.
                   </p>
                   <p className="text-[11.5px] text-[#777777]">
                     • Direct chat with our client support team

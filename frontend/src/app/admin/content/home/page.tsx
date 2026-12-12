@@ -88,7 +88,7 @@ export default function AdminContentHomePage() {
     heading: 'In the Spotlight',
     leadText: '',
     supportingText: '',
-    badges: ['Cruelty-Free Craft', '15.6" Tech Protection', 'Crafted in India'],
+    badges: ['Cruelty-Free Craft', 'Up to 16" Tech Protection', 'Crafted in India'],
     ctaText: 'The Zimor Story',
     ctaLink: '/about',
     frames: [],
@@ -169,7 +169,7 @@ export default function AdminContentHomePage() {
             heroSlides,
             reels,
             announcement: announcement || {
-              text: 'Complimentary Express Shipping Across India · 100% Secure Checkout',
+              text: 'Free Standard Shipping on orders ₹2,000 and above · 100% Secure Checkout',
               enabled: true,
             },
             lifestyle,

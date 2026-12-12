@@ -930,7 +930,7 @@ export default function PolicyPage() {
             Zimor Policies &amp; Care
           </h1>
           <p className="font-secondary text-xs sm:text-sm text-[#333333] leading-relaxed max-w-xl mx-auto">
-            Essential guidelines governing shipping across India, cancellations, 7-day returns, warranty protection, and product care.
+            Essential guidelines governing shipping across India, cancellations, 24-hour defect/damage returns and exchanges, warranty protection, and product care.
           </p>
 
           {/* Quick Legal Documents Navigation */}

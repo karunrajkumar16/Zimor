@@ -13,15 +13,8 @@ import {
 export const metadata: Metadata = buildPageMetadata({
   title: 'Handbag Sizing, Laptop Fit, Shipping & Care FAQs — Zimor World',
   description:
-    'Answers to common questions about Zimor World handbags: choosing between tote and shoulder bags, 15.6-inch laptop compatibility, India shipping, returns, 6-month warranty, and bag care.',
+    'Answers to common questions about Zimor World handbags: choosing between work tote bags and shoulder bags, laptop compatibility up to 16 inches, India shipping, returns, 6-month warranty, and bag care.',
   path: '/faq',
-  keywords: [
-    'Zimor World FAQ',
-    'tote bag vs shoulder bag',
-    '15.6 inch laptop tote India',
-    'handbag care guide',
-    'Zimor World shipping returns',
-  ],
 });
 
 export default function FAQPage() {
@@ -134,9 +127,9 @@ export default function FAQPage() {
             <p className="text-[10px] uppercase tracking-[0.2em] text-black font-primary font-medium">
               CLIENT SERVICES
             </p>
-            <h3 className="font-primary text-lg sm:text-xl font-medium text-black">
+            <h2 className="font-primary text-lg sm:text-xl font-medium text-black">
               Still Have Questions?
-            </h3>
+            </h2>
             <p className="font-secondary text-xs sm:text-sm text-[#333333] leading-relaxed">
               Our customer support team is available 24×7 to assist you with order inquiries, product sizing, or personal styling advice.
             </p>

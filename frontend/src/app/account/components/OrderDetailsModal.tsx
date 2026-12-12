@@ -559,7 +559,11 @@ export const OrderDetailsModal: React.FC<OrderDetailsModalProps> = ({
                 )}
                 <div className="flex justify-between">
                   <span>Shipping:</span>
-                  <span className="font-medium text-emerald-700">Complimentary Express</span>
+                  {(order.shippingFee || 0) > 0 ? (
+                    <span className="font-medium text-[#000000]">₹{order.shippingFee!.toLocaleString('en-IN')}</span>
+                  ) : (
+                    <span className="font-medium text-emerald-700">Free Standard Shipping</span>
+                  )}
                 </div>
                 <div className="flex justify-between pt-1 border-t border-[#000000]/10 font-bold text-sm text-[#000000]">
                   <span>Total Paid:</span>

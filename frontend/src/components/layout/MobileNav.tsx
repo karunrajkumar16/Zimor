@@ -92,12 +92,21 @@ export const MobileNav: React.FC<MobileNavProps> = ({ isOpen, onClose }) => {
     }
   };
 
-  const bagCategories = categories.length > 0
-    ? categories.filter((c) => !['everyday', 'work', 'travel'].includes(c.slug))
-    : [
-        { slug: 'tote-bags', name: 'Tote Bags' },
-        { slug: 'shoulder-bags', name: 'Shoulder Bags' },
-      ];
+  const bagCategories = (() => {
+    const canonicalOrder = [
+      { slug: 'tote-bags', name: 'Tote Bags' },
+      { slug: 'laptop-bags', name: 'Laptop Bags' },
+      { slug: 'shoulder-bags', name: 'Shoulder Bags' },
+    ];
+    const apiFiltered = categories.filter((c) => !['everyday', 'work', 'travel'].includes(c.slug));
+    const merged = [...canonicalOrder];
+    for (const c of apiFiltered) {
+      if (!merged.some((m) => m.slug === c.slug)) {
+        merged.push({ slug: c.slug, name: c.name });
+      }
+    }
+    return merged;
+  })();
 
   const SECTIONS: NavSection[] = [
     {
@@ -108,7 +117,7 @@ export const MobileNav: React.FC<MobileNavProps> = ({ isOpen, onClose }) => {
         { label: `View All Workbags (${products.length || 6})`, href: '/shop', isFeatured: true },
         ...bagCategories.map((cat) => ({
           label: cat.name,
-          href: `/shop?category=${cat.slug}`,
+          href: `/category/${cat.slug}`,
         })),
       ],
     },
@@ -314,11 +323,11 @@ export const MobileNav: React.FC<MobileNavProps> = ({ isOpen, onClose }) => {
         <div className="p-4 bg-[#f8f8f8] border-t border-[#b4b4b4]/30 space-y-2">
           <div className="flex items-center gap-2 text-[#333333]">
             <Truck className="w-3.5 h-3.5 stroke-[1.5] text-[#000000] shrink-0" />
-            <span className="text-[11px] font-medium">Free Express Shipping across India</span>
+            <span className="text-[11px] font-medium">Free Standard Shipping on orders ₹2,000 and above</span>
           </div>
           <div className="flex items-center gap-2 text-[#333333]">
             <ShieldCheck className="w-3.5 h-3.5 stroke-[1.5] text-[#000000] shrink-0" />
-            <span className="text-[11px] font-medium">7-Day Easy Returns & Exchange</span>
+            <span className="text-[11px] font-medium">24-Hour Defect Return &amp; Exchange Support</span>
           </div>
 
           {/* Social Media Links with Brand Hover Colors */}

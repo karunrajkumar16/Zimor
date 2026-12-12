@@ -35,7 +35,7 @@ export const STATIC_HERO_SLIDES: HeroSlide[] = [
     badge: 'PERMANENT ATELIER COLLECTION',
     title: 'ARCHITECTURAL FORM.\nEVERYDAY PURPOSE.',
     subtitle:
-      'Discover our permanent collection of six sculptural silhouettes engineered with 15.6" laptop compartments.',
+      'Discover our permanent collection of structured silhouettes engineered with laptop compartments fitting up to 16 inches.',
     image: '',
     ctaText: 'Shop Collection',
     ctaLink: '/shop',
@@ -47,7 +47,7 @@ export const STATIC_HERO_SLIDES: HeroSlide[] = [
     badge: 'NEW ATELIER EDITION',
     title: 'TIMELESS LUXURY.\nMINIMALIST PURSUIT.',
     subtitle:
-      'Engineered with 15.6" padded protection and solid brass hardware for seamless boardroom transitions.',
+      'Engineered with padded protection for laptops up to 16 inches and solid brass hardware for seamless boardroom transitions.',
     image: '',
     ctaText: 'Shop Totes',
     ctaLink: '/shop?category=tote-bags',

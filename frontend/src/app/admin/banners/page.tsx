@@ -42,7 +42,7 @@ const CURATED_BANNER_PRESETS = [
     url: '/media/image/v1794917825/zimor/banners/hero-first-edit.webp',
   },
   {
-    title: 'Our Most-Loved Tote — Delo 15.6" Laptop Tote',
+    title: 'Our Most-Loved Tote — Delo Laptop Tote (Up to 16")',
     category: 'Executive Edit',
     url: '/media/image/v1794917826/zimor/banners/hero-most-loved-tote.webp',
   },
@@ -95,7 +95,7 @@ export default function AdminHeroBannersPage() {
       badge: 'PERMANENT ATELIER COLLECTION',
       title: 'ARCHITECTURAL FORM.\nEVERYDAY PURPOSE.',
       subtitle:
-        'Discover our permanent collection of six sculptural products engineered with 15.6" laptop compartments.',
+        'Discover our permanent collection of structured silhouettes engineered with laptop compartments fitting up to 16 inches.',
       image:
         '/media/image/v1794917825/zimor/banners/hero-first-edit.webp',
       ctaText: 'Shop Collection',
@@ -107,7 +107,7 @@ export default function AdminHeroBannersPage() {
       badge: 'NEW ATELIER EDITION',
       title: 'TIMELESS LUXURY.\nMINIMALIST PURSUIT.',
       subtitle:
-        'Engineered with 15.6" padded protection and solid brass accents for seamless boardroom transitions.',
+        'Engineered with padded protection for laptops up to 16 inches and solid brass accents for seamless boardroom transitions.',
       image:
         '/media/image/v1794917826/zimor/banners/hero-most-loved-tote.webp',
       ctaText: 'Shop Totes',

@@ -69,15 +69,15 @@ export const FAQS: FAQItem[] = [
     id: 'laptop-fit',
     question: 'Which ZIMOR tote bag is best for carrying a laptop to the office?',
     answer:
-      'Both of our structured work totes accommodate laptops: the ZIMOR Delo Tote fits laptops up to 15.6 inches with quick-access front and back zip pockets plus a detachable wristlet pouch, while the ZIMOR Rabota Tote fits up to 15-inch laptops with an adjustable detachable sling strap and matching cosmetic pouch.',
+      'Both of our structured work totes accommodate laptops up to 16 inches: the ZIMOR Delo Tote pairs organized interior compartments with front and back quick-access zip pockets plus a detachable wristlet pouch, while the ZIMOR Rabota Tote features a padded laptop compartment, adjustable detachable sling strap, and matching cosmetic pouch.',
     actionText: 'Compare Office & Laptop Totes',
-    actionHref: '/shop?category=tote-bags',
+    actionHref: '/category/tote-bags',
   },
   {
     id: 'tote-vs-shoulder',
     question: 'Should I choose a tote bag or a crescent shoulder bag for daily use?',
     answer:
-      'Choose a structured tote bag (Delo or Rabota, 40 cm × 30 cm × 15 cm) when carrying a laptop, diary, and full workday essentials. Choose the ZIMOR Classic Shoulder Bag (26 cm × 19 cm × 9.5 cm) when you prefer a lightweight underarm silhouette for a smartphone, wallet, Kindle or iPad mini, and everyday outings.',
+      'Choose a structured tote bag (Delo or Rabota, 40 cm × 30 cm × 15 cm) when carrying a laptop, diary, and full workday essentials. Choose the ZIMOR Classic Shoulder Bag (27 cm × 25 cm × 8 cm) when you prefer a lightweight underarm silhouette for a smartphone, wallet, Kindle or iPad mini, and everyday outings.',
     actionText: 'Explore Classic Shoulder Bag',
     actionHref: '/product/zimor-classic-shoulder-bag',
   },

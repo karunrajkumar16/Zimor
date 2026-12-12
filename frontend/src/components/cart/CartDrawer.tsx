@@ -79,7 +79,13 @@ export const CartDrawer: React.FC = () => {
           {/* Shipping Benefit Banner */}
           <div className="bg-[#f8f8f8] border-b border-[#b4b4b4]/30 px-4 py-2.5 text-center text-xs text-black font-medium flex items-center justify-center gap-2">
             <span className="w-2 h-2 rounded-full bg-black animate-pulse" />
-            <span>You've unlocked <strong>FREE Express Shipping</strong> across India!</span>
+            <span>
+              {subtotal >= 2000 ? (
+                <>You&apos;ve unlocked <strong>Free Standard Shipping</strong> on this order!</>
+              ) : (
+                <><strong>Free Standard Shipping</strong> on orders ₹2,000 and above</>
+              )}
+            </span>
           </div>
 
           {/* Cart Items List */}

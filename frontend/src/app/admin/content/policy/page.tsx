@@ -80,7 +80,7 @@ export default function AdminContentPolicyPage() {
         <div>
           <h1 className="text-xl sm:text-2xl font-bold tracking-tight">Policy Guidelines CMS</h1>
           <p className={`text-xs mt-1 ${isDark ? 'text-[#B4B4B4]' : 'text-[#5A534E]'}`}>
-            Shipping terms, 7-day exchange window, craftsmanship warranty, and aftercare rules.
+            Shipping terms, 24-hour defect return and exchange window, craftsmanship warranty, and aftercare rules.
           </p>
         </div>
         <button
@@ -188,10 +188,10 @@ export default function AdminContentPolicyPage() {
                 />
               </div>
               <div>
-                <label className={`block mb-1 font-medium ${isDark ? 'text-[#B4B4B4]' : 'text-[#5A534E]'}`}>Complimentary Shipping Threshold</label>
+                <label className={`block mb-1 font-medium ${isDark ? 'text-[#B4B4B4]' : 'text-[#5A534E]'}`}>Free Standard Shipping Threshold</label>
                 <input
                   type="text"
-                  value={content.shipping?.threshold || 'All Prepaid Orders Nationwide'}
+                  value={content.shipping?.threshold || 'Orders ₹2,000 and above'}
                   onChange={(e) =>
                     setContent({
                       ...content,
@@ -220,7 +220,7 @@ export default function AdminContentPolicyPage() {
 
           {/* Returns & Exchange */}
           <div className={`rounded-lg p-5 space-y-4 border ${cardBg}`}>
-            <h2 className="text-base font-semibold">7-Day Return &amp; Exchange Window</h2>
+            <h2 className="text-base font-semibold">24-Hour Defect Return &amp; Exchange Window</h2>
             <div className="text-xs">
               <label className={`block mb-1 font-medium ${isDark ? 'text-[#B4B4B4]' : 'text-[#5A534E]'}`}>Return Eligibility Requirements</label>
               <textarea
@@ -237,11 +237,11 @@ export default function AdminContentPolicyPage() {
             </div>
           </div>
 
-          {/* Master Craftsmanship Warranty */}
+          {/* Hardware Warranty */}
           <div className={`rounded-lg p-5 space-y-4 border ${cardBg}`}>
-            <h2 className="text-base font-semibold">Master Craftsmanship Warranty</h2>
+            <h2 className="text-base font-semibold">6-Month Hardware Warranty</h2>
             <div className="text-xs">
-              <label className={`block mb-1 font-medium ${isDark ? 'text-[#B4B4B4]' : 'text-[#5A534E]'}`}>1-Year Hardware &amp; Stitching Warranty</label>
+              <label className={`block mb-1 font-medium ${isDark ? 'text-[#B4B4B4]' : 'text-[#5A534E]'}`}>6-Month Hardware Warranty Details</label>
               <textarea
                 rows={4}
                 value={content.warranty?.details || ''}

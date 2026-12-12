@@ -93,7 +93,13 @@ export default function CartPage() {
               {/* Shipping Highlight */}
               <div className="p-3.5 bg-[#f8f8f8] border border-[#b4b4b4]/30 rounded flex items-center gap-3 text-xs text-black font-medium">
                 <Truck className="w-4 h-4 text-black shrink-0" />
-                <span>You qualify for <strong>FREE Express Shipping</strong> across India!</span>
+                <span>
+                  {subtotal >= 2000 ? (
+                    <>You qualify for <strong>Free Standard Shipping</strong> on this order!</>
+                  ) : (
+                    <><strong>Free Standard Shipping</strong> on orders ₹2,000 and above</>
+                  )}
+                </span>
               </div>
 
               {/* Items List */}
@@ -289,7 +295,7 @@ export default function CartPage() {
                 </div>
                 <div className="flex items-center gap-2">
                   <RefreshCw className="w-3.5 h-3.5 text-black" />
-                  <span>7-Day Return Policy with Doorstep Pickup</span>
+                  <span>24-Hour Defect Return &amp; Exchange Reporting</span>
                 </div>
                 <div className="flex items-center gap-2">
                   <Truck className="w-3.5 h-3.5 text-black" />

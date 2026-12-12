@@ -147,7 +147,7 @@ export const Header: React.FC = () => {
     };
   }, [pathname]);
 
-  const isShopActive = pathname === '/shop' && !isProfessionActive;
+  const isShopActive = (pathname === '/shop' || pathname.startsWith('/category/')) && !isProfessionActive;
 
   const handleShopBagsClick = (e: React.MouseEvent) => {
     if (pathname === '/shop') {
@@ -314,16 +314,26 @@ export const Header: React.FC = () => {
                           >
                             All Handbags
                           </Link>
-                          {(categories.length > 0
-                            ? categories.filter((c) => !['everyday', 'work', 'travel'].includes(c.slug))
-                            : [
-                                { slug: 'tote-bags', name: 'Tote Bags' },
-                                { slug: 'shoulder-bags', name: 'Shoulder Bags' },
-                              ]
-                          ).map((cat) => (
+                          {(() => {
+                            const canonicalOrder = [
+                              { slug: 'tote-bags', name: 'Tote Bags' },
+                              { slug: 'laptop-bags', name: 'Laptop Bags' },
+                              { slug: 'shoulder-bags', name: 'Shoulder Bags' },
+                            ];
+                            const apiFiltered = categories.filter(
+                              (c) => !['everyday', 'work', 'travel'].includes(c.slug)
+                            );
+                            const merged = [...canonicalOrder];
+                            for (const c of apiFiltered) {
+                              if (!merged.some((m) => m.slug === c.slug)) {
+                                merged.push({ slug: c.slug, name: c.name });
+                              }
+                            }
+                            return merged;
+                          })().map((cat) => (
                             <Link
                               key={cat.slug}
-                              href={`/shop?category=${cat.slug}`}
+                              href={`/category/${cat.slug}`}
                               onClick={() => setIsShopHovered(false)}
                               className="header-dropdown-link font-primary text-[13px] font-medium text-ink/80 hover:text-ink hover:underline underline-offset-4 transition-all block py-1"
                             >

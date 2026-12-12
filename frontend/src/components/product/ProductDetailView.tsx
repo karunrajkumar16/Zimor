@@ -333,7 +333,7 @@ export function ProductDetailView({
           <span>/</span>
           <Link href="/shop" className="hover:text-ink transition-colors">Shop Bags</Link>
           <span>/</span>
-          <Link href={`/shop?category=${product.category}`} className="hover:text-ink transition-colors">
+          <Link href={`/category/${product.category}`} className="hover:text-ink transition-colors">
             {product.categoryLabel}
           </Link>
           <span>/</span>
@@ -401,7 +401,7 @@ export function ProductDetailView({
                 ) : null}
               </div>
               <p className="text-[11px] text-ink-muted">
-                Inclusive of all taxes. Free express shipping across India.
+                Inclusive of all taxes. Free Standard Shipping on orders ₹2,000 and above.
               </p>
             </div>
 
@@ -532,9 +532,9 @@ export function ProductDetailView({
 
             {/* Delivery Details with Pincode Check (Benchmark Screenshot 1) */}
             <div className="pt-3 border-t border-line">
-              <h3 className="text-xs sm:text-sm font-semibold text-ink mb-2 font-primary">
+              <h2 className="text-xs sm:text-sm font-semibold text-ink mb-2 font-primary">
                 Delivery Details
-              </h3>
+              </h2>
               <form onSubmit={handleCheckPincode} className="flex">
                 <input
                   type="text"
@@ -558,7 +558,7 @@ export function ProductDetailView({
               {pincodeStatus === 'valid' && (
                 <p className="mt-2 text-xs text-emerald-700 flex items-center gap-1.5 font-medium">
                   <Check className="w-3.5 h-3.5" />
-                  Free Express Delivery available in 2–4 business days
+                  Free Standard Shipping on orders ₹2,000 and above (3–7 working days)
                 </p>
               )}
               {pincodeStatus === 'invalid' && (
@@ -570,9 +570,9 @@ export function ProductDetailView({
 
             {/* Key Features (Benchmark Screenshot 1: Clean 2-Column Bullets) */}
             <div className="pt-3 border-t border-line">
-              <h3 className="text-xs sm:text-sm font-semibold text-ink mb-2.5 font-primary">
+              <h2 className="text-xs sm:text-sm font-semibold text-ink mb-2.5 font-primary">
                 Key Features
-              </h3>
+              </h2>
               <ul className="grid grid-cols-2 gap-x-4 gap-y-2 text-xs sm:text-[13px] text-ink-secondary">
                 {product.features.map((feat, idx) => (
                   <li key={idx} className="flex items-start gap-2">
@@ -722,12 +722,12 @@ export function ProductDetailView({
                       </Link>
                       <ul className="list-disc pl-4 space-y-1 text-xs">
                         {(product.returnPolicy || [
-                          'Returns, exchanges, or replacements are accepted for unused items within 7 days of delivery. (Items must have original tags, dust bags, and packaging intact.)',
-                          'Customised or promotional items are not eligible for return/exchange.',
-                          'In case of any damage, defective item, missing item, empty parcel, or any other issue, please contact us within 24 hours of delivery. Kindly share a proper unboxing video along with a few clear pictures of the bag and box from all sides.',
-                          'For any assistance, write to us at care@zimorworld.com or message us on WhatsApp from Monday to Saturday 10:00 am to 7:00 pm',
-                          'Pick-up and delivery will be handled by Zimor.',
-                          'For returns on Cash on Delivery orders, the refund will be credited to your bank account within 5–7 working days, as per standard banking timelines.',
+                          'Returns are considered for verified manufacturing defects, transit damage, or incorrect items supplied by ZIMOR, and must be notified within 24 hours of delivery with clear photographs.',
+                          'Exchange requests must be submitted within 24 hours of delivery and are subject to product availability, inspection, and approval.',
+                          'Products must be unused, unwashed, undamaged, and returned in original packaging with all tags, dust bags, and boxes intact.',
+                          'For customer-requested colour, size, or style exchanges, two-way shipping charges are borne by the customer.',
+                          'For assistance, email care@zimorworld.com or reach out via WhatsApp.',
+                          'Approved refunds are initiated within 48–72 hours post quality inspection and credited within 5–7 working days.',
                         ]).map((item, idx) => (
                           <li key={idx}>{item}</li>
                         ))}

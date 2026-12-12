@@ -15,7 +15,7 @@
         {
           "id": "hero-slide-2",
           "title": "TIMELESS LUXURY.\nMINIMALIST PURSUIT.",
-          "subtitle": "Engineered with 15.6\" padded protection and brass hardware.",
+          "subtitle": "Engineered with padded protection for laptops up to 16\" and brass hardware.",
           "image": "https://res.cloudinary.com/kbeyfu3d/image/upload/v1794917826/zimor/banners/hero-most-loved-tote.webp",
           "ctaText": "Shop Totes",
           "ctaLink": "/shop?category=tote-bags"
@@ -77,7 +77,7 @@
       "headline": "Sculpted in Leather, Defined by Function.",
       "storyParagraphs": [
         "Zimor was born in 2024 from an uncompromising need: why should modern women choose between delicate designer aesthetics and the pragmatic demands of a high-power workday?",
-        "Our journey began in a boutique leather studio, obsessing over internal weight distribution, padded 15.6\" shock-absorbing sleeves, and French equestrian saddle stitches that withstand a lifetime of use.",
+        "Our journey began in a boutique leather studio, obsessing over internal weight distribution, padded shock-absorbing sleeves for laptops up to 16\", and French equestrian saddle stitches that withstand a lifetime of use.",
         "Today, Zimor represents deliberate, quiet luxury. Every edge is meticulously hand-painted, every brass bottom stud is turned on a lathe, and every pocket is mapped to modern daily tech."
       ]
     },
@@ -96,9 +96,9 @@
     "page": "policy",
     "section": "guidelines",
     "data": {
-      "warranty": "Every Zimor bag is covered by our 1-Year Master Craftsmanship Warranty covering stitching, hardware, and structural edges.",
-      "shipping": "We offer complimentary express air shipping across India on all orders. Standard delivery arrives within 3-5 business days.",
-      "returns": "7-day hassle-free return and exchange policy on unused items in original packaging."
+      "warranty": "Every Zimor bag is covered by a 6-month warranty on hardware components—zippers, clasps, buckles, locks, hooks, and rings—against manufacturing defects from the date of purchase.",
+      "shipping": "We offer Free Standard Shipping on orders ₹2,000 and above across India. Standard delivery arrives within 3-7 working days.",
+      "returns": "Returns for verified defects, transit damage, or wrong items and exchange requests must be reported within 24 hours of delivery with photos."
     },
     "updatedAt": "2026-11-16T18:00:00.000Z"
   },
@@ -116,15 +116,15 @@
         },
         {
           "id": "ann-2",
-          "text": "Complimentary Express Air Shipping Across India on All Orders",
+          "text": "Free Standard Shipping on Orders ₹2,000 and Above",
           "badge": "SHIPPING",
           "link": "/shop"
         },
         {
           "id": "ann-3",
-          "text": "Discover the Permanent Atelier Collection: Engineered for 15.6\" Laptops",
+          "text": "Discover the Permanent Atelier Collection: Engineered for Laptops Up to 16\"",
           "badge": "COLLECTION",
-          "link": "/shop?category=tote-bags"
+          "link": "/category/tote-bags"
         }
       ]
     },

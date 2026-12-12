@@ -54,15 +54,15 @@ const LIFESTYLE_BASE_CONFIG = [
     archetype: 'WORK',
     tagline: 'For what lies ahead.',
     description:
-      'Dual-carry versatility with detachable sling, dedicated padded laptop protection up to 15.6", and multi-compartment organization designed for focus and productivity.',
+      'Dual-carry versatility with detachable sling, dedicated padded protection for laptops up to 16", and multi-compartment organization designed for focus and productivity.',
     specs: [
-      'Dedicated 15.6" cushioned laptop protection',
+      'Dedicated cushioned protection for laptops up to 16"',
       'Dual grab handles + detachable crossbody sling',
       'Structured silhouette with protective base studs',
     ],
     horizontalImage: '',
     editorialImage: '',
-    subtitleFilterText: 'Work & Focus · 15.6" Laptop Totes',
+    subtitleFilterText: 'Work & Focus · Laptop Totes Up to 16"',
     icon: Laptop,
     slugs: ['zimor-rabota-tote', 'zimor-delo-tote'],
   },
@@ -76,7 +76,7 @@ const LIFESTYLE_BASE_CONFIG = [
       'Spacious capacity, secure top closures, and durable structured craftsmanship designed for weekend escapes, transit convenience, and journeys near and far.',
     specs: [
       'Spacious multi-compartment travel capacity',
-      'Fits up to 15.6" laptops & travel essentials',
+      'Fits laptops up to 16" & travel essentials',
       'Upright stability with solid protective bottom studs',
     ],
     horizontalImage: '',
@@ -114,18 +114,26 @@ interface ShopClientProps {
   initialProducts: Product[];
   initialCategories: Category[];
   initialLifestyleData?: any;
+  initialCategorySlug?: string;
+  initialSeoHeading?: string;
+  initialSeoDescription?: string;
+  breadcrumbLabel?: string;
 }
 
 export function ShopClient({
   initialProducts,
   initialCategories,
   initialLifestyleData,
+  initialCategorySlug,
+  initialSeoHeading,
+  initialSeoDescription,
+  breadcrumbLabel,
 }: ShopClientProps) {
   const { products: contextProducts, categories: contextCategories, hydrateCatalog } = useProducts();
   const searchParams = useSearchParams();
   const router = useRouter();
   const { scrollTo } = useLenisScroll();
-  const initialCategory = searchParams.get('category') || 'all';
+  const initialCategory = searchParams.get('category') || initialCategorySlug || 'all';
   const initialProfession = searchParams.get('profession') || 'all';
 
   const [selectedCategory, setSelectedCategory] = useState<string>(initialCategory);
@@ -166,11 +174,11 @@ export function ShopClient({
 
   // Synchronize query param changes during client-side Link transitions within /shop
   useEffect(() => {
-    const cat = searchParams.get('category') || 'all';
+    const cat = searchParams.get('category') || initialCategorySlug || 'all';
     const prof = searchParams.get('profession') || 'all';
     setSelectedCategory(cat);
     setSelectedProfession(prof);
-  }, [searchParams]);
+  }, [searchParams, initialCategorySlug]);
 
   const products = contextProducts.length > 0 ? contextProducts : initialProducts;
   const categories = contextCategories.length > 0 ? contextCategories : initialCategories;
@@ -485,16 +493,27 @@ export function ShopClient({
               Home
             </Link>
             <span className="text-ink-muted">/</span>
-            <span className="text-ink font-semibold">Collection</span>
+            {breadcrumbLabel ? (
+              <>
+                <Link href="/shop" className="hover:text-ink transition-colors">
+                  Collection
+                </Link>
+                <span className="text-ink-muted">/</span>
+                <span className="text-ink font-semibold">{breadcrumbLabel}</span>
+              </>
+            ) : (
+              <span className="text-ink font-semibold">Collection</span>
+            )}
           </nav>
 
           <div className="flex flex-col md:flex-row md:items-end justify-between gap-1 sm:gap-4 mb-3 sm:mb-5">
             <div>
               <h1 className="font-primary text-2xl sm:text-[40px] lg:text-[46px] font-normal text-ink tracking-tight leading-tight">
-                Women&apos;s Handbags, Laptop Totes &amp; Shoulder Bags
+                {initialSeoHeading || "Women's Handbags, Work Tote Bags & Shoulder Bags"}
               </h1>
               <p className="hidden sm:block text-xs sm:text-[13px] text-ink-muted mt-1 max-w-2xl font-normal leading-relaxed">
-                Explore Zimor World structured office totes fitting 15 to 15.6-inch laptops and minimalist everyday shoulder bags in Superior Faux Leather.
+                {initialSeoDescription ||
+                  'Explore Zimor World structured work tote bags fitting laptops up to 16 inches and everyday crescent shoulder bags in Superior Faux Leather.'}
               </p>
             </div>
             <p className="text-[11px] sm:text-xs text-ink-muted font-secondary shrink-0">

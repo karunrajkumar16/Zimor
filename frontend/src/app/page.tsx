@@ -14,19 +14,10 @@ import { buildPageMetadata } from '@/lib/seo';
 export const revalidate = 60;
 
 export const metadata: Metadata = buildPageMetadata({
-  title: "Zimor World — Structured Women's Handbags, Office Totes & Shoulder Bags in India",
+  title: "Zimor World — Women's Handbags, Work Tote Bags & Everyday Shoulder Bags",
   description:
-    "Discover Zimor World's structured handbags for working women in India: 15–15.6 inch laptop tote bags, dual-carry workbags, and minimalist shoulder bags in Superior Faux Leather.",
+    "Explore Zimor World's structured handbags for women in India: work tote bags fitting laptops up to 16 inches, everyday handbags, and crescent shoulder bags crafted in Superior Faux Leather.",
   path: '/',
-  keywords: [
-    'Zimor World',
-    'buy handbags online India',
-    'handbags for women',
-    'tote bags for women',
-    'office bags for women',
-    'laptop tote bags',
-    'shoulder bags for women',
-  ],
 });
 
 export default async function HomePage() {
@@ -39,7 +30,7 @@ export default async function HomePage() {
   return (
     <main>
       <h1 className="sr-only">
-        Zimor World — Women&apos;s Handbags, Office Totes, Laptop Bags &amp; Shoulder Bags in India
+        Zimor World — Women&apos;s Handbags, Structured Work Tote Bags &amp; Everyday Shoulder Bags in India
       </h1>
       <HeroBanner
         initialSlides={data?.heroSlides || data?.slides}

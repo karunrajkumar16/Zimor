@@ -137,7 +137,7 @@ export function AboutClient({
                         : 'text-[36px] sm:text-[48px] lg:text-[58px]'
                 }`}
               >
-                Brand Overview
+                About Zimor World
               </h1>
               <p className="font-secondary text-[15px] sm:text-[17px] text-ink-secondary font-normal leading-[1.85]">
                 ZIMOR is a Premium fashion and accessories brand designed for the modern woman who believes that style is an expression of individuality. The brand combines globally inspired fashion aesthetics with practical functionality to create handbags and accessories that complement different personalities, lifestyles and occasions. ZIMOR stands for confidence, individuality, creativity and contemporary femininity. Its collections are designed to make everyday dressing more expressive through distinctive silhouettes, thoughtful details, modern colours and functional construction.

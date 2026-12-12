@@ -71,9 +71,9 @@ export const Footer: React.FC = () => {
             </div>
             <div>
               <h4 className="text-[12px] sm:text-[13px] font-medium uppercase tracking-wider text-black font-primary">
-                Free Express Shipping
+                Free Standard Shipping
               </h4>
-              <p className="text-[11px] text-[#555555] font-secondary mt-0.5">Across all states in India</p>
+              <p className="text-[11px] text-[#555555] font-secondary mt-0.5">On orders ₹2,000 and above across India</p>
             </div>
           </div>
 
@@ -83,9 +83,9 @@ export const Footer: React.FC = () => {
             </div>
             <div>
               <h4 className="text-[12px] sm:text-[13px] font-medium uppercase tracking-wider text-black font-primary">
-                7-Day Easy Returns
+                24-Hour Return Support
               </h4>
-              <p className="text-[11px] text-[#555555] font-secondary mt-0.5">Verified defect &amp; exchange support</p>
+              <p className="text-[11px] text-[#555555] font-secondary mt-0.5">Report defects, damage, or exchanges in 24h</p>
             </div>
           </div>
 
@@ -214,7 +214,22 @@ export const Footer: React.FC = () => {
             >
               <li>
                 <Link href="/shop" className="hover:text-white transition-colors">
-                  Shop
+                  All Handbags
+                </Link>
+              </li>
+              <li>
+                <Link href="/category/tote-bags" className="hover:text-white transition-colors">
+                  Tote Bags
+                </Link>
+              </li>
+              <li>
+                <Link href="/category/laptop-bags" className="hover:text-white transition-colors">
+                  Laptop Bags
+                </Link>
+              </li>
+              <li>
+                <Link href="/category/shoulder-bags" className="hover:text-white transition-colors">
+                  Shoulder Bags
                 </Link>
               </li>
               <li>

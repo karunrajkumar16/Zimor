@@ -40,7 +40,7 @@ export default function AdminAnnouncementsPage() {
     },
     {
       id: 'ann-2',
-      text: 'Complimentary Shipping on Every Order.',
+      text: 'Free Standard Shipping on orders ₹2,000 and above.',
       badge: '',
       link: '/policy',
       enabled: true,

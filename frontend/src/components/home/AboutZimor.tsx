@@ -50,7 +50,7 @@ export const STATIC_SPOTLIGHT_CONFIG: SpotlightSectionData = {
     'A curated visual campaign capturing the convergence of Indian craftsmanship, architectural utility, and contemporary executive presence.',
   supportingText:
     'Sculpted for ambitious professional women across Mumbai, Delhi, and Bengaluru—built to carry modern tech without compromising architectural form.',
-  badges: ['Cruelty-Free Craft', '15.6" Tech Protection', 'Crafted in India'],
+  badges: ['Cruelty-Free Craft', 'Up to 16" Tech Protection', 'Crafted in India'],
   ctaText: 'The Zimor Story',
   ctaLink: '/about',
   frames: [

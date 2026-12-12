@@ -157,12 +157,14 @@ function triggerStorefrontRevalidation(
 
     revalidatePath('/');
     revalidatePath('/shop');
+    revalidatePath('/category/[slug]', 'page');
     revalidatePath('/product/[slug]', 'page');
     if (mutatedSlug) {
       revalidatePath(`/product/${mutatedSlug}`);
     }
     if (clean.startsWith('products')) {
       revalidatePath('/sitemap.xml');
+      revalidatePath('/llms.txt');
     }
     if (isContentMutation) {
       revalidatePath('/about');

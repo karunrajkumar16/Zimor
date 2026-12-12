@@ -18,7 +18,7 @@ const DEFAULT_ANNOUNCEMENTS: AnnouncementItem[] = [
     href: '/shop',
   },
   {
-    text: 'Complimentary Shipping on Every Order.',
+    text: 'Free Standard Shipping on orders ₹2,000 and above.',
     href: '/policy',
   },
   {

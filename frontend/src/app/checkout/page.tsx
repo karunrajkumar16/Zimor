@@ -332,9 +332,9 @@ const CheckoutOrderSummary = memo(function CheckoutOrderSummary({
       <div className="p-3 bg-canvas rounded border border-line text-[11px] text-ink-muted space-y-1">
         <p className="flex items-center gap-1.5 text-black font-semibold">
           <ShieldCheck className="w-3.5 h-3.5 text-black" />
-          7-Day Easy Return Guarantee
+          24-Hour Defect &amp; Exchange Support
         </p>
-        <p>Doorstep pickup available if you wish to return your bag.</p>
+        <p>Report damaged, defective, or incorrect items within 24 hours of delivery.</p>
       </div>
     </div>
   );

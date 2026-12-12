@@ -25,25 +25,11 @@ export const viewport: Viewport = {
 export const metadata: Metadata = {
   metadataBase: new URL(SITE_URL),
   title: {
-    default: "Zimor World — Women's Handbags, Office Totes & Shoulder Bags in India",
+    default: "Zimor World — Women's Handbags, Tote Bags & Shoulder Bags in India",
     template: '%s',
   },
   description:
-    "Shop structured women's handbags, 15–15.6 inch laptop tote bags, and minimalist shoulder bags in India from Zimor World. Crafted from Superior Faux Leather with complimentary express shipping.",
-  keywords: [
-    'Zimor World',
-    'buy handbags online India',
-    'handbags for women',
-    'tote bags for women',
-    'office bags for women',
-    'laptop tote bag for women',
-    'shoulder bags for women',
-    'work bags for women',
-    'everyday handbags India',
-    'Delo Tote',
-    'Rabota Tote',
-    'Classic Shoulder Bag',
-  ],
+    "Shop structured women's handbags, work tote bags fitting laptops up to 16 inches, and everyday shoulder bags in Superior Faux Leather from Zimor World India.",
   authors: [{ name: BRAND_NAME }],
   creator: BRAND_NAME,
   publisher: BRAND_NAME,
@@ -57,7 +43,7 @@ export const metadata: Metadata = {
     siteName: BRAND_NAME,
     title: "Zimor World — Women's Handbags, Office Totes & Shoulder Bags",
     description:
-      "Structured 15–15.6 inch laptop totes, office bags, and minimalist everyday shoulder bags crafted from Superior Faux Leather in India.",
+      "Structured work tote bags fitting laptops up to 16 inches, office bags, and minimalist everyday shoulder bags crafted from Superior Faux Leather in India.",
     images: [
       {
         url: DEFAULT_OG_IMAGE,

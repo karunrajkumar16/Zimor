@@ -9,6 +9,7 @@ import {
 import { DEFAULT_PRODUCT_MEDIA_URL } from '@/lib/cloudinaryUrl';
 import {
   buildPageMetadata,
+  buildCleanSnippet,
   buildProductJsonLd,
   buildBreadcrumbJsonLd,
   serializeJsonLd,
@@ -48,16 +49,10 @@ export async function generateMetadata({
 
   return buildPageMetadata({
     title: `${product.name} — ${categoryText} | Zimor World`,
-    description: `${product.description}${fitHint}`.slice(0, 160),
+    description: buildCleanSnippet(`${product.description}${fitHint}`, 158),
     path: `/product/${product.slug}`,
     imageUrl: product.images?.[0]?.url || DEFAULT_PRODUCT_MEDIA_URL,
-    keywords: [
-      product.name,
-      categoryText,
-      `${categoryText} India`,
-      ...(product.laptopCompatibility ? ['laptop tote bag for women', 'office bag for women'] : ['everyday shoulder bag for women']),
-      'Zimor World',
-    ],
+    omitImageDimensions: true,
   });
 }
 
@@ -85,11 +80,15 @@ export default async function ProductPage({
 
   const productJsonLd = buildProductJsonLd(
     product,
-    reviewCount > 0 ? { averageRating: avgRating, count: reviewCount } : undefined
+    reviewCount > 0 ? { averageRating: avgRating, count: reviewCount } : undefined,
+    reviews
   );
   const breadcrumbJsonLd = buildBreadcrumbJsonLd([
     { name: 'Home', path: '/' },
     { name: 'Shop', path: '/shop' },
+    ...(product.category
+      ? [{ name: product.categoryLabel || 'Collection', path: `/category/${product.category}` }]
+      : []),
     { name: product.name, path: `/product/${product.slug}` },
   ]);
 

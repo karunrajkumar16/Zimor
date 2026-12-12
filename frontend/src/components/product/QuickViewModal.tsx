@@ -191,7 +191,7 @@ export const QuickViewModal: React.FC<QuickViewModalProps> = ({ product, onClose
                 >
                   View Full Specifications & Reviews →
                 </Link>
-                <span className="text-[11px] text-ink-muted">Free Shipping across India</span>
+                <span className="text-[11px] text-ink-muted">Free Standard Shipping on orders ₹2,000+</span>
               </div>
             </div>
           </div>

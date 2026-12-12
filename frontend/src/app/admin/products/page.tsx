@@ -55,22 +55,22 @@ const CATEGORIES = [
 
 const CATALOG_IMAGE_PRESETS = [
   {
-    title: 'Delo 15.6" Tote — Front Stance',
+    title: 'Delo Laptop Tote (Up to 16") — Front Stance',
     category: 'Totes',
     url: '/media/image/v1794917827/zimor/products/delo-1.webp',
   },
   {
-    title: 'Delo 15.6" Tote — Padded Tech Interior',
+    title: 'Delo Laptop Tote (Up to 16") — Padded Tech Interior',
     category: 'Totes',
     url: '/media/image/v1794917828/zimor/products/delo-2.webp',
   },
   {
-    title: 'Delo 15.6" Tote — Sculptural Silhouette',
+    title: 'Delo Laptop Tote (Up to 16") — Sculptural Silhouette',
     category: 'Totes',
     url: '/media/image/v1794917828/zimor/products/delo-3.webp',
   },
   {
-    title: 'Delo 15.6" Tote — Matching Wristlet Set',
+    title: 'Delo Laptop Tote (Up to 16") — Matching Wristlet Set',
     category: 'Totes',
     url: '/media/image/v1794917829/zimor/products/delo-4.webp',
   },
@@ -224,7 +224,7 @@ export default function AdminProductsPage() {
   const [formStock, setFormStock] = useState<number>(15);
   const [formDescription, setFormDescription] = useState('');
   const [formWhyLoveIt, setFormWhyLoveIt] = useState('');
-  const [formLaptopCompatibility, setFormLaptopCompatibility] = useState('Up to 15.6 inch');
+  const [formLaptopCompatibility, setFormLaptopCompatibility] = useState('Up to 16 inch');
   const [formImages, setFormImages] = useState<{ url: string; alt?: string; publicId?: string }[]>([]);
   const [formFeatures, setFormFeatures] = useState<string[]>([]);
   const [formLength, setFormLength] = useState('40 cm');
@@ -535,7 +535,7 @@ export default function AdminProductsPage() {
     setFormStock(prod.stock ?? 15);
     setFormDescription(prod.description || '');
     setFormWhyLoveIt((prod as any).whyYoullLoveIt || '');
-    setFormLaptopCompatibility((prod as any).laptopCompatibility || 'Up to 15.6 inch');
+    setFormLaptopCompatibility((prod as any).laptopCompatibility || 'Up to 16 inch');
     setFormImages(prod.images || []);
     setFormFeatures(prod.features || []);
     setFormLength(prod.dimensions?.length || '40 cm');
@@ -568,7 +568,7 @@ export default function AdminProductsPage() {
     setFormStock(20);
     setFormDescription('');
     setFormWhyLoveIt('');
-    setFormLaptopCompatibility('Up to 15.6 inch');
+    setFormLaptopCompatibility('Up to 16 inch');
     setFormImages([]); // Start with clean empty array so admin can upload their own images
     setFormFeatures([
       'Spacious main compartment with dedicated padded laptop section',
@@ -1166,7 +1166,7 @@ export default function AdminProductsPage() {
                     value={formLaptopCompatibility}
                     onChange={(e) => setFormLaptopCompatibility(e.target.value)}
                     className={inputClass}
-                    placeholder="e.g. Padded compartment for up to 15.6 inch laptops"
+                    placeholder="e.g. Padded compartment for laptops up to 16 inches"
                   />
                 </div>
               </div>

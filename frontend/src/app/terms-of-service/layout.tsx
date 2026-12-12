@@ -1,5 +1,9 @@
 import type { Metadata } from 'next';
-import { buildPageMetadata } from '@/lib/seo';
+import {
+  buildPageMetadata,
+  buildBreadcrumbJsonLd,
+  serializeJsonLd,
+} from '@/lib/seo';
 
 export const metadata: Metadata = buildPageMetadata({
   title: 'Terms of Service — Zimor World',
@@ -9,5 +13,18 @@ export const metadata: Metadata = buildPageMetadata({
 });
 
 export default function TermsOfServiceLayout({ children }: { children: React.ReactNode }) {
-  return children;
+  const breadcrumbJsonLd = buildBreadcrumbJsonLd([
+    { name: 'Home', path: '/' },
+    { name: 'Terms of Service', path: '/terms-of-service' },
+  ]);
+
+  return (
+    <>
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{ __html: serializeJsonLd(breadcrumbJsonLd) }}
+      />
+      {children}
+    </>
+  );
 }

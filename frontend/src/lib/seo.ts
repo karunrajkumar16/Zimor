@@ -25,10 +25,18 @@ interface BuildPageMetadataOptions {
   description: string;
   path: string;
   canonicalPath?: string;
-  keywords?: string[];
   imageUrl?: string;
+  omitImageDimensions?: boolean;
   noIndex?: boolean;
   follow?: boolean;
+}
+
+export function buildCleanSnippet(text: string, maxLength = 158): string {
+  const clean = (text || '').replace(/\s+/g, ' ').trim();
+  if (clean.length <= maxLength) return clean;
+  const sliced = clean.slice(0, maxLength - 1);
+  const lastSpace = sliced.lastIndexOf(' ');
+  return `${(lastSpace > 80 ? sliced.slice(0, lastSpace) : sliced).replace(/[.,;:\-–—]+$/, '')}.`;
 }
 
 export function buildPageMetadata({
@@ -36,18 +44,21 @@ export function buildPageMetadata({
   description,
   path,
   canonicalPath,
-  keywords,
   imageUrl,
+  omitImageDimensions = false,
   noIndex = false,
   follow,
 }: BuildPageMetadataOptions): Metadata {
   const canonical = buildCanonicalUrl(canonicalPath || path);
   const resolvedOgImage = imageUrl ? toPublicAbsoluteMediaUrl(imageUrl) : DEFAULT_OG_IMAGE;
 
+  const ogImage = omitImageDimensions
+    ? { url: resolvedOgImage, alt: title }
+    : { url: resolvedOgImage, width: 1200, height: 800, alt: title };
+
   return {
     title,
     description,
-    ...(keywords && keywords.length > 0 ? { keywords } : {}),
     alternates: {
       canonical,
     },
@@ -62,14 +73,7 @@ export function buildPageMetadata({
       title,
       description,
       url: canonical,
-      images: [
-        {
-          url: resolvedOgImage,
-          width: 1200,
-          height: 800,
-          alt: title,
-        },
-      ],
+      images: [ogImage],
     },
     twitter: {
       card: 'summary_large_image',
@@ -133,15 +137,23 @@ export function buildBreadcrumbJsonLd(items: Array<{ name: string; path: string 
   };
 }
 
-export function buildCollectionPageJsonLd(products: Product[]) {
+export function buildCollectionPageJsonLd(
+  products: Product[],
+  options?: {
+    name?: string;
+    path?: string;
+    description?: string;
+  }
+) {
   const published = products.filter((p) => p.isPublished !== false && p.slug);
   return {
     '@context': 'https://schema.org',
     '@type': 'CollectionPage',
-    name: `Shop Women's Handbags, Office Totes & Shoulder Bags — ${BRAND_NAME}`,
-    url: buildCanonicalUrl('/shop'),
+    name: options?.name || `Shop Women's Handbags, Tote Bags & Shoulder Bags — ${BRAND_NAME}`,
+    url: buildCanonicalUrl(options?.path || '/shop'),
     description:
-      'Explore structured women’s tote bags, 15 to 15.6-inch laptop work bags, and everyday shoulder bags designed for modern professionals in India.',
+      options?.description ||
+      'Explore structured women’s tote bags, work bags fitting laptops up to 16 inches, and everyday shoulder bags designed for modern professionals in India.',
     mainEntity: {
       '@type': 'ItemList',
       numberOfItems: published.length,
@@ -172,15 +184,24 @@ export function buildFaqPageJsonLd(items: Array<{ question: string; answer: stri
 
 export function buildProductJsonLd(
   product: Product,
-  reviewStats?: { averageRating: number; count: number }
+  reviewStats?: { averageRating: number; count: number },
+  reviews: Array<{
+    userName?: string;
+    rating?: number;
+    title?: string;
+    comment?: string;
+    date?: string;
+  }> = []
 ) {
   const canonical = buildCanonicalUrl(`/product/${product.slug}`);
   const images = (product.images || [])
     .map((img) => toPublicAbsoluteMediaUrl(img.url))
     .filter(Boolean);
 
-  const combinedSpecText = `${product.description || ''} ${(product.features || []).join(' ')}`.toLowerCase();
-  const hasFauxLeather = combinedSpecText.includes('faux leather');
+  const combinedSpecText = `${product.description || ''} ${(product.features || []).join(' ')} ${(
+    Array.isArray(product.material) ? product.material.join(' ') : product.material || ''
+  )}`.toLowerCase();
+  const hasFauxLeather = combinedSpecText.includes('faux leather') || combinedSpecText.includes('superior faux');
 
   const inStock = !product.isComingSoon && (typeof product.stock !== 'number' || product.stock > 0);
   const priceValidUntil = new Date(Date.now() + 90 * 24 * 60 * 60 * 1000).toISOString().split('T')[0];
@@ -222,6 +243,37 @@ export function buildProductJsonLd(
       bestRating: 5,
       worstRating: 1,
     };
+  }
+
+  const validReviews = reviews
+    .filter((r) => r && r.userName && r.comment && typeof r.rating === 'number' && r.rating >= 1 && r.rating <= 5)
+    .slice(0, 5);
+  if (validReviews.length > 0) {
+    schema.review = validReviews.map((r) => {
+      let isoDate: string | undefined;
+      if (r.date) {
+        const parsedTime = Date.parse(r.date);
+        if (!Number.isNaN(parsedTime)) {
+          isoDate = new Date(parsedTime).toISOString().split('T')[0];
+        }
+      }
+      return {
+        '@type': 'Review',
+        author: {
+          '@type': 'Person',
+          name: r.userName,
+        },
+        reviewRating: {
+          '@type': 'Rating',
+          ratingValue: r.rating,
+          bestRating: 5,
+          worstRating: 1,
+        },
+        ...(r.title ? { name: r.title } : {}),
+        reviewBody: r.comment,
+        ...(isoDate ? { datePublished: isoDate } : {}),
+      };
+    });
   }
 
   return schema;
