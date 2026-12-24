@@ -27,15 +27,59 @@ const DEFAULT_ANNOUNCEMENTS: AnnouncementItem[] = [
   },
 ];
 
+const ANNOUNCEMENTS_CACHE_KEY = 'zimor_announcements_cache_v1';
+const ANNOUNCEMENTS_CACHE_TTL_MS = 120_000;
+
 export const AnnouncementBar: React.FC = () => {
   const [items, setItems] = useState<AnnouncementItem[]>(DEFAULT_ANNOUNCEMENTS);
   const [barEnabled, setBarEnabled] = useState<boolean>(true);
   const [currentIndex, setCurrentIndex] = useState(0);
   const [isFading, setIsFading] = useState(false);
 
-  // Fetch dynamic announcements from MongoDB content API
+  // Fetch dynamic announcements with a brief session cache to avoid redundant mount requests
   useEffect(() => {
     let isMounted = true;
+
+    const applyContentData = (contentData: any) => {
+      if (!isMounted || !contentData) return;
+      if (typeof contentData.enabled === 'boolean') {
+        setBarEnabled(contentData.enabled);
+      }
+      if (Array.isArray(contentData.items) && contentData.items.length > 0) {
+        const activeItems = contentData.items.filter(
+          (it: any) => it.enabled !== false && Boolean(it.text?.trim())
+        );
+        if (activeItems.length > 0) {
+          setItems(
+            activeItems.map((it: any) => ({
+              id: it.id,
+              text: it.text.trim(),
+              href: it.link || it.href || '/shop',
+              enabled: it.enabled !== false,
+            }))
+          );
+        }
+      }
+    };
+
+    try {
+      const rawCached = sessionStorage.getItem(ANNOUNCEMENTS_CACHE_KEY);
+      if (rawCached) {
+        const parsed = JSON.parse(rawCached);
+        if (
+          parsed &&
+          typeof parsed.expiresAt === 'number' &&
+          parsed.expiresAt > Date.now() &&
+          parsed.contentData
+        ) {
+          applyContentData(parsed.contentData);
+          return;
+        }
+      }
+    } catch {
+      // Ignore storage read errors
+    }
+
     async function loadLiveAnnouncements() {
       try {
         const res = await apiFetch('/api/content/announcements');
@@ -43,23 +87,17 @@ export const AnnouncementBar: React.FC = () => {
         const data = await res.json();
         const contentData = data.content?.data;
         if (contentData) {
-          if (typeof contentData.enabled === 'boolean') {
-            setBarEnabled(contentData.enabled);
-          }
-          if (Array.isArray(contentData.items) && contentData.items.length > 0) {
-            const activeItems = contentData.items.filter(
-              (it: any) => it.enabled !== false && Boolean(it.text?.trim())
+          applyContentData(contentData);
+          try {
+            sessionStorage.setItem(
+              ANNOUNCEMENTS_CACHE_KEY,
+              JSON.stringify({
+                contentData,
+                expiresAt: Date.now() + ANNOUNCEMENTS_CACHE_TTL_MS,
+              })
             );
-            if (isMounted && activeItems.length > 0) {
-              setItems(
-                activeItems.map((it: any) => ({
-                  id: it.id,
-                  text: it.text.trim(),
-                  href: it.link || it.href || '/shop',
-                  enabled: it.enabled !== false,
-                }))
-              );
-            }
+          } catch {
+            // Ignore storage write errors
           }
         }
       } catch (err) {
@@ -91,7 +129,11 @@ export const AnnouncementBar: React.FC = () => {
         clearTimeout(fadeTimeout);
         fadeTimeout = null;
       }
-      if (!mobileMq.matches || reducedMq.matches) {
+      if (
+        !mobileMq.matches ||
+        reducedMq.matches ||
+        document.visibilityState === 'hidden'
+      ) {
         setIsFading(false);
         return;
       }
@@ -107,9 +149,13 @@ export const AnnouncementBar: React.FC = () => {
     syncRotation();
     mobileMq.addEventListener('change', syncRotation);
     reducedMq.addEventListener('change', syncRotation);
+    document.addEventListener('visibilitychange', syncRotation);
     return () => {
       if (timer) clearInterval(timer);
       if (fadeTimeout) clearTimeout(fadeTimeout);
+      mobileMq.removeEventListener('change', syncRotation);
+      reducedMq.removeEventListener('change', syncRotation);
+      document.removeEventListener('visibilitychange', syncRotation);
       mobileMq.removeEventListener('change', syncRotation);
       reducedMq.removeEventListener('change', syncRotation);
     };

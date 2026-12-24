@@ -26,11 +26,11 @@ const ReviewMediaSchema = new Schema(
 
 const ReviewSchema = new Schema(
   {
-    productId: { type: String, index: true },
-    productSlug: { type: String, required: true, index: true, trim: true },
+    productId: { type: String },
+    productSlug: { type: String, required: true, trim: true },
     productName: { type: String, required: true, trim: true },
-    customerId: { type: String, index: true },
-    customerEmail: { type: String, index: true, lowercase: true, trim: true },
+    customerId: { type: String },
+    customerEmail: { type: String, lowercase: true, trim: true },
     orderId: { type: String, sparse: true },
     userName: { type: String, required: true, trim: true },
     userCity: { type: String, default: 'India', trim: true },
@@ -43,7 +43,6 @@ const ReviewSchema = new Schema(
       type: String,
       enum: ['pending', 'approved', 'rejected'],
       default: 'approved',
-      index: true,
     },
     featured: { type: Boolean, default: false },
     moderationNote: { type: String, default: '' },

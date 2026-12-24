@@ -273,6 +273,7 @@ export function trackMetaPageView(routeKey: string): string | null {
   return trackMetaStandardEvent({
     eventName: 'PageView',
     eventId: generateMetaEventId('pv'),
+    skipServerCapi: true,
   });
 }
 

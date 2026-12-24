@@ -48,7 +48,6 @@ const ShoppableVideoCard = memo<ShoppableVideoCardProps>(({
 }) => {
   const cardRef = useRef<HTMLDivElement>(null);
   const videoRef = useRef<HTMLVideoElement>(null);
-  const [isPlaying, setIsPlaying] = useState(false);
   const [shouldMountVideo, setShouldMountVideo] = useState(false);
 
   const optimizedPoster = useMemo(
@@ -66,11 +65,10 @@ const ShoppableVideoCard = memo<ShoppableVideoCardProps>(({
         if (entry.isIntersecting) {
           setShouldMountVideo(true);
           if (entry.intersectionRatio >= 0.25 && videoRef.current) {
-            videoRef.current.play().then(() => setIsPlaying(true)).catch(() => { });
+            videoRef.current.play().catch(() => { });
           }
         } else if (videoRef.current) {
           videoRef.current.pause();
-          setIsPlaying(false);
         }
       },
       {
@@ -89,12 +87,7 @@ const ShoppableVideoCard = memo<ShoppableVideoCardProps>(({
   useEffect(() => {
     const videoEl = videoRef.current;
     if (!videoEl || !shouldMountVideo) return;
-    try {
-      videoEl.load();
-      videoEl.play().then(() => setIsPlaying(true)).catch(() => { });
-    } catch {
-      // Ignore autoplay restrictions
-    }
+    videoEl.play().catch(() => { });
   }, [shouldMountVideo, item.videoUrl]);
 
   return (

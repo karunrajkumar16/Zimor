@@ -79,13 +79,18 @@ export function ProductDetailView({
     setLiveStock(Math.max(0, Math.floor(Number(product.stock ?? 0))));
   }, [product.slug, product.stock]);
 
-  // Always hydrate latest inventory count from backend DB to prevent stale ISR/frontend stock
+  // Refresh stock gently only when user returns to an existing product tab (with 30s cooldown)
+  const lastStockSyncRef = useRef<number>(Date.now());
   useEffect(() => {
+    lastStockSyncRef.current = Date.now();
     let isMounted = true;
+
     const refreshLiveInventory = () => {
-      apiFetch(`/api/products/slug/${encodeURIComponent(product.slug)}?fresh=1`, {
-        cache: 'no-store',
-      })
+      const now = Date.now();
+      if (now - lastStockSyncRef.current < 30_000) return;
+      lastStockSyncRef.current = now;
+
+      apiFetch(`/api/products/slug/${encodeURIComponent(product.slug)}`)
         .then((res) => (res.ok ? res.json() : null))
         .then((data) => {
           if (isMounted && typeof data?.product?.stock === 'number') {
@@ -94,8 +99,6 @@ export function ProductDetailView({
         })
         .catch(() => {});
     };
-
-    refreshLiveInventory();
 
     const handleVisibility = () => {
       if (document.visibilityState === 'visible') {

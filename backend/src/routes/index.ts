@@ -17,8 +17,16 @@ import promotionRoutes from './promotionRoutes.js';
 import metaRoutes from './metaRoutes.js';
 import { getHomepageMedia } from '../controllers/visualMediaController.js';
 import { validatePromotion } from '../controllers/promotionController.js';
+import { createRateLimitMiddleware } from '../auth/rateLimiter.js';
 
 const apiRouter = Router();
+
+const checkoutPromoLimiter = createRateLimitMiddleware({
+  prefix: 'promo_validate',
+  maxRequests: 30,
+  windowMs: 15 * 60 * 1000,
+  message: 'Too many promo code attempts. Please wait a few minutes.',
+});
 
 // Enforce private no-store/no-cache on all customer-specific, transactional, and admin routes
 const privateNoStore = (req: any, res: any, next: any) => {
@@ -35,7 +43,7 @@ apiRouter.use('/products', productRoutes);
 apiRouter.use('/categories', categoryRoutes);
 apiRouter.use('/orders', privateNoStore, orderRoutes);
 apiRouter.use('/customers', privateNoStore, customerRoutes);
-apiRouter.post('/checkout/validate-promo', privateNoStore, validatePromotion);
+apiRouter.post('/checkout/validate-promo', privateNoStore, checkoutPromoLimiter, validatePromotion);
 apiRouter.use('/promotions', privateNoStore, promotionRoutes);
 apiRouter.use('/checkout', privateNoStore, paymentRoutes);
 apiRouter.use('/payments', privateNoStore, paymentRoutes);

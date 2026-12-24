@@ -1,6 +1,7 @@
 'use client';
 
 import React, { createContext, useContext, useState, useEffect, useCallback, useMemo, useRef } from 'react';
+import { usePathname } from 'next/navigation';
 import { Product, Category } from '@/types';
 import { apiFetch } from '@/lib/api';
 import { toPublicMediaUrl, DEFAULT_PRODUCT_MEDIA_URL } from '@/lib/cloudinaryUrl';
@@ -14,6 +15,7 @@ interface ProductContextType {
   getProductBySlug: (slug: string) => Product | undefined;
   getProductById: (id: string) => Product | undefined;
   refreshProducts: () => Promise<void>;
+  ensureCatalogLoaded: () => Promise<void>;
   hydrateCatalog: (products: Product[], categories?: Category[]) => void;
 }
 
@@ -47,9 +49,10 @@ function normalizeClientProduct(p: any): Product {
 }
 
 export const ProductProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
+  const pathname = usePathname();
   const [allProducts, setAllProducts] = useState<Product[]>([]);
   const [categories, setCategories] = useState<Category[]>([]);
-  const [isLoading, setIsLoading] = useState(true);
+  const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const hasHydratedRef = useRef(false);
   const inFlightRef = useRef<Promise<void> | null>(null);
@@ -123,16 +126,32 @@ export const ProductProvider: React.FC<{ children: React.ReactNode }> = ({ child
     return promise;
   }, []);
 
+  const ensureCatalogLoaded = useCallback(async () => {
+    if (hasHydratedRef.current) return;
+    setIsLoading(true);
+    return fetchCatalog();
+  }, [fetchCatalog]);
+
   useEffect(() => {
-    // Allow SSR-hydrated routes (/, /shop, /product/[slug]) to populate context on mount
-    // before falling back to a network fetch.
+    // Auto-fetch catalog fallback on catalog, wishlist, and account routes if SSR didn't hydrate it.
+    // Non-catalog editorial/legal pages (/about, /faq, /contact, /policy, /cart, /checkout) load on demand
+    // (e.g., when Search or MobileNav opens) to prevent unnecessary storefront API invocations.
+    const needsCatalog =
+      pathname === '/' ||
+      pathname.startsWith('/shop') ||
+      pathname.startsWith('/category') ||
+      pathname.startsWith('/product') ||
+      pathname.startsWith('/wishlist') ||
+      pathname.startsWith('/account');
+    if (!needsCatalog) return;
+
     const timer = setTimeout(() => {
       if (!hasHydratedRef.current) {
-        fetchCatalog();
+        ensureCatalogLoaded();
       }
     }, 0);
     return () => clearTimeout(timer);
-  }, [fetchCatalog]);
+  }, [pathname, ensureCatalogLoaded]);
 
   // Storefront products: strictly visible and published (isPublished !== false)
   const products = useMemo(() => {
@@ -169,9 +188,10 @@ export const ProductProvider: React.FC<{ children: React.ReactNode }> = ({ child
       getProductBySlug,
       getProductById,
       refreshProducts: fetchCatalog,
+      ensureCatalogLoaded,
       hydrateCatalog,
     }),
-    [products, allProducts, categories, isLoading, error, getProductBySlug, getProductById, fetchCatalog, hydrateCatalog]
+    [products, allProducts, categories, isLoading, error, getProductBySlug, getProductById, fetchCatalog, ensureCatalogLoaded, hydrateCatalog]
   );
 
   return <ProductContext.Provider value={value}>{children}</ProductContext.Provider>;

@@ -14,7 +14,7 @@ import {
   serializeJsonLd,
 } from '@/lib/seo';
 
-export const revalidate = 60;
+export const revalidate = 120;
 export const dynamicParams = true;
 
 interface CategorySeoConfig {

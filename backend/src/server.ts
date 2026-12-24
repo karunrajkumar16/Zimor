@@ -10,33 +10,27 @@ import { fileURLToPath, pathToFileURL } from 'url';
 import { config } from './config/index.js';
 import { validateCorsOrigin } from './auth/originValidator.js';
 import apiRouter from './routes/index.js';
-import { resolveTrustedMediaPath } from './utils/mediaUrl.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
 const app = express();
 
-// Rewrites trusted ZIMOR Cloudinary URLs in API JSON payloads to clean first-party /media/* paths
-app.set('json replacer', (_key: string, value: unknown) => {
-  if (typeof value === 'string' && value.includes('res.cloudinary.com/')) {
-    return resolveTrustedMediaPath(value) || value;
-  }
-  return value;
-});
-
-// Enable HTTP compression for JSON/text responses while keeping SSE streams unbuffered
-app.use(
-  compression({
-    threshold: 512,
-    filter: (req, res) => {
-      if (req.headers.accept === 'text/event-stream' || req.path.includes('/stream')) {
-        return false;
-      }
-      return compression.filter(req, res);
-    },
-  })
-);
+// Enable HTTP compression only outside Vercel where Vercel Edge handles gzip/brotli natively.
+// Skipping Node zlib compression inside serverless functions saves Fluid Active CPU on every dynamic response.
+if (!process.env.VERCEL) {
+  app.use(
+    compression({
+      threshold: 512,
+      filter: (req, res) => {
+        if (req.headers.accept === 'text/event-stream' || req.path.includes('/stream')) {
+          return false;
+        }
+        return compression.filter(req, res);
+      },
+    })
+  );
+}
 
 // Middleware
 app.use((req, _res, next) => {

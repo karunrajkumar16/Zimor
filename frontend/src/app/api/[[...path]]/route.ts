@@ -52,6 +52,19 @@ interface CachedProxyEntry {
 const MAX_PROXY_CACHE_ENTRIES = 200;
 const MAX_CACHEABLE_BODY_BYTES = 512 * 1024;
 const proxyGetCache = new Map<string, CachedProxyEntry>();
+const inFlightPublicGets = new Map<
+  string,
+  Promise<{
+    status: number;
+    statusText: string;
+    body: ArrayBuffer | null;
+    headers: Array<[string, string]>;
+    redirectLocation?: string;
+    redirectCookies?: string[];
+    errorStatus?: number;
+    errorPayload?: { error: string; details?: string };
+  }>
+>();
 
 function getPublicCachePolicy(subpath: string): PublicCachePolicy | null {
   const clean = subpath.replace(/^\/+/, '').toLowerCase();
@@ -97,6 +110,17 @@ function invalidateProxyCacheByTags(tags: string[]) {
       proxyGetCache.delete(key);
     }
   }
+  // Prevent concurrent in-flight misses from attaching after a mutation
+  for (const key of inFlightPublicGets.keys()) {
+    if (
+      tags.some((t) => {
+        if (t === 'api-media-config') return key.includes('media');
+        return key.includes(t.replace('api-', ''));
+      })
+    ) {
+      inFlightPublicGets.delete(key);
+    }
+  }
 }
 
 function parseMaxAgeDirective(header: string | null): number | null {
@@ -133,9 +157,33 @@ function getTagsForMutationSubpath(subpath: string): string[] {
   return Array.from(tags);
 }
 
+function extractMutatedSlugs(parsed: any, fallbackSlug?: string | null): string[] {
+  const slugs = new Set<string>();
+  const add = (val: unknown) => {
+    if (typeof val === 'string' && val.trim()) {
+      slugs.add(val.trim());
+    }
+  };
+  add(parsed?.product?.slug);
+  add(parsed?.review?.productSlug);
+  add(parsed?.slug);
+  if (Array.isArray(parsed?.order?.items)) {
+    for (const item of parsed.order.items) add(item?.slug);
+  }
+  if (Array.isArray(parsed?.validatedItems)) {
+    for (const item of parsed.validatedItems) add(item?.slug);
+  }
+  if (Array.isArray(parsed?.items)) {
+    for (const item of parsed.items) add(item?.slug);
+  }
+  if (fallbackSlug) add(fallbackSlug);
+  return Array.from(slugs);
+}
+
 function triggerStorefrontRevalidation(
   subpath: string,
-  mutatedSlug?: string | null
+  method: string,
+  mutatedSlugs: string[] = []
 ): { attempted: boolean; revalidated: boolean; error?: string } {
   try {
     const clean = subpath.toLowerCase();
@@ -155,24 +203,81 @@ function triggerStorefrontRevalidation(
       return { attempted: tags.length > 0, revalidated: true };
     }
 
-    revalidatePath('/');
-    revalidatePath('/shop');
-    revalidatePath('/category/[slug]', 'page');
-    revalidatePath('/product/[slug]', 'page');
-    if (mutatedSlug) {
-      revalidatePath(`/product/${mutatedSlug}`);
+    // Targeted ISR invalidation: only invalidate paths directly affected by this mutation
+    if (isStockMutation) {
+      for (const slug of mutatedSlugs) {
+        revalidatePath(`/product/${slug}`);
+      }
+      if (mutatedSlugs.length > 0) {
+        revalidatePath('/shop');
+      }
+      return { attempted: true, revalidated: true };
     }
+
+    if (clean.startsWith('reviews')) {
+      for (const slug of mutatedSlugs) {
+        revalidatePath(`/product/${slug}`);
+      }
+      if (mutatedSlugs.length === 0) {
+        revalidatePath('/product/[slug]', 'page');
+      }
+      return { attempted: true, revalidated: true };
+    }
+
     if (clean.startsWith('products')) {
+      revalidatePath('/');
+      revalidatePath('/shop');
+      revalidatePath('/category/[slug]', 'page');
+      if (mutatedSlugs.length > 0 && method !== 'DELETE') {
+        for (const slug of mutatedSlugs) {
+          revalidatePath(`/product/${slug}`);
+        }
+      } else {
+        revalidatePath('/product/[slug]', 'page');
+      }
       revalidatePath('/sitemap.xml');
       revalidatePath('/llms.txt');
+      return { attempted: true, revalidated: true };
     }
-    if (isContentMutation) {
+
+    if (clean.startsWith('categories')) {
+      revalidatePath('/');
+      revalidatePath('/shop');
+      revalidatePath('/category/[slug]', 'page');
+      revalidatePath('/sitemap.xml');
+      revalidatePath('/llms.txt');
+      return { attempted: true, revalidated: true };
+    }
+
+    if (clean.startsWith('about-media') || clean.startsWith('content/about')) {
       revalidatePath('/about');
+      return { attempted: true, revalidated: true };
     }
-    if (clean.startsWith('content')) {
+
+    if (clean.startsWith('content/policy')) {
       revalidatePath('/policy');
+      return { attempted: true, revalidated: true };
+    }
+
+    if (clean.startsWith('content/faq')) {
       revalidatePath('/faq');
+      return { attempted: true, revalidated: true };
+    }
+
+    if (clean.startsWith('content/contact')) {
       revalidatePath('/contact');
+      return { attempted: true, revalidated: true };
+    }
+
+    if (clean.startsWith('content/announcements')) {
+      return { attempted: true, revalidated: true };
+    }
+
+    // Homepage / visual-media / homepage-media / generic content
+    revalidatePath('/');
+    revalidatePath('/shop');
+    if (clean.startsWith('visual-media')) {
+      revalidatePath('/category/[slug]', 'page');
     }
     return { attempted: true, revalidated: true };
   } catch (err: any) {
@@ -267,200 +372,270 @@ async function handleProxy(
       if (cached) {
         proxyGetCache.delete(proxyCacheKey);
       }
+
+      // Single-flight deduplication for concurrent identical cacheable GETs in the same container
+      if (method === 'GET') {
+        const existingInFlight = inFlightPublicGets.get(proxyCacheKey);
+        if (existingInFlight) {
+          const shared = await existingInFlight;
+          if (shared.errorPayload) {
+            return NextResponse.json(shared.errorPayload, { status: shared.errorStatus || 502 });
+          }
+          if (shared.redirectLocation) {
+            const redirectRes = NextResponse.redirect(shared.redirectLocation, shared.status);
+            redirectRes.headers.set('Cache-Control', 'private, no-store, max-age=0');
+            return redirectRes;
+          }
+          const dedupHeaders = new Headers(shared.headers);
+          dedupHeaders.set('X-Proxy-Cache', 'COALESCED');
+          return new NextResponse(shared.body ? shared.body.slice(0) : null, {
+            status: shared.status,
+            statusText: shared.statusText,
+            headers: dedupHeaders,
+          });
+        }
+      }
     }
   }
 
-  const upstreamTimeoutMs = isIdempotent ? 12_000 : 22_000;
-  const maxAttempts = isIdempotent ? 2 : 1;
+  const executeUpstreamFetch = async () => {
+    const upstreamTimeoutMs = isIdempotent ? 12_000 : 22_000;
+    const maxAttempts = isIdempotent ? 2 : 1;
 
-  for (let attempt = 1; attempt <= maxAttempts; attempt++) {
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), upstreamTimeoutMs);
+    for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), upstreamTimeoutMs);
 
-    try {
-      const upstreamRes = await fetch(targetUrl, {
-        method,
-        headers: forwardHeaders,
-        body,
-        redirect: 'manual', // Preserve 301/302/307 redirects for caller (e.g. Google OAuth)
-        cache: 'no-store',
-        signal: controller.signal,
-      });
-      clearTimeout(timer);
+      try {
+        const upstreamRes = await fetch(targetUrl, {
+          method,
+          headers: forwardHeaders,
+          body,
+          redirect: 'manual', // Preserve 301/302/307 redirects for caller (e.g. Google OAuth)
+          cache: 'no-store',
+          signal: controller.signal,
+        });
+        clearTimeout(timer);
 
-      if (
-        isIdempotent &&
-        attempt < maxAttempts &&
-        (upstreamRes.status === 502 || upstreamRes.status === 503 || upstreamRes.status === 504)
-      ) {
-        await new Promise((r) => setTimeout(r, 200));
-        continue;
-      }
+        if (
+          isIdempotent &&
+          attempt < maxAttempts &&
+          (upstreamRes.status === 502 || upstreamRes.status === 503 || upstreamRes.status === 504)
+        ) {
+          await new Promise((r) => setTimeout(r, 200));
+          continue;
+        }
 
-      // Handle redirects (e.g. Google OAuth 302)
-      if (upstreamRes.status >= 300 && upstreamRes.status < 400 && upstreamRes.headers.has('location')) {
-        const location = upstreamRes.headers.get('location')!;
-        const redirectResponse = NextResponse.redirect(location, upstreamRes.status);
-        redirectResponse.headers.set('Cache-Control', 'private, no-store, max-age=0');
-        if (typeof (upstreamRes.headers as any).getSetCookie === 'function') {
-          const cookies = (upstreamRes.headers as any).getSetCookie();
-          for (const cookie of cookies) {
-            redirectResponse.headers.append('set-cookie', cookie);
+        // Handle redirects (e.g. Google OAuth 302)
+        if (upstreamRes.status >= 300 && upstreamRes.status < 400 && upstreamRes.headers.has('location')) {
+          const location = upstreamRes.headers.get('location')!;
+          const redirectCookies =
+            typeof (upstreamRes.headers as any).getSetCookie === 'function'
+              ? ((upstreamRes.headers as any).getSetCookie() as string[])
+              : [];
+          return {
+            status: upstreamRes.status,
+            statusText: upstreamRes.statusText,
+            body: null,
+            headers: [] as Array<[string, string]>,
+            redirectLocation: location,
+            redirectCookies,
+          };
+        }
+
+        // Forward response headers
+        const responseHeaders = new Headers();
+        upstreamRes.headers.forEach((val, key) => {
+          const lowerKey = key.toLowerCase();
+          if (!HOP_BY_HOP_HEADERS.has(lowerKey) && lowerKey !== 'content-encoding') {
+            responseHeaders.set(key, val);
           }
+        });
+
+        const setCookies =
+          typeof (upstreamRes.headers as any).getSetCookie === 'function'
+            ? ((upstreamRes.headers as any).getSetCookie() as string[])
+            : [];
+        if (setCookies.length > 0 && !isCacheablePublicGet) {
+          responseHeaders.delete('set-cookie');
+          for (const cookie of setCookies) {
+            responseHeaders.append('set-cookie', cookie);
+          }
+        } else if (isCacheablePublicGet) {
+          responseHeaders.delete('set-cookie');
         }
-        return redirectResponse;
-      }
 
-      // Forward response headers
-      const responseHeaders = new Headers();
-      upstreamRes.headers.forEach((val, key) => {
-        const lowerKey = key.toLowerCase();
-        if (!HOP_BY_HOP_HEADERS.has(lowerKey) && lowerKey !== 'content-encoding') {
-          responseHeaders.set(key, val);
-        }
-      });
+        const upstreamCc = (upstreamRes.headers.get('cache-control') || '').toLowerCase();
+        const upstreamForbidsCache =
+          upstreamCc.includes('private') ||
+          upstreamCc.includes('no-store') ||
+          upstreamCc.includes('no-cache');
 
-      // Forward set-cookie headers
-      const setCookies =
-        typeof (upstreamRes.headers as any).getSetCookie === 'function'
-          ? ((upstreamRes.headers as any).getSetCookie() as string[])
-          : [];
-      if (setCookies.length > 0 && !isCacheablePublicGet) {
-        responseHeaders.delete('set-cookie');
-        for (const cookie of setCookies) {
-          responseHeaders.append('set-cookie', cookie);
-        }
-      } else if (isCacheablePublicGet) {
-        responseHeaders.delete('set-cookie');
-      }
+        const shouldStorePublicCache =
+          isCacheablePublicGet &&
+          publicPolicy !== null &&
+          upstreamRes.ok &&
+          setCookies.length === 0 &&
+          !upstreamForbidsCache;
 
-      const upstreamCc = (upstreamRes.headers.get('cache-control') || '').toLowerCase();
-      const upstreamForbidsCache =
-        upstreamCc.includes('private') ||
-        upstreamCc.includes('no-store') ||
-        upstreamCc.includes('no-cache');
+        if (shouldStorePublicCache && publicPolicy) {
+          const backendMaxAge = parseMaxAgeDirective(upstreamCc);
+          const ttl =
+            backendMaxAge !== null && backendMaxAge > 0
+              ? Math.min(publicPolicy.maxAge, backendMaxAge)
+              : publicPolicy.maxAge;
+          const ccVal = `public, max-age=${ttl}, s-maxage=${ttl}, stale-while-revalidate=${publicPolicy.swr}`;
+          responseHeaders.set('Cache-Control', ccVal);
+          responseHeaders.set('Vary', 'Accept-Encoding');
 
-      const shouldStorePublicCache =
-        isCacheablePublicGet &&
-        publicPolicy !== null &&
-        upstreamRes.ok &&
-        setCookies.length === 0 &&
-        !upstreamForbidsCache;
-
-      if (shouldStorePublicCache && publicPolicy) {
-        const backendMaxAge = parseMaxAgeDirective(upstreamCc);
-        const ttl =
-          backendMaxAge !== null && backendMaxAge > 0
-            ? Math.min(publicPolicy.maxAge, backendMaxAge)
-            : publicPolicy.maxAge;
-        const ccVal = `public, max-age=${ttl}, s-maxage=${ttl}, stale-while-revalidate=${publicPolicy.swr}`;
-        responseHeaders.set('Cache-Control', ccVal);
-        responseHeaders.set('Vary', 'Accept-Encoding');
-
-        if (proxyCacheKey && ttl > 0 && method === 'GET') {
-          const bodyBuf = await upstreamRes.arrayBuffer();
-          if (bodyBuf.byteLength <= MAX_CACHEABLE_BODY_BYTES) {
-            if (proxyGetCache.size >= MAX_PROXY_CACHE_ENTRIES) {
-              const oldest = proxyGetCache.keys().next().value;
-              if (oldest !== undefined) proxyGetCache.delete(oldest);
-            }
+          if (proxyCacheKey && ttl > 0 && method === 'GET') {
+            const bodyBuf = await upstreamRes.arrayBuffer();
             const cachedHeaders = Array.from(responseHeaders.entries());
-            proxyGetCache.set(proxyCacheKey, {
+            if (bodyBuf.byteLength <= MAX_CACHEABLE_BODY_BYTES) {
+              if (proxyGetCache.size >= MAX_PROXY_CACHE_ENTRIES) {
+                const oldest = proxyGetCache.keys().next().value;
+                if (oldest !== undefined) proxyGetCache.delete(oldest);
+              }
+              proxyGetCache.set(proxyCacheKey, {
+                status: upstreamRes.status,
+                statusText: upstreamRes.statusText,
+                body: bodyBuf,
+                headers: cachedHeaders,
+                tags: publicPolicy.tags,
+                expiresAt: Date.now() + ttl * 1000,
+              });
+            }
+            responseHeaders.set('X-Proxy-Cache', 'MISS');
+            return {
               status: upstreamRes.status,
               statusText: upstreamRes.statusText,
               body: bodyBuf,
-              headers: cachedHeaders,
-              tags: publicPolicy.tags,
-              expiresAt: Date.now() + ttl * 1000,
-            });
+              headers: Array.from(responseHeaders.entries()),
+            };
           }
-          responseHeaders.set('X-Proxy-Cache', 'MISS');
-          return new NextResponse(bodyBuf, {
-            status: upstreamRes.status,
-            statusText: upstreamRes.statusText,
-            headers: responseHeaders,
-          });
-        }
-      } else {
-        // Never allow public/CDN caching of errors, mutations, auth, admin, cart, checkout, or private endpoints
-        const lowerSubpath = subpath.toLowerCase();
-        if (lowerSubpath === 'auth/customer/me' && isIdempotent && upstreamRes.ok) {
-          responseHeaders.set('Cache-Control', 'private, no-cache');
         } else {
-          responseHeaders.set('Cache-Control', 'private, no-store, max-age=0');
-        }
-      }
-
-      if (!isIdempotent && upstreamRes.ok) {
-        const lowerSubpath = subpath.toLowerCase();
-        let mutatedSlug: string | null = req.nextUrl.searchParams.get('slug');
-        const isSlugEndpoint = lowerSubpath.startsWith('products') || lowerSubpath.startsWith('reviews');
-        const isJsonResponse = upstreamRes.headers.get('content-type')?.includes('application/json');
-
-        if (isSlugEndpoint && isJsonResponse) {
-          const bodyBuf = await upstreamRes.arrayBuffer();
-          try {
-            const parsed = JSON.parse(new TextDecoder().decode(bodyBuf));
-            mutatedSlug =
-              parsed?.product?.slug ||
-              parsed?.review?.productSlug ||
-              parsed?.slug ||
-              mutatedSlug;
-          } catch {
-            // Ignore non-JSON body parse failures
+          const lowerSubpath = subpath.toLowerCase();
+          if (lowerSubpath === 'auth/customer/me' && isIdempotent && upstreamRes.ok) {
+            responseHeaders.set('Cache-Control', 'private, no-cache');
+          } else {
+            responseHeaders.set('Cache-Control', 'private, no-store, max-age=0');
           }
-          const revalResult = triggerStorefrontRevalidation(subpath, mutatedSlug);
+        }
+
+        if (!isIdempotent && upstreamRes.ok) {
+          const lowerSubpath = subpath.toLowerCase();
+          const fallbackSlug = req.nextUrl.searchParams.get('slug');
+          let mutatedSlugs = fallbackSlug ? [fallbackSlug] : [];
+          const shouldParseSlugs =
+            lowerSubpath.startsWith('products') ||
+            lowerSubpath.startsWith('reviews') ||
+            STOCK_MUTATION_PREFIXES.some((prefix) => lowerSubpath.startsWith(prefix));
+          const isJsonResponse = upstreamRes.headers.get('content-type')?.includes('application/json');
+
+          if (shouldParseSlugs && isJsonResponse) {
+            const bodyBuf = await upstreamRes.arrayBuffer();
+            try {
+              const parsed = JSON.parse(new TextDecoder().decode(bodyBuf));
+              mutatedSlugs = extractMutatedSlugs(parsed, fallbackSlug);
+            } catch {
+              // Ignore non-JSON body parse failures
+            }
+            const revalResult = triggerStorefrontRevalidation(subpath, method, mutatedSlugs);
+            if (revalResult.attempted) {
+              responseHeaders.set('X-Storefront-Revalidated', revalResult.revalidated ? 'true' : 'false');
+              if (revalResult.error) {
+                responseHeaders.set('X-Storefront-Revalidation-Error', revalResult.error.slice(0, 200));
+              }
+            }
+            return {
+              status: upstreamRes.status,
+              statusText: upstreamRes.statusText,
+              body: bodyBuf,
+              headers: Array.from(responseHeaders.entries()),
+            };
+          }
+
+          const revalResult = triggerStorefrontRevalidation(subpath, method, mutatedSlugs);
           if (revalResult.attempted) {
             responseHeaders.set('X-Storefront-Revalidated', revalResult.revalidated ? 'true' : 'false');
             if (revalResult.error) {
               responseHeaders.set('X-Storefront-Revalidation-Error', revalResult.error.slice(0, 200));
             }
           }
-          return new NextResponse(bodyBuf, {
-            status: upstreamRes.status,
-            statusText: upstreamRes.statusText,
-            headers: responseHeaders,
-          });
         }
 
-        const revalResult = triggerStorefrontRevalidation(subpath, mutatedSlug);
-        if (revalResult.attempted) {
-          responseHeaders.set('X-Storefront-Revalidated', revalResult.revalidated ? 'true' : 'false');
-          if (revalResult.error) {
-            responseHeaders.set('X-Storefront-Revalidation-Error', revalResult.error.slice(0, 200));
-          }
+        return {
+          status: upstreamRes.status,
+          statusText: upstreamRes.statusText,
+          body: null as ArrayBuffer | null,
+          streamBody: upstreamRes.body,
+          headers: Array.from(responseHeaders.entries()),
+        };
+      } catch (err: any) {
+        clearTimeout(timer);
+        if (isIdempotent && attempt < maxAttempts) {
+          await new Promise((r) => setTimeout(r, 200));
+          continue;
         }
+        const isTimeout = err?.name === 'AbortError';
+        console.error(`[API Proxy Error] Failed to proxy ${method} ${targetUrl}:`, err?.message || err);
+        return {
+          status: isTimeout ? 504 : 502,
+          statusText: isTimeout ? 'Gateway Timeout' : 'Bad Gateway',
+          body: null,
+          headers: [] as Array<[string, string]>,
+          errorStatus: isTimeout ? 504 : 502,
+          errorPayload: {
+            error: isTimeout
+              ? 'Backend service timed out. Please try again.'
+              : 'Backend service temporarily unavailable',
+            details: err?.message,
+          },
+        };
       }
-
-      return new NextResponse(upstreamRes.body, {
-        status: upstreamRes.status,
-        statusText: upstreamRes.statusText,
-        headers: responseHeaders,
-      });
-    } catch (err: any) {
-      clearTimeout(timer);
-      if (isIdempotent && attempt < maxAttempts) {
-        await new Promise((r) => setTimeout(r, 200));
-        continue;
-      }
-      const isTimeout = err?.name === 'AbortError';
-      console.error(`[API Proxy Error] Failed to proxy ${method} ${targetUrl}:`, err?.message || err);
-      return NextResponse.json(
-        {
-          error: isTimeout
-            ? 'Backend service timed out. Please try again.'
-            : 'Backend service temporarily unavailable',
-          details: err?.message,
-        },
-        { status: isTimeout ? 504 : 502 }
-      );
     }
+
+    return {
+      status: 502,
+      statusText: 'Bad Gateway',
+      body: null,
+      headers: [] as Array<[string, string]>,
+      errorStatus: 502,
+      errorPayload: { error: 'Backend service temporarily unavailable' },
+    };
+  };
+
+  let result: Awaited<ReturnType<typeof executeUpstreamFetch>>;
+  if (proxyCacheKey && method === 'GET') {
+    const promise = executeUpstreamFetch().finally(() => {
+      if (inFlightPublicGets.get(proxyCacheKey) === promise) {
+        inFlightPublicGets.delete(proxyCacheKey);
+      }
+    });
+    inFlightPublicGets.set(proxyCacheKey, promise);
+    result = await promise;
+  } else {
+    result = await executeUpstreamFetch();
   }
 
-  return NextResponse.json(
-    { error: 'Backend service temporarily unavailable' },
-    { status: 502 }
-  );
+  if (result.errorPayload) {
+    return NextResponse.json(result.errorPayload, { status: result.errorStatus || 502 });
+  }
+  if (result.redirectLocation) {
+    const redirectResponse = NextResponse.redirect(result.redirectLocation, result.status);
+    redirectResponse.headers.set('Cache-Control', 'private, no-store, max-age=0');
+    for (const cookie of result.redirectCookies || []) {
+      redirectResponse.headers.append('set-cookie', cookie);
+    }
+    return redirectResponse;
+  }
+  const outHeaders = new Headers(result.headers);
+  const responseBody = result.body !== null ? result.body.slice(0) : (result as any).streamBody ?? null;
+  return new NextResponse(responseBody, {
+    status: result.status,
+    statusText: result.statusText,
+    headers: outHeaders,
+  });
 }
 
 export const GET = handleProxy;

@@ -11,7 +11,7 @@ import {
 } from '@/lib/serverStorefrontData';
 import { buildPageMetadata } from '@/lib/seo';
 
-export const revalidate = 60;
+export const revalidate = 120;
 
 export const metadata: Metadata = buildPageMetadata({
   title: "Zimor World — Women's Handbags, Work Tote Bags & Everyday Shoulder Bags",
@@ -48,7 +48,7 @@ export default async function HomePage() {
         initialSpotlight={data?.spotlight}
       />
       <ShopByVideo
-        initialReels={data?.reels}
+        initialReels={data ? (Array.isArray(data.reels) ? data.reels : []) : undefined}
         initialProducts={catalog.products}
       />
     </main>

@@ -94,25 +94,20 @@ export async function getAboutMedia(req: Request, res: Response) {
     setPublicCacheHeaders(req, res, 60, 300);
     const db = await getDatabaseProvider();
     const items = await db.getContent('about', 'media');
-    let currentData = items.length > 0 && items[0].data ? (items[0].data as AboutMediaMapping) : null;
+    const existingData = items.length > 0 && items[0].data ? (items[0].data as AboutMediaMapping) : null;
 
-    if (!currentData || Object.keys(currentData).length === 0) {
-      await db.upsertContent('about', 'media', DEFAULT_ABOUT_MEDIA as unknown as Record<string, unknown>);
+    let currentData: AboutMediaMapping;
+    if (!existingData || Object.keys(existingData).length === 0) {
       currentData = DEFAULT_ABOUT_MEDIA;
     } else {
-      // Ensure any newly added sections are merged seamlessly
-      let hasChanges = false;
-      const merged: AboutMediaMapping = { ...DEFAULT_ABOUT_MEDIA, ...currentData };
+      // Merge defaults strictly in memory during GET so read paths never perform DB writes
+      const merged: AboutMediaMapping = { ...DEFAULT_ABOUT_MEDIA, ...existingData };
       for (const key of Object.keys(DEFAULT_ABOUT_MEDIA)) {
-        if (!currentData[key]) {
+        if (!existingData[key]) {
           merged[key] = DEFAULT_ABOUT_MEDIA[key];
-          hasChanges = true;
         }
       }
-      if (hasChanges) {
-        await db.upsertContent('about', 'media', merged as unknown as Record<string, unknown>);
-        currentData = merged;
-      }
+      currentData = merged;
     }
 
     return res.json({

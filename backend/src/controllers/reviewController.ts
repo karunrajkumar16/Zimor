@@ -1,4 +1,5 @@
 import { Request, Response } from 'express';
+import path from 'path';
 import { getDatabaseProvider } from '../db/index.js';
 import { connectToDatabase } from '../db/mongodb.js';
 import { config } from '../config/index.js';
@@ -170,7 +171,6 @@ function sanitizePublicReview(review: any) {
 
 export async function getReviews(req: Request, res: Response) {
   try {
-    await ensureLegacyReviewsMigratedOnce();
     const slug = ((req.query.slug as string) || '').trim();
     const db = await getDatabaseProvider();
     const reviews = await db.getReviewsBySlug(slug);
@@ -188,7 +188,6 @@ export async function getReviews(req: Request, res: Response) {
 
 export async function getProductReviewStatsHandler(req: Request, res: Response) {
   try {
-    await ensureLegacyReviewsMigratedOnce();
     const slug = ((req.query.slug as string) || '').trim();
     if (!slug) {
       return res.status(400).json({ error: 'Product slug is required' });
@@ -224,8 +223,14 @@ export async function uploadReviewPhoto(req: Request, res: Response) {
     }
 
     const mediaProvider = getMediaProvider();
+    const rawOriginal = String(file.originalname || `review-photo.${detected.format}`);
+    const safeFilename = path
+      .basename(rawOriginal)
+      .replace(/[^a-zA-Z0-9._-]/g, '_')
+      .slice(0, 80) || `review-photo.${detected.format}`;
+
     const uploaded = await mediaProvider.upload(file.buffer, {
-      filename: file.originalname || `review-photo.${detected.format}`,
+      filename: safeFilename,
       mimeType: detected.mimeType,
       folder: 'zimor/reviews',
       alt: 'Customer review photo',
@@ -235,7 +240,7 @@ export async function uploadReviewPhoto(req: Request, res: Response) {
     await db
       .createMediaItem({
         filename: uploaded.filename,
-        originalName: file.originalname || uploaded.filename,
+        originalName: safeFilename,
         url: uploaded.url,
         publicId: uploaded.publicId,
         mimeType: detected.mimeType,
@@ -271,7 +276,13 @@ export async function cleanupReviewPhotosHandler(req: Request, res: Response) {
     if (!Array.isArray(publicIds) || publicIds.length === 0) {
       return res.json({ success: true, cleaned: 0 });
     }
-    const cleaned = await cleanupUnreferencedReviewPhotos(publicIds.slice(0, MAX_REVIEW_PHOTOS));
+    const validIds = publicIds
+      .filter((id): id is string => typeof id === 'string' && id.trim().startsWith('zimor/reviews/'))
+      .slice(0, MAX_REVIEW_PHOTOS);
+    if (validIds.length === 0) {
+      return res.json({ success: true, cleaned: 0 });
+    }
+    const cleaned = await cleanupUnreferencedReviewPhotos(validIds);
     return res.json({ success: true, cleaned });
   } catch (err: any) {
     return res.status(500).json({ error: err.message || 'Failed to clean up photos' });
@@ -375,9 +386,7 @@ export async function createReview(req: Request, res: Response) {
     let orderId: string | undefined = undefined;
 
     if (customer && !config.useMockDb) {
-      const escapedEmail = customer.email
-        ? customer.email.trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
-        : '';
+      const normalizedEmail = customer.email ? customer.email.toLowerCase().trim() : '';
 
       const matchingOrder = await OrderModel.findOne({
         isDemo: { $ne: true },
@@ -398,7 +407,7 @@ export async function createReview(req: Request, res: Response) {
           {
             $or: [
               { customerId: customer.id },
-              ...(escapedEmail ? [{ customerEmail: { $regex: new RegExp(`^${escapedEmail}$`, 'i') } }] : []),
+              ...(normalizedEmail ? [{ customerEmail: normalizedEmail }] : []),
             ],
           },
           {

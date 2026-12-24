@@ -270,7 +270,7 @@ function stableFingerprint(data: ShopByProfessionData): string {
   return JSON.stringify(ordered);
 }
 
-async function readProfessionState(): Promise<{
+async function readProfessionState(persistIfMissing = false): Promise<{
   published: ShopByProfessionData;
   draft: ShopByProfessionData;
   previousPublished: ShopByProfessionData | null;
@@ -298,9 +298,8 @@ async function readProfessionState(): Promise<{
     ? mergeCardsWithBase(baseMap, rawData.previousPublished)
     : null;
 
-  // Safe first-time materialization: persist the hydrated baseline under shop_by_profession
-  // so it acts as the single source of truth independently of legacy homepage media entries.
-  if (!record || !rawData.published) {
+  // Materialize baseline only during explicit write operations, never during GET traffic
+  if (persistIfMissing && (!record || !rawData.published)) {
     const migratedAt = new Date().toISOString();
     published.updatedAt = published.updatedAt || migratedAt;
     published.updatedBy = published.updatedBy || 'system-migration';

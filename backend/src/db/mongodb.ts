@@ -63,11 +63,12 @@ export async function connectToDatabase(): Promise<typeof mongoose> {
   if (!cached!.promise) {
     const opts = {
       bufferCommands: false,
-      maxPoolSize: 10,
+      autoIndex: !config.isProduction,
+      maxPoolSize: 5,
       serverSelectionTimeoutMS: 8000,
       connectTimeoutMS: 8000,
       socketTimeoutMS: 20000,
-      maxIdleTimeMS: 30000,
+      maxIdleTimeMS: 60000,
     };
 
     cached!.promise = mongoose.connect(uri, opts).then((m) => {

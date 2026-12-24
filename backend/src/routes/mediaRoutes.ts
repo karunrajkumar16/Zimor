@@ -11,7 +11,7 @@ import { upload } from '../middleware/upload.js';
 
 const router = Router();
 
-router.get('/', getMedia);
+router.get('/', requireAdminAuth, getMedia);
 router.post('/sign-upload', requireAdminAuth, getUploadSignature);
 router.post('/register', requireAdminAuth, registerUploadedMedia);
 router.post('/', requireAdminAuth, upload.single('file'), uploadMedia);

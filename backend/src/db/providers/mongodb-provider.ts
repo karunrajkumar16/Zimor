@@ -55,42 +55,44 @@ export class MongoDatabaseProvider implements DatabaseProvider {
       if (cached) return cached;
     }
 
-    await connectToDatabase();
-    const query: Record<string, unknown> = {};
+    return readCache.dedupeInFlight(cacheKey, async () => {
+      await connectToDatabase();
+      const query: Record<string, unknown> = {};
 
-    if (filters?.category && filters.category !== 'all') {
-      query.category = filters.category;
-    }
-    if (filters?.isFeatured !== undefined) {
-      if (filters.isFeatured) {
-        query.isFeatured = true;
-      } else {
-        query.isFeatured = { $ne: true };
+      if (filters?.category && filters.category !== 'all') {
+        query.category = filters.category;
       }
-    }
-    if (filters?.isPublished !== undefined) {
-      if (filters.isPublished) {
-        query.isPublished = { $ne: false };
-      } else {
-        query.isPublished = false;
+      if (filters?.isFeatured !== undefined) {
+        if (filters.isFeatured) {
+          query.isFeatured = true;
+        } else {
+          query.isFeatured = { $ne: true };
+        }
       }
-    }
-    if (hasSearch) {
-      const escaped = filters!.search!.trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-      const regex = new RegExp(escaped, 'i');
-      query.$or = [{ name: regex }, { description: regex }, { tagline: regex }, { slug: regex }, { sku: regex }];
-    }
+      if (filters?.isPublished !== undefined) {
+        if (filters.isPublished) {
+          query.isPublished = { $ne: false };
+        } else {
+          query.isPublished = false;
+        }
+      }
+      if (hasSearch) {
+        const escaped = filters!.search!.trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+        const regex = new RegExp(escaped, 'i');
+        query.$or = [{ name: regex }, { description: regex }, { tagline: regex }, { slug: regex }, { sku: regex }];
+      }
 
-    const docs = await ProductModel.find(query).sort({ sortOrder: 1, createdAt: -1 }).lean();
-    const mapped = docs.map((d: any) => ({
-      ...d,
-      id: d._id ? d._id.toString() : d.id,
-    })) as Product[];
-    const result = sortProductsByDisplayOrder(mapped);
-    if (cacheKey) {
-      readCache.set(cacheKey, result);
-    }
-    return result;
+      const docs = await ProductModel.find(query).sort({ sortOrder: 1, createdAt: -1 }).lean();
+      const mapped = docs.map((d: any) => ({
+        ...d,
+        id: d._id ? d._id.toString() : d.id,
+      })) as Product[];
+      const result = sortProductsByDisplayOrder(mapped);
+      if (cacheKey) {
+        readCache.set(cacheKey, result);
+      }
+      return result;
+    });
   }
 
   async getProductBySlug(slug: string): Promise<Product | null> {
@@ -98,11 +100,13 @@ export class MongoDatabaseProvider implements DatabaseProvider {
     const cached = readCache.get<Product | null>(cacheKey);
     if (cached !== undefined) return cached;
 
-    await connectToDatabase();
-    const doc = await ProductModel.findOne({ slug }).lean();
-    const result = doc ? ({ ...doc, id: (doc as any)._id?.toString() || (doc as any).id } as Product) : null;
-    if (result) readCache.set(cacheKey, result);
-    return result;
+    return readCache.dedupeInFlight(cacheKey, async () => {
+      await connectToDatabase();
+      const doc = await ProductModel.findOne({ slug }).lean();
+      const result = doc ? ({ ...doc, id: (doc as any)._id?.toString() || (doc as any).id } as Product) : null;
+      if (result) readCache.set(cacheKey, result);
+      return result;
+    });
   }
 
   async getProductById(id: string): Promise<Product | null> {
@@ -217,7 +221,7 @@ export class MongoDatabaseProvider implements DatabaseProvider {
   }
 
   // ORDERS
-  async getOrders(filters?: { status?: string; customerId?: string }): Promise<Order[]> {
+  async getOrders(filters?: { status?: string; customerId?: string; limit?: number; skip?: number }): Promise<Order[]> {
     await connectToDatabase();
     const query: Record<string, unknown> = {};
     if (filters?.status && filters.status !== 'all') {
@@ -226,7 +230,16 @@ export class MongoDatabaseProvider implements DatabaseProvider {
     if (filters?.customerId) {
       query.customerId = filters.customerId;
     }
-    const docs = await OrderModel.find(query).sort({ createdAt: -1 }).lean();
+    const cursor = OrderModel.find(query)
+      .select('-auditLogs -webhookEventsProcessed -shiprocketWebhookEventsProcessed')
+      .sort({ createdAt: -1 });
+    if (filters?.skip && filters.skip > 0) {
+      cursor.skip(filters.skip);
+    }
+    if (filters?.limit && filters.limit > 0) {
+      cursor.limit(filters.limit);
+    }
+    const docs = await cursor.lean();
     return docs.map((d: any) => ({
       ...d,
       id: d._id ? d._id.toString() : d.id,
@@ -384,14 +397,16 @@ export class MongoDatabaseProvider implements DatabaseProvider {
     const cached = readCache.get<Category[]>(cacheKey);
     if (cached) return cached;
 
-    await connectToDatabase();
-    const docs = await CategoryModel.find().lean();
-    const result = docs.map((d: any) => ({
-      ...d,
-      id: d._id ? d._id.toString() : d.id,
-    })) as Category[];
-    readCache.set(cacheKey, result);
-    return result;
+    return readCache.dedupeInFlight(cacheKey, async () => {
+      await connectToDatabase();
+      const docs = await CategoryModel.find().lean();
+      const result = docs.map((d: any) => ({
+        ...d,
+        id: d._id ? d._id.toString() : d.id,
+      })) as Category[];
+      readCache.set(cacheKey, result, 60_000);
+      return result;
+    });
   }
 
   async getCategoryBySlug(slug: string): Promise<Category | null> {
@@ -439,22 +454,24 @@ export class MongoDatabaseProvider implements DatabaseProvider {
     const cached = readCache.get<CustomerReview[]>(cacheKey);
     if (cached) return cached;
 
-    await connectToDatabase();
-    const query: Record<string, unknown> = { status: 'approved' };
-    if (slug) {
-      query.productSlug = slug;
-    }
-    const docs = await ReviewModel.find(query).sort({ createdAt: -1 }).lean();
-    const result = docs.map((d: any) => {
-      const { customerEmail: _email, moderationNote: _note, moderatedBy: _mod, ...publicFields } = d;
-      return {
-        ...publicFields,
-        id: d._id ? d._id.toString() : d.id,
-        status: (d.status || 'approved') as ReviewStatus,
-      };
-    }) as CustomerReview[];
-    readCache.set(cacheKey, result);
-    return result;
+    return readCache.dedupeInFlight(cacheKey, async () => {
+      await connectToDatabase();
+      const query: Record<string, unknown> = { status: 'approved' };
+      if (slug) {
+        query.productSlug = slug;
+      }
+      const docs = await ReviewModel.find(query).sort({ createdAt: -1 }).lean();
+      const result = docs.map((d: any) => {
+        const { customerEmail: _email, moderationNote: _note, moderatedBy: _mod, ...publicFields } = d;
+        return {
+          ...publicFields,
+          id: d._id ? d._id.toString() : d.id,
+          status: (d.status || 'approved') as ReviewStatus,
+        };
+      }) as CustomerReview[];
+      readCache.set(cacheKey, result, 15_000);
+      return result;
+    });
   }
 
   async getProductReviewStats(slug: string): Promise<ReviewStatsSummary> {
@@ -462,16 +479,18 @@ export class MongoDatabaseProvider implements DatabaseProvider {
     const cached = readCache.get<ReviewStatsSummary>(cacheKey);
     if (cached) return cached;
 
-    await connectToDatabase();
-    const approvedDocs = await ReviewModel.find({
-      productSlug: slug,
-      status: 'approved',
-    })
-      .select('rating')
-      .lean();
-    const stats = computeReviewStatsFromList(approvedDocs);
-    readCache.set(cacheKey, stats);
-    return stats;
+    return readCache.dedupeInFlight(cacheKey, async () => {
+      await connectToDatabase();
+      const approvedDocs = await ReviewModel.find({
+        productSlug: slug,
+        status: 'approved',
+      })
+        .select('rating')
+        .lean();
+      const stats = computeReviewStatsFromList(approvedDocs);
+      readCache.set(cacheKey, stats, 15_000);
+      return stats;
+    });
   }
 
   async createReview(data: Omit<CustomerReview, 'id'>): Promise<CustomerReview> {
@@ -714,18 +733,20 @@ export class MongoDatabaseProvider implements DatabaseProvider {
     const cached = readCache.get<SiteContent[]>(cacheKey);
     if (cached) return cached;
 
-    await connectToDatabase();
-    const query: Record<string, unknown> = { page };
-    if (section) query.section = section;
-    const docs = await SiteContentModel.find(query).lean();
-    const result = docs.map((d: any) => ({
-      page: d.page,
-      section: d.section,
-      data: d.data,
-      updatedAt: d.updatedAt,
-    })) as SiteContent[];
-    readCache.set(cacheKey, result);
-    return result;
+    return readCache.dedupeInFlight(cacheKey, async () => {
+      await connectToDatabase();
+      const query: Record<string, unknown> = { page };
+      if (section) query.section = section;
+      const docs = await SiteContentModel.find(query).lean();
+      const result = docs.map((d: any) => ({
+        page: d.page,
+        section: d.section,
+        data: d.data,
+        updatedAt: d.updatedAt,
+      })) as SiteContent[];
+      readCache.set(cacheKey, result, 30_000);
+      return result;
+    });
   }
 
   async upsertContent(

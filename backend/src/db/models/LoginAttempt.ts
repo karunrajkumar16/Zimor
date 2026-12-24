@@ -12,7 +12,7 @@ export interface LoginAttemptDocument extends Document {
 
 const LoginAttemptSchema = new Schema(
   {
-    key: { type: String, required: true, unique: true, index: true },
+    key: { type: String, required: true, unique: true },
     count: { type: Number, required: true, default: 1 },
     firstAttempt: { type: Date, required: true, default: Date.now },
     lockedUntil: { type: Date, default: null },

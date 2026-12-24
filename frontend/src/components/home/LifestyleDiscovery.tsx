@@ -717,7 +717,7 @@ export const LifestyleDiscovery: React.FC<LifestyleDiscoveryProps> = ({
                   loop
                   muted
                   playsInline
-                  preload="auto"
+                  preload="metadata"
                   poster={
                     craftedPosterUrl && craftedPosterUrl.trim()
                       ? optimizeCloudinaryImageUrl(craftedPosterUrl, 1080)

@@ -200,12 +200,17 @@ export class JsonDatabaseProvider implements DatabaseProvider {
   // ==========================================
   // ORDERS
   // ==========================================
-  async getOrders(filters?: { status?: string; customerId?: string }): Promise<Order[]> {
+  async getOrders(filters?: { status?: string; customerId?: string; limit?: number; skip?: number }): Promise<Order[]> {
     let orders = readJsonFile<Order[]>('orders.json', []);
     if (filters?.status && filters.status !== 'all') {
       orders = orders.filter((o) => o.status.toLowerCase() === filters.status!.toLowerCase());
     }
-    return orders;
+    if (filters?.customerId) {
+      orders = orders.filter((o) => o.customerId === filters.customerId);
+    }
+    const skip = Math.max(0, Number(filters?.skip || 0));
+    const limit = filters?.limit ? Math.max(1, Number(filters.limit)) : orders.length;
+    return orders.slice(skip, skip + limit);
   }
 
   async getOrderById(id: string): Promise<Order | null> {

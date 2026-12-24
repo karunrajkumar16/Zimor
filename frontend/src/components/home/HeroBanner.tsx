@@ -170,8 +170,25 @@ export const HeroBanner: React.FC<HeroBannerProps> = ({ initialSlides }) => {
 
   useEffect(() => {
     if (totalSlides <= 1) return;
-    const timer = setInterval(handleNext, SLIDE_DURATION);
-    return () => clearInterval(timer);
+    let timer: ReturnType<typeof setInterval> | null = null;
+
+    const syncTimer = () => {
+      if (timer) {
+        clearInterval(timer);
+        timer = null;
+      }
+      if (typeof document !== 'undefined' && document.visibilityState === 'hidden') {
+        return;
+      }
+      timer = setInterval(handleNext, SLIDE_DURATION);
+    };
+
+    syncTimer();
+    document.addEventListener('visibilitychange', syncTimer);
+    return () => {
+      if (timer) clearInterval(timer);
+      document.removeEventListener('visibilitychange', syncTimer);
+    };
   }, [handleNext, totalSlides]);
 
   // Keep currentSlide within valid bounds if slides count changes

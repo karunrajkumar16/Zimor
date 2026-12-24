@@ -23,7 +23,7 @@ export const Header: React.FC = () => {
   const whatsappUrl = useWhatsAppUrl();
   const { itemCount, openCartDrawer } = useCart();
   const { wishlistCount } = useWishlist();
-  const { products, categories } = useProducts();
+  const { products, categories, ensureCatalogLoaded } = useProducts();
   const { scrollTo } = useLenisScroll();
   const [isMobileNavOpen, setIsMobileNavOpen] = useState(false);
   const [isSearchOpen, setIsSearchOpen] = useState(false);
@@ -36,6 +36,13 @@ export const Header: React.FC = () => {
   const [isProfessionActive, setIsProfessionActive] = useState(false);
   const lastTrackedSearchRef = useRef<string>('');
   const headerRef = useRef<HTMLElement | null>(null);
+
+  // Lazily load catalog when Search or MobileNav opens on non-catalog pages
+  useEffect(() => {
+    if (isSearchOpen || isMobileNavOpen) {
+      ensureCatalogLoaded();
+    }
+  }, [isSearchOpen, isMobileNavOpen, ensureCatalogLoaded]);
 
   // Close open dropdowns and search flyout on Escape or outside click
   useEffect(() => {

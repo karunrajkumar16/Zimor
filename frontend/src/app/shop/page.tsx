@@ -12,7 +12,7 @@ import {
   serializeJsonLd,
 } from '@/lib/seo';
 
-export const revalidate = 60;
+export const revalidate = 120;
 
 export const metadata: Metadata = buildPageMetadata({
   title: "Shop Women's Handbags, Work Totes & Shoulder Bags | Zimor World",

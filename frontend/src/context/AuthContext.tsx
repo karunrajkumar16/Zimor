@@ -97,7 +97,27 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
   }, []);
 
+function hasCustomerSessionHint(): boolean {
+  if (typeof window === 'undefined') return false;
+  try {
+    if (
+      sessionStorage.getItem('zimor_customer_token') ||
+      localStorage.getItem('zimor_customer_token')
+    ) {
+      return true;
+    }
+  } catch {
+    // Ignore storage access errors
+  }
+  if (document.cookie && document.cookie.split(';').some((c) => c.trim().startsWith('zimor_customer_hint=1'))) {
+    return true;
+  }
+  // Safe fallback for pre-existing logged-in users landing directly on /account
+  return window.location.pathname.startsWith('/account');
+}
+
   useEffect(() => {
+    let receivedOAuthToken = false;
     // Check URL parameters for OAuth callback results
     if (typeof window !== 'undefined') {
       const params = new URLSearchParams(window.location.search);
@@ -105,6 +125,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       const error = params.get('auth_error');
 
       if (token) {
+        receivedOAuthToken = true;
         try {
           sessionStorage.setItem('zimor_customer_token', token);
           localStorage.setItem('zimor_customer_token', token);
@@ -132,7 +153,13 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       }
     }
 
-    fetchSession();
+    if (receivedOAuthToken || hasCustomerSessionHint()) {
+      fetchSession();
+    } else {
+      setUser(null);
+      setOrders([]);
+      setIsLoading(false);
+    }
   }, [fetchSession]);
 
   const loginWithGoogle = useCallback((redirectPath?: string) => {
@@ -213,6 +240,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       if (typeof window !== 'undefined') {
         sessionStorage.removeItem('zimor_customer_token');
         localStorage.removeItem('zimor_customer_token');
+        document.cookie = 'zimor_customer_hint=; Path=/; Max-Age=0';
       }
       setUser(null);
       setOrders([]);

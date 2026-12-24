@@ -17,7 +17,7 @@ const MediaItemSchema = new Schema(
     width: { type: Number },
     height: { type: Number },
     alt: { type: String, default: '' },
-    folder: { type: String, required: true, index: true },
+    folder: { type: String, required: true },
     productId: { type: String },
   },
   {

@@ -6,6 +6,13 @@ import { ProductModel } from '../db/models/Product.js';
 import { InventoryMovementModel } from '../db/models/InventoryMovement.js';
 import { generateInvoicePdf } from '../services/invoiceService.js';
 import { getPaymentProvider } from '../payments/index.js';
+import {
+  ADMIN_COOKIE_NAME,
+  CUSTOMER_COOKIE_NAME,
+  isApprovedAdminEmail,
+  verifyCustomerSessionToken,
+  verifySessionToken,
+} from '../auth/index.js';
 import { AuthenticatedRequest } from '../middleware/auth.js';
 import { createNotification } from '../services/notificationService.js';
 import { OrderReturnItem } from '../types/index.js';
@@ -34,23 +41,78 @@ export async function getOrders(req: Request, res: Response) {
   try {
     const db = await getDatabaseProvider();
     const { status, customerId } = req.query;
+    const page = Math.max(1, Number(req.query.page || 1));
+    const limit = Math.min(500, Math.max(1, Number(req.query.limit || 200)));
+    const skip = (page - 1) * limit;
+
+    if (!config.useMockDb) {
+      await connectToDatabase();
+      const query: Record<string, unknown> = {};
+      if (status && status !== 'all') query.status = String(status);
+      if (customerId) query.customerId = String(customerId);
+
+      const [total, orders] = await Promise.all([
+        OrderModel.countDocuments(query),
+        db.getOrders({
+          status: status as string,
+          customerId: customerId as string,
+          limit,
+          skip,
+        }),
+      ]);
+
+      return res.json({
+        orders,
+        pagination: {
+          page,
+          limit,
+          total,
+          totalPages: Math.max(1, Math.ceil(total / limit)),
+        },
+      });
+    }
+
     const orders = await db.getOrders({
       status: status as string,
       customerId: customerId as string,
+      limit,
+      skip,
     });
-    return res.json({ orders });
+    return res.json({
+      orders,
+      pagination: {
+        page,
+        limit,
+        total: orders.length,
+        totalPages: 1,
+      },
+    });
   } catch (err: any) {
     return res.status(500).json({ error: err.message || 'Failed to fetch orders' });
   }
 }
 
-export async function getOrderById(req: Request, res: Response) {
+export async function getOrderById(req: AuthenticatedRequest, res: Response) {
   try {
     const db = await getDatabaseProvider();
     const order = await db.getOrderById(req.params.id);
     if (!order) {
       return res.status(404).json({ error: 'Order not found' });
     }
+
+    if (req.userType !== 'admin') {
+      const custId = req.customer?.id;
+      const custEmail = req.customer?.email?.toLowerCase().trim();
+      const orderEmail = (order.customerEmail || (order.shippingAddress as any)?.email || '').toLowerCase().trim();
+      const isOwner = Boolean(
+        (custId && order.customerId && String(order.customerId) === String(custId)) ||
+          (custEmail && orderEmail && custEmail === orderEmail)
+      );
+      if (!isOwner) {
+        return res.status(403).json({ error: 'Forbidden: You do not have access to this order' });
+      }
+    }
+
     return res.json({ order });
   } catch (err: any) {
     return res.status(500).json({ error: err.message || 'Failed to fetch order' });
@@ -62,20 +124,93 @@ export async function trackOrder(req: Request, res: Response) {
     const db = await getDatabaseProvider();
     const { orderNumber, email } = req.query;
 
-    if (!orderNumber) {
+    if (!orderNumber || typeof orderNumber !== 'string') {
       return res.status(400).json({ error: 'Order number is required' });
     }
 
-    const order = await db.getOrderByNumber(orderNumber as string);
+    const order = await db.getOrderByNumber(orderNumber.trim());
     if (!order) {
       return res.status(404).json({ error: 'Order not found' });
     }
 
-    if (email && order.shippingAddress?.phone) {
-      // Optional check if user wants strict email verification
+    const orderEmail = (order.customerEmail || (order.shippingAddress as any)?.email || '').toLowerCase().trim();
+
+    // Check optional customer/admin session cookies or explicit email verification
+    let isAuthorizedOwnerOrAdmin = false;
+    const adminToken = req.cookies?.[ADMIN_COOKIE_NAME];
+    if (adminToken) {
+      const adminSession = verifySessionToken(adminToken);
+      if (adminSession && isApprovedAdminEmail(adminSession.email)) {
+        isAuthorizedOwnerOrAdmin = true;
+      }
     }
 
-    return res.json({ order });
+    if (!isAuthorizedOwnerOrAdmin) {
+      let customerToken = req.cookies?.[CUSTOMER_COOKIE_NAME];
+      if (!customerToken && req.headers.authorization?.startsWith('Bearer ')) {
+        customerToken = req.headers.authorization.split(' ')[1];
+      }
+      if (!customerToken && req.headers['x-customer-token']) {
+        customerToken = req.headers['x-customer-token'] as string;
+      }
+      const customerSession = customerToken ? verifyCustomerSessionToken(customerToken) : null;
+      if (customerSession) {
+        const custEmail = (customerSession.email || '').toLowerCase().trim();
+        if (
+          (order.customerId && String(order.customerId) === String(customerSession.id)) ||
+          (custEmail && orderEmail && custEmail === orderEmail)
+        ) {
+          isAuthorizedOwnerOrAdmin = true;
+        }
+      }
+    }
+
+    if (typeof email === 'string' && email.trim()) {
+      const queryEmail = email.toLowerCase().trim();
+      if (orderEmail && queryEmail === orderEmail) {
+        isAuthorizedOwnerOrAdmin = true;
+      } else if (!isAuthorizedOwnerOrAdmin) {
+        return res.status(403).json({ error: 'Order email verification failed' });
+      }
+    }
+
+    if (isAuthorizedOwnerOrAdmin) {
+      return res.json({ order });
+    }
+
+    // Return non-PII order confirmation summary for unauthenticated tracking links / guest checkout confirmation
+    const redactedOrder = {
+      id: order.id,
+      orderNumber: order.orderNumber,
+      date: order.date,
+      status: order.status,
+      fulfillmentStatus: order.fulfillmentStatus,
+      paymentMethod: order.paymentMethod,
+      paymentStatus: order.paymentStatus,
+      subtotal: order.subtotal,
+      discount: order.discount,
+      shippingFee: order.shippingFee,
+      total: order.total,
+      items: order.items,
+      courierName: order.courierName,
+      courierPartner: order.courierPartner,
+      trackingNumber: order.trackingNumber,
+      awbCode: order.awbCode,
+      estimatedDelivery: order.estimatedDelivery,
+      shiprocketStatus: order.shiprocketStatus,
+      shippingAddress: {
+        fullName: order.shippingAddress?.fullName ? `${order.shippingAddress.fullName.split(' ')[0]} ***` : '',
+        addressLine1: '',
+        addressLine2: '',
+        city: order.shippingAddress?.city || '',
+        state: order.shippingAddress?.state || '',
+        pincode: '',
+        phone: '',
+        email: '',
+      },
+    };
+
+    return res.json({ order: redactedOrder });
   } catch (err: any) {
     return res.status(500).json({ error: err.message || 'Failed to track order' });
   }
@@ -159,7 +294,9 @@ export async function createOrder(req: Request, res: Response) {
       });
     }
 
-    const shipping = orderData.shipping ?? (calculatedSubtotal >= 2000 ? 0 : 250);
+    // Always calculate shipping server-side rather than trusting client-supplied fees
+    const shipping =
+      orderData.shippingMethod === 'priority' ? 199 : calculatedSubtotal >= 2000 ? 0 : 250;
     const promoResult =
       orderData.promoCode && String(orderData.promoCode).trim()
         ? await calculateServerPromoDiscount(orderData.promoCode, calculatedSubtotal)
@@ -471,16 +608,23 @@ export async function cancelOrder(req: AuthenticatedRequest, res: Response) {
       );
 
       if (restockClaim && Array.isArray(order.items)) {
-        for (const item of order.items) {
-          const qty = Math.max(1, Number(item.quantity) || 1);
-          const prod = await ProductModel.findOneAndUpdate(
-            buildOrderItemProductFilter(item.productId, item.slug),
-            { $inc: { stock: qty } },
-            { new: true }
-          );
+        const movements: Array<Record<string, unknown>> = [];
+        const restockedProducts = await Promise.all(
+          order.items.map(async (item) => {
+            const qty = Math.max(1, Number(item.quantity) || 1);
+            const prod = await ProductModel.findOneAndUpdate(
+              buildOrderItemProductFilter(item.productId, item.slug),
+              { $inc: { stock: qty } },
+              { new: true }
+            );
+            return { item, qty, prod };
+          })
+        );
+
+        for (const { item, qty, prod } of restockedProducts) {
           if (prod) {
             restockedUnits += qty;
-            await InventoryMovementModel.create({
+            movements.push({
               productId: prod._id.toString(),
               productName: prod.name || item.name,
               variationColor: item.color || '',
@@ -493,6 +637,9 @@ export async function cancelOrder(req: AuthenticatedRequest, res: Response) {
               isDemo: Boolean(order.isDemo),
             });
           }
+        }
+        if (movements.length > 0) {
+          await InventoryMovementModel.insertMany(movements);
         }
         order.inventoryRestored = true;
         readCache.invalidatePrefix('products:');

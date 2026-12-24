@@ -1,7 +1,7 @@
 // Centralized trusted media URL resolver for ZIMOR storefront and admin.
-// Converts trusted ZIMOR Cloudinary assets and asset identifiers into clean
-// first-party /media/* paths routed through edge rewrites without exposing
-// upstream res.cloudinary.com URLs or allowing arbitrary external URLs.
+// Converts trusted ZIMOR Cloudinary assets, legacy /media/* paths, and asset IDs
+// directly into optimized https://res.cloudinary.com CDN URLs so images and videos
+// stream from Cloudinary Edge rather than proxying through Vercel Fast Data Transfer.
 
 export const PUBLIC_SITE_ORIGIN = 'https://www.zimorworld.com';
 
@@ -9,11 +9,13 @@ const TRUSTED_CLOUD_NAME = (
   process.env.NEXT_PUBLIC_CLOUDINARY_CLOUD_NAME || 'kbeyfu3d'
 ).trim();
 
+const CLOUDINARY_BASE = `https://res.cloudinary.com/${TRUSTED_CLOUD_NAME}`;
+
 export const DEFAULT_PRODUCT_MEDIA_URL =
-  '/media/image/v1794917827/zimor/products/delo-1.webp';
+  `${CLOUDINARY_BASE}/image/upload/f_auto,q_auto/v1794917827/zimor/products/delo-1.webp`;
 
 export const DEFAULT_REVIEW_VIDEO_THUMB_URL =
-  '/media/image/v1794917833/zimor/products/rabota-3.webp';
+  `${CLOUDINARY_BASE}/image/upload/f_auto,q_auto/v1794917833/zimor/products/rabota-3.webp`;
 
 export interface ParsedTrustedMediaAsset {
   resourceType: 'image' | 'video';
@@ -119,7 +121,8 @@ export function isLocalStaticMediaUrl(src: string): boolean {
 }
 
 /**
- * Resolves any trusted ZIMOR media URL or asset ID to a clean first-party /media/* path.
+ * Resolves any trusted ZIMOR media URL or asset ID directly into an optimized
+ * Cloudinary CDN delivery URL (`https://res.cloudinary.com/...`).
  * Preserves local static files (/products/*, /api/media/local/*, blob:*) safely.
  * Rejects arbitrary external URLs (returns fallback or empty string).
  */
@@ -134,20 +137,21 @@ export function toPublicMediaUrl(
 
   const parsed = parseTrustedMediaAsset(trimmed, options?.resourceType);
   if (parsed) {
-    const parts = ['/media', parsed.resourceType];
+    if (parsed.resourceType === 'video') {
+      const versionPart = parsed.version ? `${parsed.version}/` : '';
+      return `${CLOUDINARY_BASE}/video/upload/f_mp4,vc_h264,q_auto/${versionPart}${parsed.assetPath}`;
+    }
+
+    const transforms = ['f_auto', 'q_auto'];
     if (
-      parsed.resourceType === 'image' &&
       typeof options?.width === 'number' &&
       Number.isFinite(options.width) &&
       options.width > 0
     ) {
-      parts.push(`w_${Math.round(options.width)}`);
+      transforms.push(`w_${Math.round(options.width)}`, 'c_limit');
     }
-    if (parsed.version) {
-      parts.push(parsed.version);
-    }
-    parts.push(parsed.assetPath);
-    return parts.join('/');
+    const versionPart = parsed.version ? `${parsed.version}/` : '';
+    return `${CLOUDINARY_BASE}/image/upload/${transforms.join(',')}/${versionPart}${parsed.assetPath}`;
   }
 
   if (isLocalStaticMediaUrl(trimmed)) {
@@ -158,22 +162,22 @@ export function toPublicMediaUrl(
 }
 
 /**
- * Resolves a trusted media URL into an absolute https://www.zimorworld.com/... URL
+ * Resolves a trusted media URL into an absolute https:// URL
  * for OpenGraph, SEO metadata, and external sharing links.
  */
 export function toPublicAbsoluteMediaUrl(
   src?: string | null,
   fallback = DEFAULT_PRODUCT_MEDIA_URL
 ): string {
-  const rel = toPublicMediaUrl(src, { fallback });
-  if (!rel) return `${PUBLIC_SITE_ORIGIN}${fallback}`;
-  if (rel.startsWith('/')) return `${PUBLIC_SITE_ORIGIN}${rel}`;
-  return `${PUBLIC_SITE_ORIGIN}${fallback}`;
+  const resolved = toPublicMediaUrl(src, { fallback });
+  if (!resolved) return fallback.startsWith('http') ? fallback : `${PUBLIC_SITE_ORIGIN}${fallback}`;
+  if (/^https?:\/\//i.test(resolved)) return resolved;
+  if (resolved.startsWith('/')) return `${PUBLIC_SITE_ORIGIN}${resolved}`;
+  return fallback.startsWith('http') ? fallback : `${PUBLIC_SITE_ORIGIN}${fallback}`;
 }
 
 /**
- * Generates an on-the-fly responsive storefront image URL routed via first-party
- * /media/image/* edge rewrites with automatic format negotiation (WebP/AVIF via Cloudinary f_auto).
+ * Generates a responsive direct Cloudinary image URL with automatic format negotiation (f_auto, q_auto).
  */
 export function optimizeCloudinaryImageUrl(
   src: string,
@@ -184,18 +188,17 @@ export function optimizeCloudinaryImageUrl(
   return toPublicMediaUrl(src, {
     width,
     resourceType: 'image',
-    fallback: '',
+    fallback: src.startsWith('/') ? src : '',
   });
 }
 
 /**
- * Generates an optimized storefront video stream URL routed via first-party
- * /media/video/* edge rewrites.
+ * Generates a direct Cloudinary adaptive MP4/H.264 video stream URL.
  */
 export function optimizeCloudinaryVideoUrl(src: string): string {
   if (!src || typeof src !== 'string') return src || '';
   return toPublicMediaUrl(src, {
     resourceType: 'video',
-    fallback: '',
+    fallback: src.startsWith('/') || src.startsWith('blob:') ? src : '',
   });
 }

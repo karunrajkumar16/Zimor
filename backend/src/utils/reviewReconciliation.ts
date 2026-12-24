@@ -79,17 +79,20 @@ export async function syncAllProductReviewStats(): Promise<
     ReviewModel.find({ status: 'approved' }).select('productSlug productId rating').lean(),
   ]);
 
-  const bySlugOrId = new Map<string, Array<{ rating: number }>>();
+  const bySlug = new Map<string, Array<{ id: string; rating: number }>>();
+  const byProductId = new Map<string, Array<{ id: string; rating: number }>>();
   for (const rev of approvedDocs as any[]) {
+    const revId = rev._id ? String(rev._id) : `${rev.productSlug || ''}:${rev.productId || ''}:${rev.rating}`;
+    const entry = { id: revId, rating: Number(rev.rating || 0) };
     if (rev.productSlug) {
-      const list = bySlugOrId.get(`slug:${rev.productSlug}`) || [];
-      list.push({ rating: Number(rev.rating || 0) });
-      bySlugOrId.set(`slug:${rev.productSlug}`, list);
+      const list = bySlug.get(rev.productSlug) || [];
+      list.push(entry);
+      bySlug.set(rev.productSlug, list);
     }
     if (rev.productId) {
-      const list = bySlugOrId.get(`id:${rev.productId}`) || [];
-      list.push({ rating: Number(rev.rating || 0) });
-      bySlugOrId.set(`id:${rev.productId}`, list);
+      const list = byProductId.get(rev.productId) || [];
+      list.push(entry);
+      byProductId.set(rev.productId, list);
     }
   }
 
@@ -98,17 +101,21 @@ export async function syncAllProductReviewStats(): Promise<
 
   for (const p of products as any[]) {
     const pid = p._id?.toString();
-    const matchedReviews = [
-      ...(p.slug ? bySlugOrId.get(`slug:${p.slug}`) || [] : []),
-      ...(pid ? bySlugOrId.get(`id:${pid}`) || [] : []),
-    ];
-    // Deduplicate if a review had both productSlug and productId matching the same product
-    const uniqueReviews =
-      p.slug && pid
-        ? approvedDocs
-            .filter((r: any) => r.productSlug === p.slug || r.productId === pid)
-            .map((r: any) => ({ rating: Number(r.rating || 0) }))
-        : matchedReviews;
+    const seenIds = new Set<string>();
+    const uniqueReviews: Array<{ rating: number }> = [];
+
+    for (const item of p.slug ? bySlug.get(p.slug) || [] : []) {
+      if (!seenIds.has(item.id)) {
+        seenIds.add(item.id);
+        uniqueReviews.push({ rating: item.rating });
+      }
+    }
+    for (const item of pid ? byProductId.get(pid) || [] : []) {
+      if (!seenIds.has(item.id)) {
+        seenIds.add(item.id);
+        uniqueReviews.push({ rating: item.rating });
+      }
+    }
 
     const stats = computeReviewStatsFromList(uniqueReviews);
     if (p._id) {

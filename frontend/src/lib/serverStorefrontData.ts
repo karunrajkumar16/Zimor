@@ -8,7 +8,7 @@ import type {
   ProfessionCardConfig,
 } from '@/types';
 
-const DEFAULT_REVALIDATE_SECONDS = 60;
+const DEFAULT_REVALIDATE_SECONDS = 120;
 
 export function normalizeProduct(p: any): Product {
   return {
@@ -43,11 +43,10 @@ async function fetchJsonWithRevalidate<T>(
   tags: string[] = []
 ): Promise<T | null> {
   try {
-    const freshEndpoint = endpoint.includes('?') ? `${endpoint}&fresh=1` : `${endpoint}?fresh=1`;
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), 6000);
     try {
-      const res = await fetch(apiUrl(freshEndpoint), {
+      const res = await fetch(apiUrl(endpoint), {
         next: {
           revalidate,
           ...(tags.length > 0 ? { tags } : {}),
@@ -64,13 +63,92 @@ async function fetchJsonWithRevalidate<T>(
   }
 }
 
+export async function getSiteContentServer(pageKey: string): Promise<Record<string, any> | null> {
+  const cleanKey = encodeURIComponent(pageKey.trim());
+  const json = await fetchJsonWithRevalidate<{ content?: { data?: Record<string, any> } }>(
+    `/api/content/${cleanKey}`,
+    DEFAULT_REVALIDATE_SECONDS,
+    ['api-content']
+  );
+  return json?.content?.data || null;
+}
+
 export async function getHomepageContentServer(): Promise<Record<string, any> | null> {
   const json = await fetchJsonWithRevalidate<{ content?: { data?: Record<string, any> } }>(
     '/api/content/homepage',
     DEFAULT_REVALIDATE_SECONDS,
     ['api-content']
   );
-  return json?.content?.data || null;
+  const data = json?.content?.data;
+  if (!data) return null;
+
+  const normalizeImg = (val?: string) =>
+    val ? toPublicMediaUrl(val, { resourceType: 'image', fallback: val }) : '';
+  const normalizeVid = (val?: string) =>
+    val ? toPublicMediaUrl(val, { resourceType: 'video', fallback: val }) : '';
+
+  const normalizeSlides = (slides: any) =>
+    Array.isArray(slides)
+      ? slides.map((s: any) => ({
+          ...s,
+          ...(s.image ? { image: normalizeImg(s.image) } : {}),
+          ...(s.editorialImage ? { editorialImage: normalizeImg(s.editorialImage) } : {}),
+          ...(s.mobileImage ? { mobileImage: normalizeImg(s.mobileImage) } : {}),
+        }))
+      : slides;
+
+  return {
+    ...data,
+    ...(data.heroSlides ? { heroSlides: normalizeSlides(data.heroSlides) } : {}),
+    ...(data.slides ? { slides: normalizeSlides(data.slides) } : {}),
+    ...(data.craftedInIndia
+      ? {
+          craftedInIndia: {
+            ...data.craftedInIndia,
+            ...(data.craftedInIndia.videoUrl
+              ? { videoUrl: normalizeVid(data.craftedInIndia.videoUrl) }
+              : {}),
+            ...(data.craftedInIndia.posterUrl
+              ? { posterUrl: normalizeImg(data.craftedInIndia.posterUrl) }
+              : {}),
+            ...(data.craftedInIndia.supportingVideo
+              ? { supportingVideo: normalizeVid(data.craftedInIndia.supportingVideo) }
+              : {}),
+            ...(data.craftedInIndia.supportingPoster
+              ? { supportingPoster: normalizeImg(data.craftedInIndia.supportingPoster) }
+              : {}),
+            ...(data.craftedInIndia.supportingImage
+              ? { supportingImage: normalizeImg(data.craftedInIndia.supportingImage) }
+              : {}),
+          },
+        }
+      : {}),
+    ...(data.spotlight
+      ? {
+          spotlight: {
+            ...data.spotlight,
+            ...(data.spotlight.image ? { image: normalizeImg(data.spotlight.image) } : {}),
+            ...(Array.isArray(data.spotlight.frames)
+              ? {
+                  frames: data.spotlight.frames.map((f: any) => ({
+                    ...f,
+                    ...(f.image ? { image: normalizeImg(f.image) } : {}),
+                  })),
+                }
+              : {}),
+          },
+        }
+      : {}),
+    ...(Array.isArray(data.reels)
+      ? {
+          reels: data.reels.map((r: any) => ({
+            ...r,
+            ...(r.videoUrl ? { videoUrl: normalizeVid(r.videoUrl) } : {}),
+            ...(r.posterUrl ? { posterUrl: normalizeImg(r.posterUrl) } : {}),
+          })),
+        }
+      : {}),
+  };
 }
 
 export async function getStorefrontCatalogServer(): Promise<{
@@ -137,7 +215,7 @@ export async function getAboutPageServer(): Promise<{
 export async function getShopByProfessionServer(): Promise<ProfessionCardConfig[] | null> {
   const json = await fetchJsonWithRevalidate<{ cards?: ProfessionCardConfig[] }>(
     '/api/visual-media/profession',
-    15,
+    DEFAULT_REVALIDATE_SECONDS,
     ['api-media-config']
   );
   if (!Array.isArray(json?.cards) || json!.cards.length === 0) return null;

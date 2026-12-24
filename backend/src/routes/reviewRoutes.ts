@@ -10,9 +10,31 @@ import {
   deleteAdminReview,
 } from '../controllers/reviewController.js';
 import { requireAdminAuth } from '../middleware/auth.js';
-import { upload } from '../middleware/upload.js';
+import { reviewUpload } from '../middleware/upload.js';
+import { createRateLimitMiddleware } from '../auth/rateLimiter.js';
 
 const router = Router();
+
+const reviewUploadLimiter = createRateLimitMiddleware({
+  prefix: 'review_upload',
+  maxRequests: 15,
+  windowMs: 15 * 60 * 1000,
+  message: 'Too many review photo uploads. Please wait a few minutes.',
+});
+
+const reviewSubmitLimiter = createRateLimitMiddleware({
+  prefix: 'review_submit',
+  maxRequests: 10,
+  windowMs: 15 * 60 * 1000,
+  message: 'Too many review submissions. Please wait a few minutes.',
+});
+
+const reviewCleanupLimiter = createRateLimitMiddleware({
+  prefix: 'review_cleanup',
+  maxRequests: 20,
+  windowMs: 15 * 60 * 1000,
+  message: 'Too many cleanup requests. Please wait a moment.',
+});
 
 const privateNoStore = (_req: Request, res: Response, next: NextFunction) => {
   res.setHeader('Cache-Control', 'private, no-store, max-age=0');
@@ -20,7 +42,7 @@ const privateNoStore = (_req: Request, res: Response, next: NextFunction) => {
 };
 
 const handleMulterReviewUpload = (req: Request, res: Response, next: NextFunction) => {
-  upload.single('photo')(req, res, (err: any) => {
+  reviewUpload.single('photo')(req, res, (err: any) => {
     if (err) {
       if (err.code === 'LIMIT_FILE_SIZE') {
         return res.status(400).json({ error: 'Image exceeds the 5MB maximum file size limit.' });
@@ -34,9 +56,9 @@ const handleMulterReviewUpload = (req: Request, res: Response, next: NextFunctio
 // Public storefront endpoints
 router.get('/', getReviews);
 router.get('/stats', getProductReviewStatsHandler);
-router.post('/upload-photo', privateNoStore, handleMulterReviewUpload, uploadReviewPhoto);
-router.post('/cleanup-photos', privateNoStore, cleanupReviewPhotosHandler);
-router.post('/', privateNoStore, createReview);
+router.post('/upload-photo', privateNoStore, reviewUploadLimiter, handleMulterReviewUpload, uploadReviewPhoto);
+router.post('/cleanup-photos', privateNoStore, reviewCleanupLimiter, cleanupReviewPhotosHandler);
+router.post('/', privateNoStore, reviewSubmitLimiter, createReview);
 
 // Protected admin management endpoints
 router.get('/admin', privateNoStore, requireAdminAuth, getAdminReviews);

@@ -179,10 +179,8 @@ export async function createPaymentOrder(req: Request, res: Response) {
       }
 
       finalPayable = Math.max(0, calculatedSubtotal + shippingCharge - discountAmount);
-    } else if (clientAmount && clientAmount > 0) {
-      finalPayable = Number(clientAmount);
     } else {
-      return res.status(400).json({ success: false, error: 'Valid items array or payable amount is required' });
+      return res.status(400).json({ success: false, error: 'Valid checkout items are required' });
     }
 
     if (finalPayable <= 0) {
@@ -671,6 +669,10 @@ export async function handleWebhook(req: Request, res: Response) {
     const rawBody = rawBodyBuffer ? rawBodyBuffer.toString('utf8') : (typeof req.body === 'string' ? req.body : JSON.stringify(req.body));
 
     const webhookSecret = process.env.RAZORPAY_WEBHOOK_SECRET || config.razorpay.webhookSecret;
+    if (!webhookSecret && config.isProduction) {
+      console.error('[Razorpay Webhook] RAZORPAY_WEBHOOK_SECRET is not configured in production');
+      return res.status(500).json({ error: 'Webhook signature verification is not configured' });
+    }
     if (webhookSecret) {
       if (!signature) {
         return res.status(400).json({ error: 'Missing x-razorpay-signature header' });
@@ -997,12 +999,21 @@ export async function handleWebhook(req: Request, res: Response) {
 export async function getPayments(req: Request, res: Response) {
   try {
     await connectToDatabase();
-    const orders = await OrderModel.find()
-      .select(
-        'orderNumber total status paymentStatus refundStatus paymentMode paymentMethod razorpayOrderId razorpayPaymentId trackingNumber amountPaid amountRefunded refundId isDemo shippingAddress.fullName customerEmail date createdAt'
-      )
-      .sort({ createdAt: -1 })
-      .lean();
+    const page = Math.max(1, Number(req.query.page || 1));
+    const limit = Math.min(500, Math.max(1, Number(req.query.limit || 200)));
+    const skip = (page - 1) * limit;
+
+    const [total, orders] = await Promise.all([
+      OrderModel.countDocuments(),
+      OrderModel.find()
+        .select(
+          'orderNumber total status paymentStatus refundStatus paymentMode paymentMethod razorpayOrderId razorpayPaymentId trackingNumber amountPaid amountRefunded refundId isDemo shippingAddress.fullName customerEmail date createdAt'
+        )
+        .sort({ createdAt: -1 })
+        .skip(skip)
+        .limit(limit)
+        .lean(),
+    ]);
 
     const payments = orders.map((order: any) => {
       const isDemo = Boolean(order.isDemo);
@@ -1056,7 +1067,15 @@ export async function getPayments(req: Request, res: Response) {
       };
     });
 
-    return res.json({ payments });
+    return res.json({
+      payments,
+      pagination: {
+        page,
+        limit,
+        total,
+        totalPages: Math.max(1, Math.ceil(total / limit)),
+      },
+    });
   } catch (err: any) {
     return res.status(500).json({ error: err.message || 'Failed to fetch payments' });
   }

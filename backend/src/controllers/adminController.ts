@@ -3,6 +3,9 @@ import { getDatabaseProvider } from '../db/index.js';
 import { config } from '../config/index.js';
 import { connectToDatabase } from '../db/mongodb.js';
 import { InventoryMovementModel } from '../db/models/InventoryMovement.js';
+import { OrderModel } from '../db/models/Order.js';
+import { ProductModel } from '../db/models/Product.js';
+import { CustomerModel } from '../db/models/Customer.js';
 import { DEFAULT_PUBLIC_PRODUCT_IMAGE } from '../utils/mediaUrl.js';
 
 interface BagAnalyticsItem {
@@ -27,59 +30,296 @@ interface BagAnalyticsItem {
   };
 }
 
+function getRangeStartDate(range: string, now: Date): Date | null {
+  const start = new Date(now);
+  switch (range) {
+    case '7d':
+      start.setDate(start.getDate() - 7);
+      return start;
+    case '30d':
+      start.setDate(start.getDate() - 30);
+      return start;
+    case '90d':
+      start.setDate(start.getDate() - 90);
+      return start;
+    case '12m':
+      start.setFullYear(start.getFullYear() - 1);
+      return start;
+    default:
+      return null;
+  }
+}
+
 export async function getStats(req: Request, res: Response) {
   try {
-    const db = await getDatabaseProvider();
-    const [products, orders, customers] = await Promise.all([
-      db.getProducts(),
-      db.getOrders(),
-      db.getCustomers(),
-    ]);
-
     const rangeQuery = (req.query.range as string) || '30d'; // 7d, 30d, 90d, 12m, all
     const periodQuery = (req.query.period as string) || 'monthly'; // daily, weekly, monthly, yearly
+    const now = new Date();
+    const rangeStart = getRangeStartDate(rangeQuery, now);
 
-    // Strictly verified production orders (exclude Demo records, Test Mode orders, Cancelled, and Failed)
-    const productionOrders = orders.filter((o: any) =>
-      !o.isDemo &&
-      o.paymentMode !== 'test' &&
-      !o.paymentMethod?.includes('Test') &&
-      o.status !== 'Cancelled' &&
-      o.status !== 'Failed' &&
-      o.paymentStatus !== 'Failed' &&
-      (o.paymentStatus === 'Paid' || (o.paymentMethod?.includes('Cash on Delivery') && o.status === 'Delivered'))
-    );
+    let products: any[] = [];
+    let orders: any[] = [];
+    let totalCustomers = 0;
 
-    // Revenue includes only captured amounts minus processed refunds
-    const totalRevenue = productionOrders.reduce((sum: number, o: any) => {
-      const paid = Number(o.amountPaid || o.total || 0);
-      const refunded = Number(o.amountRefunded || 0);
-      return sum + Math.max(0, paid - refunded);
-    }, 0);
+    if (!config.useMockDb) {
+      await connectToDatabase();
+      const orderFilter: Record<string, unknown> = { isDemo: { $ne: true } };
+      if (rangeStart) {
+        orderFilter.createdAt = { $gte: rangeStart };
+      }
 
-    const totalOrders = productionOrders.length;
-    const pendingOrders = productionOrders.filter((o: any) => ['Order Received', 'Processing', 'Confirmed', 'Pending'].includes(o.status)).length;
-    const completedOrders = productionOrders.filter((o: any) => o.status === 'Delivered').length;
+      const [prodDocs, orderDocs, custCount] = await Promise.all([
+        ProductModel.find({})
+          .select('_id name slug price category categoryLabel stock images averageRating')
+          .lean(),
+        OrderModel.find(orderFilter)
+          .select(
+            'orderNumber total amountPaid amountRefunded status paymentStatus paymentMode paymentMethod isDemo createdAt date shippingAddress.fullName customerEmail items.slug items.productId items.quantity items.price items.name'
+          )
+          .sort({ createdAt: -1 })
+          .lean(),
+        CustomerModel.countDocuments(),
+      ]);
+
+      products = prodDocs.map((p: any) => ({ ...p, id: p._id?.toString() || p.id }));
+      orders = orderDocs.map((o: any) => ({ ...o, id: o._id?.toString() || o.id }));
+      totalCustomers = custCount;
+    } else {
+      const db = await getDatabaseProvider();
+      const [mockProducts, mockOrders, mockCustomers] = await Promise.all([
+        db.getProducts(),
+        db.getOrders(),
+        db.getCustomers(),
+      ]);
+      products = mockProducts;
+      orders = rangeStart
+        ? mockOrders.filter((o: any) => {
+            const od = o.createdAt ? new Date(o.createdAt) : new Date(o.date);
+            return !isNaN(od.getTime()) && od >= rangeStart;
+          })
+        : mockOrders;
+      totalCustomers = mockCustomers.length;
+    }
+
     const totalProducts = products.length;
     const lowStockProducts = products.filter((p: any) => (p.stock ?? 0) <= 5).length;
-    const totalCustomers = customers.length;
+
+    // Build dynamic rolling time-bucket descriptors once (no hardcoded years or nested O(N) filters)
+    const dailyBuckets = Array.from({ length: 14 }).map((_, idx) => {
+      const d = new Date(now);
+      d.setDate(d.getDate() - (13 - idx));
+      return {
+        label: d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' }),
+        date: d.toISOString().split('T')[0],
+        revenue: 0,
+        previousRevenue: 0,
+        orders: 0,
+        units: 0,
+      };
+    });
+    const dailyIndexByIso = new Map<string, number>();
+    dailyBuckets.forEach((b, idx) => dailyIndexByIso.set(b.date, idx));
+
+    const weeklyBuckets = Array.from({ length: 8 }).map((_, idx) => {
+      const d = new Date(now);
+      d.setDate(d.getDate() - (7 - idx) * 7);
+      return {
+        label: `Wk ${idx + 1}`,
+        date: d.toISOString().split('T')[0],
+        revenue: 0,
+        previousRevenue: 0,
+        orders: 0,
+        units: 0,
+      };
+    });
+
+    const monthlyBuckets = Array.from({ length: 6 }).map((_, idx) => {
+      const d = new Date(now.getFullYear(), now.getMonth() - (5 - idx), 1);
+      const ym = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+      return {
+        label: d.toLocaleDateString('en-US', { month: 'short' }),
+        date: ym,
+        revenue: 0,
+        previousRevenue: 0,
+        orders: 0,
+        units: 0,
+      };
+    });
+    const monthlyIndexByYm = new Map<string, number>();
+    monthlyBuckets.forEach((b, idx) => monthlyIndexByYm.set(b.date, idx));
+
+    const currentYear = now.getFullYear();
+    const yearValues = [currentYear - 2, currentYear - 1, currentYear];
+    const yearlyBuckets = yearValues.map((yr) => ({
+      label: yr === currentYear ? `${yr} (YTD)` : String(yr),
+      date: String(yr),
+      revenue: 0,
+      previousRevenue: 0,
+      orders: 0,
+      units: 0,
+    }));
+    const yearlyIndexByYear = new Map<number, number>();
+    yearValues.forEach((yr, idx) => yearlyIndexByYear.set(yr, idx));
+
+    // Product lookup maps and per-bag accumulators
+    const productByIdOrSlug = new Map<string, number>();
+    const bagAccumulators = products.map((p: any, idx: number) => {
+      const pid = p.id || (p as any)._id?.toString() || p.slug;
+      if (p.slug) productByIdOrSlug.set(String(p.slug), idx);
+      if (pid) productByIdOrSlug.set(String(pid), idx);
+      return {
+        liveUnits: 0,
+        liveRevenue: 0,
+        dailyUnits: new Array<number>(14).fill(0),
+        dailyRevenue: new Array<number>(14).fill(0),
+        weeklyUnits: new Array<number>(8).fill(0),
+        weeklyRevenue: new Array<number>(8).fill(0),
+        monthlyUnits: new Array<number>(6).fill(0),
+        monthlyRevenue: new Array<number>(6).fill(0),
+        quarterlyUnits: [0, 0, 0, 0],
+        quarterlyRevenue: [0, 0, 0, 0],
+        yearlyUnits: [0, 0, 0],
+        yearlyRevenue: [0, 0, 0],
+      };
+    });
+
+    // Single O(O) pass over fetched orders
+    const productionOrders: any[] = [];
+    let totalRevenue = 0;
+    let pendingOrders = 0;
+    let completedOrders = 0;
+    let testOrdersCount = 0;
+    let testRevenue = 0;
+
+    for (const o of orders as any[]) {
+      if (o.isDemo) continue;
+
+      const isTest = o.paymentMode === 'test' || Boolean(o.paymentMethod?.includes('Test'));
+      if (isTest) {
+        testOrdersCount += 1;
+        if (o.paymentStatus === 'Paid') {
+          testRevenue += Number(o.total || 0);
+        }
+        continue;
+      }
+
+      const isValidProduction =
+        o.status !== 'Cancelled' &&
+        o.status !== 'Failed' &&
+        o.paymentStatus !== 'Failed' &&
+        (o.paymentStatus === 'Paid' ||
+          (o.paymentMethod?.includes('Cash on Delivery') && o.status === 'Delivered'));
+
+      if (!isValidProduction) continue;
+
+      productionOrders.push(o);
+
+      const paid = Number(o.amountPaid || o.total || 0);
+      const refunded = Number(o.amountRefunded || 0);
+      const netRev = Math.max(0, paid - refunded);
+      totalRevenue += netRev;
+
+      if (['Order Received', 'Processing', 'Confirmed', 'Pending'].includes(o.status)) {
+        pendingOrders += 1;
+      }
+      if (o.status === 'Delivered') {
+        completedOrders += 1;
+      }
+
+      const itemsList = Array.isArray(o.items) ? o.items : [];
+      const orderUnits =
+        itemsList.reduce((acc: number, it: any) => acc + (Number(it.quantity) || 1), 0) || 1;
+      const orderRev = Number(o.total || 0);
+
+      const od = o.createdAt ? new Date(o.createdAt) : new Date(o.date);
+      const validDate = !isNaN(od.getTime());
+
+      let daySlot: number | undefined;
+      let weekSlot: number | undefined;
+      let monthSlot: number | undefined;
+      let yearSlot: number | undefined;
+      let quarterSlot: number | undefined;
+
+      if (validDate) {
+        const isoDate = od.toISOString().split('T')[0];
+        daySlot = dailyIndexByIso.get(isoDate);
+        if (daySlot !== undefined) {
+          dailyBuckets[daySlot].revenue += orderRev;
+          dailyBuckets[daySlot].orders += 1;
+          dailyBuckets[daySlot].units += orderUnits;
+        }
+
+        const diffWeeks = Math.floor((now.getTime() - od.getTime()) / (7 * 24 * 60 * 60 * 1000));
+        if (diffWeeks >= 0 && diffWeeks < 8) {
+          weekSlot = 7 - diffWeeks;
+          weeklyBuckets[weekSlot].revenue += orderRev;
+          weeklyBuckets[weekSlot].orders += 1;
+          weeklyBuckets[weekSlot].units += orderUnits;
+        }
+
+        const ym = `${od.getFullYear()}-${String(od.getMonth() + 1).padStart(2, '0')}`;
+        monthSlot = monthlyIndexByYm.get(ym);
+        if (monthSlot !== undefined) {
+          monthlyBuckets[monthSlot].revenue += orderRev;
+          monthlyBuckets[monthSlot].orders += 1;
+          monthlyBuckets[monthSlot].units += orderUnits;
+        }
+
+        yearSlot = yearlyIndexByYear.get(od.getFullYear());
+        if (yearSlot !== undefined) {
+          yearlyBuckets[yearSlot].revenue += netRev;
+          yearlyBuckets[yearSlot].orders += 1;
+          yearlyBuckets[yearSlot].units += orderUnits;
+        }
+
+        if (od.getFullYear() === currentYear) {
+          quarterSlot = Math.floor(od.getMonth() / 3);
+        }
+      }
+
+      for (const item of itemsList) {
+        const bagIdx =
+          productByIdOrSlug.get(String(item.slug || '')) ??
+          productByIdOrSlug.get(String(item.productId || ''));
+        if (bagIdx === undefined) continue;
+
+        const acc = bagAccumulators[bagIdx];
+        const qty = Number(item.quantity) || 1;
+        const unitPrice = Number(item.price || products[bagIdx].price || 2999);
+        const itemRev = unitPrice * qty;
+
+        acc.liveUnits += qty;
+        acc.liveRevenue += itemRev;
+        if (daySlot !== undefined) {
+          acc.dailyUnits[daySlot] += qty;
+          acc.dailyRevenue[daySlot] += itemRev;
+        }
+        if (weekSlot !== undefined) {
+          acc.weeklyUnits[weekSlot] += qty;
+          acc.weeklyRevenue[weekSlot] += itemRev;
+        }
+        if (monthSlot !== undefined) {
+          acc.monthlyUnits[monthSlot] += qty;
+          acc.monthlyRevenue[monthSlot] += itemRev;
+        }
+        if (quarterSlot !== undefined) {
+          acc.quarterlyUnits[quarterSlot] += qty;
+          acc.quarterlyRevenue[quarterSlot] += itemRev;
+        }
+        if (yearSlot !== undefined) {
+          acc.yearlyUnits[yearSlot] += qty;
+          acc.yearlyRevenue[yearSlot] += itemRev;
+        }
+      }
+    }
+
+    const totalOrders = productionOrders.length;
     const averageOrderValue = totalOrders > 0 ? Math.round(totalRevenue / totalOrders) : 0;
+    const conversionRate =
+      totalCustomers > 0 && totalOrders > 0
+        ? Number(((totalOrders / totalCustomers) * 100).toFixed(2))
+        : 0;
 
-    // Separate Test Mode metrics to keep production financial reporting strictly isolated
-    const testOrders = orders.filter((o: any) =>
-      !o.isDemo &&
-      (o.paymentMode === 'test' || o.paymentMethod?.includes('Test'))
-    );
-    const testRevenue = testOrders
-      .filter((o: any) => o.paymentStatus === 'Paid')
-      .reduce((sum: number, o: any) => sum + (o.total || 0), 0);
-
-    // Conversion rate: real calculation based on actual users & orders
-    const conversionRate = totalCustomers > 0 && totalOrders > 0
-      ? Number(((totalOrders / totalCustomers) * 100).toFixed(2))
-      : 0;
-
-    // Previous Period Baseline (real calculations, zero if no orders)
     const previousRevenue = 0;
     const previousOrders = 0;
     const previousAOV = 0;
@@ -92,160 +332,22 @@ export async function getStats(req: Request, res: Response) {
     const customerGrowth = totalCustomers > 0 ? '+100.0%' : '0.0%';
     const conversionGrowth = conversionRate > 0 ? '+100.0%' : '0.0%';
 
-    // 1. OVERALL SALES TIME SERIES (Computed from genuine active orders)
-    const now = new Date();
+    const dailySeries = dailyBuckets;
+    const weeklySeries = weeklyBuckets;
+    const monthlySeries = monthlyBuckets;
+    const yearlySeries = yearlyBuckets;
 
-    // Daily (Last 14 Days)
-    const dailySeries = Array.from({ length: 14 }).map((_, idx) => {
-      const d = new Date(now);
-      d.setDate(d.getDate() - (13 - idx));
-      const dayLabel = d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
-      const isoDate = d.toISOString().split('T')[0];
+    const totalBagRevenue = bagAccumulators.reduce((s, acc) => s + acc.liveRevenue, 0);
 
-      const dayOrders = productionOrders.filter((o: any) => {
-        const od = o.createdAt ? new Date(o.createdAt) : new Date(o.date);
-        return !isNaN(od.getTime()) && od.toISOString().split('T')[0] === isoDate;
-      });
-
-      const dayRevenue = dayOrders.reduce((s: number, o: any) => s + (o.total || 0), 0);
-      const dayUnits = dayOrders.reduce((s: number, o: any) => s + (o.items?.reduce((is: number, i: any) => is + (i.quantity || 1), 0) || 0), 0);
-
-      return {
-        label: dayLabel,
-        date: isoDate,
-        revenue: dayRevenue,
-        previousRevenue: 0,
-        orders: dayOrders.length,
-        units: dayUnits,
-      };
-    });
-
-    // Weekly (Last 8 Weeks)
-    const weeklySeries = Array.from({ length: 8 }).map((_, idx) => {
-      const weekNum = idx + 1;
-      return {
-        label: `Wk ${weekNum}`,
-        date: `2026-W${38 + idx}`,
-        revenue: 0,
-        previousRevenue: 0,
-        orders: 0,
-        units: 0,
-      };
-    });
-
-    // Populate weekly from real orders if available
-    productionOrders.forEach((o: any) => {
-      const od = o.createdAt ? new Date(o.createdAt) : new Date(o.date);
-      if (!isNaN(od.getTime())) {
-        const diffWeeks = Math.floor((now.getTime() - od.getTime()) / (7 * 24 * 60 * 60 * 1000));
-        const slot = 7 - diffWeeks;
-        if (slot >= 0 && slot < 8) {
-          weeklySeries[slot].revenue += o.total || 0;
-          weeklySeries[slot].orders += 1;
-          weeklySeries[slot].units += o.items?.reduce((s: number, i: any) => s + (i.quantity || 1), 0) || 1;
-        }
-      }
-    });
-
-    // Monthly (Past 6 Months: Jun - Nov)
-    const monthLabels = ['Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov'];
-    const monthlySeries = monthLabels.map((lbl, idx) => {
-      const monthNum = idx + 6; // 6 to 11
-      const mOrders = productionOrders.filter((o: any) => {
-        const od = o.createdAt ? new Date(o.createdAt) : new Date(o.date);
-        return !isNaN(od.getTime()) && od.getMonth() + 1 === monthNum;
-      });
-      const mRev = mOrders.reduce((s: number, o: any) => s + (o.total || 0), 0);
-      const mUnits = mOrders.reduce((s: number, o: any) => s + (o.items?.reduce((is: number, i: any) => is + (i.quantity || 1), 0) || 0), 0);
-
-      return {
-        label: lbl,
-        date: `2026-0${monthNum}`.slice(-7),
-        revenue: mRev,
-        previousRevenue: 0,
-        orders: mOrders.length,
-        units: mUnits,
-      };
-    });
-
-    // Yearly (2024, 2025, 2026)
-    const yearlySeries = [
-      { label: '2024', date: '2024', revenue: 0, previousRevenue: 0, orders: 0, units: 0 },
-      { label: '2025', date: '2025', revenue: 0, previousRevenue: 0, orders: 0, units: 0 },
-      { label: '2026 (YTD)', date: '2026', revenue: totalRevenue, previousRevenue: 0, orders: totalOrders, units: productionOrders.reduce((s: number, o: any) => s + (o.items?.reduce((is: number, i: any) => is + (i.quantity || 1), 0) || 0), 0) },
-    ];
-
-    // 2. PER-PRODUCT / SILHOUETTE ANALYTICS (from genuine catalog products & real orders)
-    const bagAnalytics: BagAnalyticsItem[] = products.map((p: any) => {
+    const bagAnalytics: BagAnalyticsItem[] = products.map((p: any, idx: number) => {
+      const acc = bagAccumulators[idx];
       const slug = p.slug;
       const price = p.price || 2999;
       const image = p.images?.[0]?.url || DEFAULT_PUBLIC_PRODUCT_IMAGE;
       const stock = p.stock ?? 0;
-
-      // Extract real units & revenue from genuine orders
-      let liveUnits = 0;
-      let liveRevenue = 0;
-
-      productionOrders.forEach((o: any) => {
-        if (Array.isArray(o.items)) {
-          o.items.forEach((item: any) => {
-            if (item.slug === slug || item.productId === p.id || item.productId === (p as any)._id?.toString()) {
-              const qty = item.quantity || 1;
-              liveUnits += qty;
-              liveRevenue += (item.price || price) * qty;
-            }
-          });
-        }
-      });
-
-      const asp = liveUnits > 0 ? Math.round(liveRevenue / liveUnits) : price;
-
+      const asp = acc.liveUnits > 0 ? Math.round(acc.liveRevenue / acc.liveUnits) : price;
       const stockHealth: 'Optimal' | 'Low' | 'Critical' =
         stock <= 3 ? 'Critical' : stock <= 7 ? 'Low' : 'Optimal';
-
-      // Time series for this specific bag
-      const pMonthly = monthLabels.map((lbl, idx) => {
-        const monthNum = idx + 6;
-        let mUnits = 0;
-        let mRev = 0;
-        productionOrders.forEach((o: any) => {
-          const od = o.createdAt ? new Date(o.createdAt) : new Date(o.date);
-          if (!isNaN(od.getTime()) && od.getMonth() + 1 === monthNum) {
-            o.items?.forEach((it: any) => {
-              if (it.slug === slug || it.productId === p.id) {
-                mUnits += it.quantity || 1;
-                mRev += (it.price || price) * (it.quantity || 1);
-              }
-            });
-          }
-        });
-        return {
-          label: lbl,
-          date: `2026-0${monthNum}`.slice(-7),
-          units: mUnits,
-          revenue: mRev,
-        };
-      });
-
-      const pDaily = dailySeries.map((d) => ({
-        label: d.label,
-        date: d.date,
-        units: 0,
-        revenue: 0,
-      }));
-
-      const pWeekly = weeklySeries.map((w) => ({
-        label: w.label,
-        date: w.date,
-        units: 0,
-        revenue: 0,
-      }));
-
-      const pYearly = [
-        { label: '2024', date: '2024', units: 0, revenue: 0 },
-        { label: '2025', date: '2025', units: 0, revenue: 0 },
-        { label: '2026 (YTD)', date: '2026', units: liveUnits, revenue: liveRevenue },
-      ];
 
       return {
         id: p.id || (p as any)._id?.toString() || slug,
@@ -255,40 +357,64 @@ export async function getStats(req: Request, res: Response) {
         category: p.categoryLabel || p.category || 'Luxury Handbag',
         image,
         stock,
-        units: liveUnits,
-        revenue: liveRevenue,
+        units: acc.liveUnits,
+        revenue: acc.liveRevenue,
         asp,
-        marketShare: 0,
+        marketShare:
+          totalBagRevenue > 0
+            ? Number(((acc.liveRevenue / totalBagRevenue) * 100).toFixed(1))
+            : 0,
         rating: p.averageRating || 5.0,
         stockHealth,
         timeSeries: {
-          daily: pDaily,
-          weekly: pWeekly,
-          monthly: pMonthly,
-          yearly: pYearly,
+          daily: dailySeries.map((d, dIdx) => ({
+            label: d.label,
+            date: d.date,
+            units: acc.dailyUnits[dIdx],
+            revenue: acc.dailyRevenue[dIdx],
+          })),
+          weekly: weeklySeries.map((w, wIdx) => ({
+            label: w.label,
+            date: w.date,
+            units: acc.weeklyUnits[wIdx],
+            revenue: acc.weeklyRevenue[wIdx],
+          })),
+          monthly: monthlySeries.map((m, mIdx) => ({
+            label: m.label,
+            date: m.date,
+            units: acc.monthlyUnits[mIdx],
+            revenue: acc.monthlyRevenue[mIdx],
+          })),
+          yearly: yearlySeries.map((y, yIdx) => ({
+            label: y.label,
+            date: y.date,
+            units: acc.yearlyUnits[yIdx],
+            revenue: acc.yearlyRevenue[yIdx],
+          })),
         },
       };
     });
 
-    // Compute catalog market share
-    const totalBagRevenue = bagAnalytics.reduce((s, b) => s + b.revenue, 0);
-    bagAnalytics.forEach((b) => {
-      b.marketShare = totalBagRevenue > 0
-        ? Number(((b.revenue / totalBagRevenue) * 100).toFixed(1))
-        : 0;
-    });
-
-    // Sort products by revenue, or by name if zero
     bagAnalytics.sort((a, b) => b.revenue - a.revenue || a.name.localeCompare(b.name));
 
-    // 3. COMPARATIVE SILHOUETTE ANALYSIS (Clustered Period Matrix from genuine database records)
+    const bagAccBySlug = new Map<string, (typeof bagAccumulators)[number]>();
+    products.forEach((p: any, idx: number) => {
+      if (p.slug) bagAccBySlug.set(p.slug, bagAccumulators[idx]);
+    });
+
     const comparativeAnalysis = bagAnalytics.map((b) => {
-      const qData = [
-        { label: 'Q1', date: '2026-Q1', units: 0, revenue: 0, asp: b.price },
-        { label: 'Q2', date: '2026-Q2', units: 0, revenue: 0, asp: b.price },
-        { label: 'Q3', date: '2026-Q3', units: 0, revenue: 0, asp: b.price },
-        { label: 'Q4', date: '2026-Q4', units: b.units, revenue: b.revenue, asp: b.asp },
-      ];
+      const acc = bagAccBySlug.get(b.slug);
+      const qData = [0, 1, 2, 3].map((qIdx) => {
+        const u = acc ? acc.quarterlyUnits[qIdx] : 0;
+        const r = acc ? acc.quarterlyRevenue[qIdx] : 0;
+        return {
+          label: `Q${qIdx + 1}`,
+          date: `${currentYear}-Q${qIdx + 1}`,
+          units: u,
+          revenue: r,
+          asp: u > 0 ? Math.round(r / u) : b.price,
+        };
+      });
 
       return {
         id: b.id,
@@ -374,7 +500,7 @@ export async function getStats(req: Request, res: Response) {
           payment: config.useMockPayment ? 'mock' : 'razorpay',
         },
         testModeMetrics: {
-          totalOrders: testOrders.length,
+          totalOrders: testOrdersCount,
           totalRevenue: testRevenue,
         },
         recentOrders: productionOrders.slice(0, 8),

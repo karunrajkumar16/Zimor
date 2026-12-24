@@ -131,7 +131,7 @@ const ReturnRequestSchema = new Schema(
 
 const OrderSchema = new Schema(
   {
-    orderNumber: { type: String, required: true, unique: true, index: true },
+    orderNumber: { type: String, required: true, unique: true },
     date: { type: String, required: true },
     items: [OrderItemSchema],
     shippingAddress: ShippingAddressSchema,
@@ -145,7 +145,6 @@ const OrderSchema = new Schema(
       type: String,
       enum: ['Order Received', 'Pending', 'Paid', 'Processing', 'Confirmed', 'Dispatched', 'In Transit', 'Shipped', 'Picked Up', 'Out for Delivery', 'Delivered', 'Cancelled', 'Failed', 'Delayed', 'RTO', 'Returned'],
       default: 'Order Received',
-      index: true,
     },
     fulfillmentStatus: {
       type: String,
@@ -157,7 +156,6 @@ const OrderSchema = new Schema(
       type: String,
       enum: ['Pending', 'Paid', 'Failed', 'Refunded'],
       default: 'Pending',
-      index: true,
     },
     refundStatus: {
       type: String,
@@ -192,8 +190,8 @@ const OrderSchema = new Schema(
     trackingNumber: { type: String, default: '' },
     courierName: { type: String, default: 'BlueDart Express' },
     estimatedDelivery: { type: String, default: '' },
-    customerId: { type: String, index: true },
-    customerEmail: { type: String, index: true },
+    customerId: { type: String },
+    customerEmail: { type: String },
     returnRequest: { type: ReturnRequestSchema, default: () => ({ status: 'none' }) },
     isDemo: { type: Boolean, default: false, index: true },
     isDemoLogistics: { type: Boolean, default: false, index: true },

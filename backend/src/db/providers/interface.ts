@@ -139,7 +139,7 @@ export interface DatabaseProvider {
   ): Promise<{ products: Product[]; orderVersion: string }>;
 
   // Orders
-  getOrders(filters?: { status?: string; customerId?: string }): Promise<Order[]>;
+  getOrders(filters?: { status?: string; customerId?: string; limit?: number; skip?: number }): Promise<Order[]>;
   getOrderById(id: string): Promise<Order | null>;
   getOrderByNumber(orderNumber: string): Promise<Order | null>;
   createOrder(data: CreateOrderInput): Promise<Order>;

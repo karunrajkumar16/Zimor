@@ -7,7 +7,7 @@ import {
   serializeJsonLd,
 } from '@/lib/seo';
 
-export const revalidate = 60;
+export const revalidate = 300;
 
 export const metadata: Metadata = buildPageMetadata({
   title: 'About Zimor World — Our Brand Story & Craftsmanship | V.S. Creation',

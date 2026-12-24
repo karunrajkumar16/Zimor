@@ -12,7 +12,7 @@ export interface WebhookEventDocument extends Document {
 
 const WebhookEventSchema = new Schema(
   {
-    eventId: { type: String, required: true, unique: true, index: true },
+    eventId: { type: String, required: true, unique: true },
     eventType: { type: String, required: true },
     payloadEntityId: { type: String },
     orderId: { type: String },
@@ -26,6 +26,9 @@ const WebhookEventSchema = new Schema(
   },
   { timestamps: true }
 );
+
+// Automatically prune processed Razorpay webhook deduplication records after 30 days
+WebhookEventSchema.index({ createdAt: 1 }, { expireAfterSeconds: 60 * 60 * 24 * 30 });
 
 export const WebhookEventModel: Model<WebhookEventDocument> =
   mongoose.models.WebhookEvent ||

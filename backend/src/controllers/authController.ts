@@ -34,6 +34,31 @@ import { CustomerModel } from '../db/models/Customer.js';
 import { OrderModel } from '../db/models/Order.js';
 import { connectToDatabase } from '../db/mongodb.js';
 
+const CUSTOMER_SESSION_HINT_COOKIE = 'zimor_customer_hint';
+
+function setCustomerSessionCookies(res: Response, sessionToken: string, isProduction: boolean) {
+  res.cookie(CUSTOMER_COOKIE_NAME, sessionToken, {
+    httpOnly: true,
+    secure: isProduction,
+    sameSite: isProduction ? 'none' : 'lax',
+    path: '/',
+    maxAge: 30 * 24 * 60 * 60 * 1000,
+  });
+  // Non-sensitive boolean hint cookie so AuthContext skips /api/auth/customer/me for anonymous visitors
+  res.cookie(CUSTOMER_SESSION_HINT_COOKIE, '1', {
+    httpOnly: false,
+    secure: isProduction,
+    sameSite: isProduction ? 'none' : 'lax',
+    path: '/',
+    maxAge: 30 * 24 * 60 * 60 * 1000,
+  });
+}
+
+function clearCustomerSessionCookies(res: Response) {
+  res.clearCookie(CUSTOMER_COOKIE_NAME, { path: '/' });
+  res.clearCookie(CUSTOMER_SESSION_HINT_COOKIE, { path: '/' });
+}
+
 // ==================== ADMIN AUTHENTICATION ====================
 
 /**
@@ -340,13 +365,7 @@ export async function googleCallback(req: Request, res: Response) {
     });
 
     const isProduction = process.env.NODE_ENV === 'production';
-    res.cookie(CUSTOMER_COOKIE_NAME, sessionToken, {
-      httpOnly: true,
-      secure: isProduction,
-      sameSite: isProduction ? 'none' : 'lax',
-      path: '/',
-      maxAge: 30 * 24 * 60 * 60 * 1000,
-    });
+    setCustomerSessionCookies(res, sessionToken, isProduction);
 
     const separator = targetPath.includes('?') ? '&' : '?';
     return res.redirect(`${clientBaseUrl}${targetPath}${separator}auth=success&token=${encodeURIComponent(sessionToken)}`);
@@ -499,9 +518,17 @@ export async function googleVerifyCredential(req: Request, res: Response) {
       avatar: customer.avatar,
     });
 
+    const isProduction = process.env.NODE_ENV === 'production';
     res.cookie(CUSTOMER_COOKIE_NAME, sessionToken, {
       httpOnly: true,
-      secure: process.env.NODE_ENV === 'production',
+      secure: isProduction,
+      sameSite: 'lax',
+      path: '/',
+      maxAge: 30 * 24 * 60 * 60 * 1000,
+    });
+    res.cookie('zimor_customer_hint', '1', {
+      httpOnly: false,
+      secure: isProduction,
       sameSite: 'lax',
       path: '/',
       maxAge: 30 * 24 * 60 * 60 * 1000,
@@ -537,11 +564,15 @@ export async function customerMe(req: Request, res: Response) {
     }
 
     if (!token) {
+      if (req.cookies?.zimor_customer_hint) {
+        res.clearCookie('zimor_customer_hint', { path: '/' });
+      }
       return res.status(401).json({ authenticated: false });
     }
 
     const session = verifyCustomerSessionToken(token);
     if (!session) {
+      res.clearCookie('zimor_customer_hint', { path: '/' });
       return res.status(401).json({ authenticated: false });
     }
 
@@ -601,7 +632,7 @@ export async function customerMe(req: Request, res: Response) {
  * Customer Logout
  */
 export async function customerLogout(_req: Request, res: Response) {
-  res.clearCookie(CUSTOMER_COOKIE_NAME, { path: '/' });
+  clearCustomerSessionCookies(res);
   return res.json({ success: true, message: 'Customer logged out successfully' });
 }
 
@@ -676,13 +707,7 @@ export async function customerLogin(req: Request, res: Response) {
     });
 
     const isProduction = process.env.NODE_ENV === 'production';
-    res.cookie(CUSTOMER_COOKIE_NAME, sessionToken, {
-      httpOnly: true,
-      secure: isProduction,
-      sameSite: isProduction ? 'none' : 'lax',
-      path: '/',
-      maxAge: 30 * 24 * 60 * 60 * 1000,
-    });
+    setCustomerSessionCookies(res, sessionToken, isProduction);
 
     return res.json({
       success: true,
@@ -746,6 +771,7 @@ export async function customerRegister(req: Request, res: Response) {
 
     if (existing) {
       if (existing.passwordHash) {
+        await recordFailedLogin(rateKey);
         return res.status(400).json({
           error: 'An account with this email already exists. Please sign in.',
         });
@@ -757,6 +783,8 @@ export async function customerRegister(req: Request, res: Response) {
       if (name.trim()) existing.name = name.trim();
       await existing.save();
 
+      await recordSuccessfulLogin(rateKey);
+
       const sessionToken = createCustomerSessionToken({
         id: existing._id.toString(),
         email: existing.email,
@@ -765,13 +793,7 @@ export async function customerRegister(req: Request, res: Response) {
       });
 
       const isProduction = process.env.NODE_ENV === 'production';
-      res.cookie(CUSTOMER_COOKIE_NAME, sessionToken, {
-        httpOnly: true,
-        secure: isProduction,
-        sameSite: isProduction ? 'none' : 'lax',
-        path: '/',
-        maxAge: 30 * 24 * 60 * 60 * 1000,
-      });
+      setCustomerSessionCookies(res, sessionToken, isProduction);
 
       return res.status(201).json({
         success: true,
@@ -799,6 +821,8 @@ export async function customerRegister(req: Request, res: Response) {
       orders: [],
     });
 
+    await recordSuccessfulLogin(rateKey);
+
     const sessionToken = createCustomerSessionToken({
       id: newCustomer._id.toString(),
       email: newCustomer.email,
@@ -806,13 +830,8 @@ export async function customerRegister(req: Request, res: Response) {
       avatar: newCustomer.avatar,
     });
 
-    res.cookie(CUSTOMER_COOKIE_NAME, sessionToken, {
-      httpOnly: true,
-      secure: process.env.NODE_ENV === 'production',
-      sameSite: 'lax',
-      path: '/',
-      maxAge: 30 * 24 * 60 * 60 * 1000,
-    });
+    const isProduction = process.env.NODE_ENV === 'production';
+    setCustomerSessionCookies(res, sessionToken, isProduction);
 
     return res.status(201).json({
       success: true,

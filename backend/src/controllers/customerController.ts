@@ -1,14 +1,80 @@
 import { Request, Response } from 'express';
 import { getDatabaseProvider } from '../db/index.js';
+import { config } from '../config/index.js';
+import { connectToDatabase } from '../db/mongodb.js';
+import { CustomerModel } from '../db/models/Customer.js';
+import { OrderModel } from '../db/models/Order.js';
 import { verifyCustomerSessionToken, CUSTOMER_COOKIE_NAME } from '../auth/index.js';
 
 export async function getCustomers(req: Request, res: Response) {
   try {
     const db = await getDatabaseProvider();
-    const [customers, allOrders] = await Promise.all([
-      db.getCustomers(),
-      db.getOrders(),
-    ]);
+    const page = Math.max(1, Number(req.query.page || 1));
+    const limit = Math.min(500, Math.max(1, Number(req.query.limit || 200)));
+    const skip = (page - 1) * limit;
+
+    let customers: any[] = [];
+    let allOrders: any[] = [];
+    let totalCustomers = 0;
+
+    if (!config.useMockDb) {
+      await connectToDatabase();
+      const [count, custDocs] = await Promise.all([
+        CustomerModel.countDocuments(),
+        CustomerModel.find()
+          .select('-passwordHash -wishlist')
+          .sort({ createdAt: -1 })
+          .skip(skip)
+          .limit(limit)
+          .lean(),
+      ]);
+
+      totalCustomers = count;
+      customers = custDocs.map((d: any) => ({
+        ...d,
+        id: d._id ? d._id.toString() : d.id,
+      }));
+
+      if (customers.length > 0) {
+        const custIds: string[] = [];
+        const custEmails: string[] = [];
+        const orderRefs: string[] = [];
+        for (const c of customers) {
+          if (c.id) custIds.push(String(c.id));
+          if (c.email) custEmails.push(String(c.email).toLowerCase().trim());
+          if (Array.isArray(c.orders)) {
+            for (const ref of c.orders) {
+              if (ref) orderRefs.push(String(ref));
+            }
+          }
+        }
+
+        const orConditions: any[] = [];
+        if (custIds.length > 0) orConditions.push({ customerId: { $in: custIds } });
+        if (custEmails.length > 0) orConditions.push({ customerEmail: { $in: custEmails } });
+        if (orderRefs.length > 0) orConditions.push({ orderNumber: { $in: orderRefs } });
+
+        if (orConditions.length > 0) {
+          const orderDocs = await OrderModel.find({ $or: orConditions })
+            .select(
+              'orderNumber customerId customerEmail shippingAddress.email shippingAddress.phone status paymentStatus paymentMode paymentMethod amountPaid amountRefunded total isDemo createdAt'
+            )
+            .lean();
+          allOrders = orderDocs.map((d: any) => ({
+            ...d,
+            id: d._id ? d._id.toString() : d.id,
+          }));
+        }
+      }
+    } else {
+      const [mockCustomers, mockOrders] = await Promise.all([
+        db.getCustomers(),
+        db.getOrders(),
+      ]);
+      totalCustomers = mockCustomers.length;
+      customers = mockCustomers.slice(skip, skip + limit);
+      allOrders = mockOrders;
+    }
 
     // Build O(O) lookup maps so customer enrichment runs in O(C + O) instead of O(C * O)
     const ordersByCustId = new Map<string, any[]>();
@@ -130,13 +196,22 @@ export async function getCustomers(req: Request, res: Response) {
     });
 
     const summary = {
-      totalCustomers: enrichedCustomers.length,
+      totalCustomers,
       totalOrders: enrichedCustomers.reduce((sum: number, c: any) => sum + (c.orderCount || 0), 0),
       liveRevenue: Math.round(enrichedCustomers.reduce((sum: number, c: any) => sum + (c.liveSpent || 0), 0)),
       testVolume: Math.round(enrichedCustomers.reduce((sum: number, c: any) => sum + (c.testSpent || 0), 0)),
     };
 
-    return res.json({ customers: enrichedCustomers, summary });
+    return res.json({
+      customers: enrichedCustomers,
+      summary,
+      pagination: {
+        page,
+        limit,
+        total: totalCustomers,
+        totalPages: Math.max(1, Math.ceil(totalCustomers / limit)),
+      },
+    });
   } catch (err: any) {
     return res.status(500).json({ error: err.message || 'Failed to fetch customers' });
   }

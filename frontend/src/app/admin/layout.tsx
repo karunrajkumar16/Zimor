@@ -176,17 +176,19 @@ function AdminLayoutInner({ children }: { children: React.ReactNode }) {
     };
   }, [notificationsOpen]);
 
-  // Visibility-Aware Real-Time Notification Polling (Serverless-Compatible)
-  // Active tab: polls every 15s | Background tab: polls every 60s
-  // Instant reconciliation on tab visibility return and network reconnection
+  // Visibility-Aware Admin Notification Polling (Serverless-Optimized)
+  // Polls lightweight /unread-count every 60s strictly while visible & authenticated;
+  // stops background timers completely when tab is hidden, and fetches full list only on
+  // initial mount, unread-count increase, or visibility return.
   useEffect(() => {
     if (!isAuthenticated) return;
 
-    const ACTIVE_POLL_INTERVAL = 15000;
-    const BACKGROUND_POLL_INTERVAL = 60000;
+    const ACTIVE_POLL_INTERVAL = 60000;
+    const FOCUS_DEBOUNCE_MS = 5000;
     let isMounted = true;
+    let lastKnownServerUnread: number | null = null;
 
-    const fetchNotifications = async () => {
+    const fetchFullNotifications = async () => {
       if (isPollingRef.current) return;
       isPollingRef.current = true;
 
@@ -203,7 +205,6 @@ function AdminLayoutInner({ children }: { children: React.ReactNode }) {
           id: n.id || n._id,
         }));
 
-        // Detect genuinely NEW unread notifications to trigger the subtle luxury chime
         if (hasInitialLoadedRef.current) {
           const hasNewUnread = incoming.some(
             (n: any) =>
@@ -216,16 +217,13 @@ function AdminLayoutInner({ children }: { children: React.ReactNode }) {
           }
         }
 
-        // Register all seen IDs in known set
         incoming.forEach((n: any) => {
           knownNotificationIdsRef.current.add(n._id);
-          // If server already reflects read: true, clear from pending reads
           if (n.read) {
             pendingReadIdsRef.current.delete(n._id);
           }
         });
 
-        // Reconcile list while respecting local optimistic mark-as-read
         setNotifications(() => {
           return incoming.map((n: any) => {
             if (pendingReadIdsRef.current.has(n._id)) {
@@ -235,10 +233,10 @@ function AdminLayoutInner({ children }: { children: React.ReactNode }) {
           });
         });
 
-        // Reconcile unread count
         const rawUnread = typeof data.unreadCount === 'number' ? data.unreadCount : 0;
-        const pendingCount = pendingReadIdsRef.current.size;
-        setUnreadCount(Math.max(0, rawUnread - pendingCount));
+        lastKnownServerUnread = rawUnread;
+        const nextUnread = Math.max(0, rawUnread - pendingReadIdsRef.current.size);
+        setUnreadCount((prev) => (prev === nextUnread ? prev : nextUnread));
 
         hasInitialLoadedRef.current = true;
       } catch {
@@ -248,58 +246,97 @@ function AdminLayoutInner({ children }: { children: React.ReactNode }) {
       }
     };
 
-    const scheduleNextPoll = (customDelay?: number) => {
+    const pollUnreadCountOrSync = async () => {
+      if (
+        typeof document !== 'undefined' &&
+        document.visibilityState !== 'visible'
+      ) {
+        return;
+      }
+      if (!hasInitialLoadedRef.current) {
+        await fetchFullNotifications();
+        return;
+      }
+      if (isPollingRef.current) return;
+      isPollingRef.current = true;
+
+      try {
+        const res = await apiFetch('/api/admin/notifications/unread-count');
+        if (!res.ok || !isMounted) return;
+        const data = await res.json().catch(() => ({}));
+        if (!isMounted || typeof data.unreadCount !== 'number') return;
+
+        const serverUnread = data.unreadCount;
+        const prevServerUnread = lastKnownServerUnread ?? 0;
+        lastKnownServerUnread = serverUnread;
+        const effectiveUnread = Math.max(0, serverUnread - pendingReadIdsRef.current.size);
+
+        setUnreadCount((prev) => (prev === effectiveUnread ? prev : effectiveUnread));
+
+        if (serverUnread > prevServerUnread) {
+          isPollingRef.current = false;
+          await fetchFullNotifications();
+        }
+      } catch {
+        // Retain current state on transient network failure
+      } finally {
+        isPollingRef.current = false;
+      }
+    };
+
+    const scheduleNextPoll = () => {
       if (pollTimerRef.current) {
         clearTimeout(pollTimerRef.current);
         pollTimerRef.current = null;
       }
-
       if (!isMounted) return;
-
-      const isVisible = typeof document !== 'undefined' && document.visibilityState === 'visible';
-      const delay = customDelay ?? (isVisible ? ACTIVE_POLL_INTERVAL : BACKGROUND_POLL_INTERVAL);
-
+      if (typeof document !== 'undefined' && document.visibilityState !== 'visible') {
+        return;
+      }
       pollTimerRef.current = setTimeout(async () => {
-        await fetchNotifications();
+        await pollUnreadCountOrSync();
         scheduleNextPoll();
-      }, delay);
+      }, ACTIVE_POLL_INTERVAL);
     };
 
-    // Initial fetch on mount
-    fetchNotifications().then(() => {
+    // Initial full load on mount, then schedule visibility-gated 60s unread-count checks
+    fetchFullNotifications().then(() => {
       scheduleNextPoll();
     });
 
-    let lastFocusRefreshAt = 0;
+    let lastFocusRefreshAt = Date.now();
 
-    // Handle visibility changes: 15s when active, 60s when hidden
     const handleVisibilityChange = () => {
       if (document.visibilityState === 'visible') {
         const now = Date.now();
-        if (now - lastFocusRefreshAt > 2000) {
+        if (now - lastFocusRefreshAt > FOCUS_DEBOUNCE_MS) {
           lastFocusRefreshAt = now;
-          fetchNotifications();
+          pollUnreadCountOrSync();
         }
-        scheduleNextPoll(ACTIVE_POLL_INTERVAL);
-      } else {
-        scheduleNextPoll(BACKGROUND_POLL_INTERVAL);
+        scheduleNextPoll();
+      } else if (pollTimerRef.current) {
+        clearTimeout(pollTimerRef.current);
+        pollTimerRef.current = null;
       }
     };
 
-    // Handle window focus (deduplicated against visibilitychange)
     const handleWindowFocus = () => {
-      const now = Date.now();
-      if (now - lastFocusRefreshAt > 2000) {
-        lastFocusRefreshAt = now;
-        fetchNotifications();
+      if (typeof document !== 'undefined' && document.visibilityState !== 'visible') {
+        return;
       }
-      scheduleNextPoll(ACTIVE_POLL_INTERVAL);
+      const now = Date.now();
+      if (now - lastFocusRefreshAt > FOCUS_DEBOUNCE_MS) {
+        lastFocusRefreshAt = now;
+        pollUnreadCountOrSync();
+      }
+      scheduleNextPoll();
     };
 
-    // Handle network reconnection (after laptop sleep or temporary disconnect)
     const handleOnline = () => {
-      fetchNotifications();
-      scheduleNextPoll();
+      if (typeof document === 'undefined' || document.visibilityState === 'visible') {
+        fetchFullNotifications();
+        scheduleNextPoll();
+      }
     };
 
     document.addEventListener('visibilitychange', handleVisibilityChange);

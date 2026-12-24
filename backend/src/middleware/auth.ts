@@ -8,6 +8,19 @@ import {
   CUSTOMER_COOKIE_NAME,
 } from '../auth/index.js';
 import { getDatabaseProvider } from '../db/index.js';
+import { readCache } from '../utils/readCache.js';
+
+const ADMIN_RECORD_CACHE_TTL_MS = 30 * 1000;
+const ADMIN_RECORD_CACHE_MAX = 50;
+const verifiedAdminRecordCache = new Map<string, { name: string; expiresAt: number }>();
+
+export function invalidateAdminAuthCache(email?: string) {
+  if (!email) {
+    verifiedAdminRecordCache.clear();
+    return;
+  }
+  verifiedAdminRecordCache.delete(normalizeEmail(email));
+}
 
 export interface AuthenticatedRequest extends Request {
   admin?: {
@@ -53,17 +66,39 @@ export async function requireAdminAuth(req: AuthenticatedRequest, res: Response,
       return res.status(403).json({ error: 'Forbidden: Admin access revoked or account not authorized' });
     }
 
-    // 4. Live Database Check: Verify admin account is active in database
-    const db = await getDatabaseProvider();
-    const adminUser = await db.getAdminByEmail(normalizedEmail);
-    if (!adminUser) {
-      return res.status(403).json({ error: 'Forbidden: Administrator record not active' });
+    // 4. Live Database Check: Verify admin account is active (bounded 30s container cache + in-flight dedupe)
+    const now = Date.now();
+    const cachedRecord = verifiedAdminRecordCache.get(normalizedEmail);
+    let adminName: string | undefined;
+
+    if (cachedRecord && cachedRecord.expiresAt > now) {
+      adminName = cachedRecord.name;
+    } else {
+      const adminUser = await readCache.dedupeInFlight(`admin:auth:${normalizedEmail}`, async () => {
+        const db = await getDatabaseProvider();
+        return db.getAdminByEmail(normalizedEmail);
+      });
+
+      if (!adminUser) {
+        verifiedAdminRecordCache.delete(normalizedEmail);
+        return res.status(403).json({ error: 'Forbidden: Administrator record not active' });
+      }
+
+      adminName = adminUser.name || session.name || 'Executive Admin';
+      if (verifiedAdminRecordCache.size >= ADMIN_RECORD_CACHE_MAX) {
+        const oldestKey = verifiedAdminRecordCache.keys().next().value;
+        if (oldestKey) verifiedAdminRecordCache.delete(oldestKey);
+      }
+      verifiedAdminRecordCache.set(normalizedEmail, {
+        name: adminName,
+        expiresAt: now + ADMIN_RECORD_CACHE_TTL_MS,
+      });
     }
 
     req.admin = {
       email: normalizedEmail,
       role: session.role,
-      name: adminUser.name || session.name || 'Executive Admin',
+      name: adminName || session.name || 'Executive Admin',
     };
 
     next();

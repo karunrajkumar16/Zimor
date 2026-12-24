@@ -15,9 +15,18 @@ interface AttemptRecord {
 export const MAX_FAILED_ATTEMPTS = 5;
 export const LOCKOUT_DURATION_MS = 15 * 60 * 1000; // 15 minutes lockout
 export const WINDOW_DURATION_MS = 15 * 60 * 1000; // 15 minutes attempt window
+const MAX_MEMORY_ATTEMPTS = 2000;
 
 // In-memory store used as fast-path cache and fail-secure fallback
 const attemptStore = new Map<string, AttemptRecord>();
+
+function setBoundedMemoryAttempt(key: string, record: AttemptRecord) {
+  if (!attemptStore.has(key) && attemptStore.size >= MAX_MEMORY_ATTEMPTS) {
+    const oldestKey = attemptStore.keys().next().value;
+    if (oldestKey) attemptStore.delete(oldestKey);
+  }
+  attemptStore.set(key, record);
+}
 
 // Periodic in-memory garbage collection
 if (typeof setInterval !== 'undefined') {
@@ -67,7 +76,7 @@ export async function checkLoginRateLimit(
         if (now < lockedUntilMs) {
           const remainingSeconds = Math.ceil((lockedUntilMs - now) / 1000);
           // Mirror into in-memory store for fail-secure redundancy
-          attemptStore.set(key, {
+          setBoundedMemoryAttempt(key, {
             count: record.count,
             firstAttempt: new Date(record.firstAttempt).getTime(),
             lockedUntil: lockedUntilMs,
@@ -93,7 +102,7 @@ export async function checkLoginRateLimit(
 
 /**
  * Records a failed authentication attempt with atomic increment and automatic lockout.
- * Backed by MongoDB atomic findOneAndUpdate and MongoDB TTL index cleanup.
+ * Backed by atomic MongoDB findOneAndUpdate and MongoDB TTL index cleanup.
  */
 export async function recordFailedLogin(
   key: string
@@ -101,7 +110,7 @@ export async function recordFailedLogin(
   const now = Date.now();
   const nowDate = new Date(now);
 
-  // 1. Update in-memory fallback
+  // 1. Update bounded in-memory fallback
   let memRecord = attemptStore.get(key);
   if (!memRecord || now - memRecord.firstAttempt > WINDOW_DURATION_MS) {
     memRecord = { count: 1, firstAttempt: now, lockedUntil: 0 };
@@ -111,18 +120,21 @@ export async function recordFailedLogin(
       memRecord.lockedUntil = now + LOCKOUT_DURATION_MS;
     }
   }
-  attemptStore.set(key, memRecord);
+  setBoundedMemoryAttempt(key, memRecord);
 
-  // 2. Atomic MongoDB update
+  // 2. Atomic MongoDB update (race-free $inc within active window, upsert on new/expired window)
   try {
     if (!config.useMockDb && (process.env.MONGODB_URI || config.mongoUri)) {
       await connectToDatabase();
       const windowThreshold = new Date(now - WINDOW_DURATION_MS);
 
-      const existing = await LoginAttemptModel.findOne({ key });
+      const incremented = await LoginAttemptModel.findOneAndUpdate(
+        { key, firstAttempt: { $gte: windowThreshold } },
+        { $inc: { count: 1 } },
+        { new: true }
+      );
 
-      if (!existing || existing.firstAttempt < windowThreshold) {
-        // Start a fresh attempt window
+      if (!incremented) {
         await LoginAttemptModel.findOneAndUpdate(
           { key },
           {
@@ -136,32 +148,24 @@ export async function recordFailedLogin(
           { upsert: true, new: true }
         );
         return { isLocked: false };
-      } else {
-        // Increment within existing window
-        const nextCount = existing.count + 1;
-        const isLocked = nextCount >= MAX_FAILED_ATTEMPTS;
-        const lockedUntil = isLocked ? new Date(now + LOCKOUT_DURATION_MS) : null;
-        const expiresAt = isLocked
-          ? new Date(now + LOCKOUT_DURATION_MS)
-          : new Date(existing.firstAttempt.getTime() + WINDOW_DURATION_MS);
+      }
 
+      const isLocked = incremented.count >= MAX_FAILED_ATTEMPTS;
+      if (isLocked) {
+        const lockoutUntil = new Date(now + LOCKOUT_DURATION_MS);
         await LoginAttemptModel.updateOne(
           { key },
           {
             $set: {
-              count: nextCount,
-              lockedUntil,
-              expiresAt,
+              lockedUntil: lockoutUntil,
+              expiresAt: lockoutUntil,
             },
           }
         );
-
-        if (isLocked) {
-          const remainingSeconds = Math.ceil(LOCKOUT_DURATION_MS / 1000);
-          return { isLocked: true, remainingLockoutSeconds: remainingSeconds };
-        }
-        return { isLocked: false };
+        const remainingSeconds = Math.ceil(LOCKOUT_DURATION_MS / 1000);
+        return { isLocked: true, remainingLockoutSeconds: remainingSeconds };
       }
+      return { isLocked: false };
     }
   } catch (err) {
     console.warn('[RATE LIMITER WARNING] Failed to record attempt in MongoDB; using in-memory state:', err);
@@ -174,6 +178,81 @@ export async function recordFailedLogin(
   }
 
   return { isLocked: false };
+}
+
+/**
+ * Serverless-compatible Express rate limiting middleware backed by atomic MongoDB TTL counters
+ * with bounded in-memory fail-safe fallback.
+ */
+export function createRateLimitMiddleware(options: {
+  prefix: string;
+  maxRequests: number;
+  windowMs: number;
+  message?: string;
+}) {
+  const { prefix, maxRequests, windowMs, message } = options;
+
+  return async (req: any, res: any, next: any) => {
+    const ip = getClientIp(req);
+    const key = `rl:${prefix}:${ip}`;
+    const now = Date.now();
+    const nowDate = new Date(now);
+    const windowThreshold = new Date(now - windowMs);
+    const expiresAt = new Date(now + windowMs);
+
+    // 1. Update bounded in-memory counter
+    let mem = attemptStore.get(key);
+    if (!mem || now - mem.firstAttempt > windowMs) {
+      mem = { count: 1, firstAttempt: now, lockedUntil: now + windowMs };
+    } else {
+      mem.count += 1;
+    }
+    setBoundedMemoryAttempt(key, mem);
+
+    // 2. Distributed atomic increment in MongoDB if enabled
+    let activeCount = mem.count;
+    try {
+      if (!config.useMockDb && (process.env.MONGODB_URI || config.mongoUri)) {
+        await connectToDatabase();
+        const incremented = await LoginAttemptModel.findOneAndUpdate(
+          { key, firstAttempt: { $gte: windowThreshold } },
+          { $inc: { count: 1 } },
+          { new: true }
+        );
+
+        if (!incremented) {
+          const resetDoc = await LoginAttemptModel.findOneAndUpdate(
+            { key },
+            {
+              $set: {
+                count: 1,
+                firstAttempt: nowDate,
+                lockedUntil: null,
+                expiresAt,
+              },
+            },
+            { upsert: true, new: true }
+          );
+          activeCount = resetDoc?.count || 1;
+        } else {
+          activeCount = incremented.count;
+        }
+      }
+    } catch {
+      // Fall back safely to bounded in-memory counter
+    }
+
+    if (activeCount > maxRequests) {
+      const retrySeconds = Math.max(1, Math.ceil(windowMs / 1000));
+      res.setHeader('Retry-After', String(retrySeconds));
+      return res.status(429).json({
+        success: false,
+        error: message || 'Too many requests. Please try again in a few minutes.',
+      });
+    }
+
+    return next();
+  };
 }
 
 /**

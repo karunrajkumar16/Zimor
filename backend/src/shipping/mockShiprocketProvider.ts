@@ -168,8 +168,12 @@ export class MockShiprocketProvider {
   /**
    * Starts background automated lifecycle timers for realistic progression
    * Stages: Dispatched (~8s) -> In Transit (~20s) -> Out for Delivery (~35s) -> Delivered (~50s)
+   * Disabled on serverless platforms (VERCEL=1) where orphaned timers consume CPU or terminate mid-flight.
    */
   public startAutomatedTimelineSimulation(orderNumber: string): void {
+    if (process.env.VERCEL === '1') {
+      return;
+    }
     const scheduleMilestone = (
       delayMs: number,
       targetStatus: 'Dispatched' | 'Shipped' | 'Out for Delivery' | 'Delivered'

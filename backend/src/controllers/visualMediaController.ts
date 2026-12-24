@@ -432,24 +432,19 @@ export async function getVisualMedia(req: Request, res: Response) {
       db.getContent('homepage', 'media'),
       db.getContent('about', 'media'),
     ]);
-    let homeData: VisualMediaMapping =
+    const rawHomeData: VisualMediaMapping =
       homeItems.length > 0 && homeItems[0].data
         ? (homeItems[0].data as VisualMediaMapping)
         : {};
 
-    // Seed homepage defaults if missing
-    let homeModified = false;
-    const mergedHome: VisualMediaMapping = { ...DEFAULT_HOMEPAGE_VISUAL_MEDIA, ...homeData };
+    // Hydrate defaults strictly in memory during GET so read paths never write to MongoDB
+    const mergedHome: VisualMediaMapping = { ...DEFAULT_HOMEPAGE_VISUAL_MEDIA, ...rawHomeData };
     for (const key of Object.keys(DEFAULT_HOMEPAGE_VISUAL_MEDIA)) {
-      if (!homeData[key]) {
+      if (!rawHomeData[key]) {
         mergedHome[key] = DEFAULT_HOMEPAGE_VISUAL_MEDIA[key];
-        homeModified = true;
       }
     }
-    if (homeModified || homeItems.length === 0) {
-      await db.upsertContent('homepage', 'media', mergedHome as unknown as Record<string, unknown>);
-      homeData = mergedHome;
-    }
+    const homeData: VisualMediaMapping = mergedHome;
 
     // Exclude legacy profession keys (Everyday, Work, Travel) from Visual Media Manager Homepage tab;
     // existing MongoDB fields & Cloudinary assets remain preserved in place for Shop by Profession.
