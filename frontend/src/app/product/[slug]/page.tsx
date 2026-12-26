@@ -2,9 +2,8 @@ import { notFound } from 'next/navigation';
 import type { Metadata } from 'next';
 import { ProductDetailView } from '@/components/product/ProductDetailView';
 import {
-  getProductBySlugServer,
-  getProductReviewsServer,
-  getStorefrontCatalogServer,
+  getPublishedProductsForSeoServer,
+  getStorefrontProductPageServer,
 } from '@/lib/serverStorefrontData';
 import { DEFAULT_PRODUCT_MEDIA_URL } from '@/lib/cloudinaryUrl';
 import {
@@ -15,12 +14,12 @@ import {
   serializeJsonLd,
 } from '@/lib/seo';
 
-export const revalidate = 120;
+export const revalidate = 300;
 export const dynamicParams = true;
 
 export async function generateStaticParams() {
   try {
-    const { products } = await getStorefrontCatalogServer();
+    const products = await getPublishedProductsForSeoServer();
     return products.map((p) => ({ slug: p.slug }));
   } catch {
     return [];
@@ -33,7 +32,7 @@ export async function generateMetadata({
   params: Promise<{ slug: string }>;
 }): Promise<Metadata> {
   const { slug } = await params;
-  const product = await getProductBySlugServer(slug);
+  const { product } = await getStorefrontProductPageServer(slug);
 
   if (!product) {
     return {
@@ -62,11 +61,8 @@ export default async function ProductPage({
   params: Promise<{ slug: string }>;
 }) {
   const { slug } = await params;
-  const [product, catalog, reviews] = await Promise.all([
-    getProductBySlugServer(slug),
-    getStorefrontCatalogServer(),
-    getProductReviewsServer(slug),
-  ]);
+  const { product, products, categories, reviews } = await getStorefrontProductPageServer(slug);
+  const catalog = { products, categories };
 
   if (!product) {
     notFound();

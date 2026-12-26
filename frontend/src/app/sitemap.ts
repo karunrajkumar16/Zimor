@@ -1,8 +1,8 @@
 import type { MetadataRoute } from 'next';
-import { getStorefrontCatalogServer } from '@/lib/serverStorefrontData';
+import { getPublishedProductsForSeoServer } from '@/lib/serverStorefrontData';
 import { buildCanonicalUrl } from '@/lib/seo';
 
-export const revalidate = 300;
+export const revalidate = 3600;
 
 const FALLBACK_PUBLISHED_SLUGS = [
   'zimor-delo-tote',
@@ -68,7 +68,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   let categoryRoutes: MetadataRoute.Sitemap = [];
   let productRoutes: MetadataRoute.Sitemap = [];
   try {
-    const { products } = await getStorefrontCatalogServer();
+    const products = await getPublishedProductsForSeoServer();
     const published = products.filter((p) => p.isPublished !== false && Boolean(p.slug));
     if (published.length > 0) {
       productRoutes = published.map((product) => {

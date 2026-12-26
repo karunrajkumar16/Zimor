@@ -21,10 +21,11 @@ const IS_MULTI_INSTANCE_SERVERLESS = Boolean(
 );
 
 function getServerlessSafeTtlMs(key: string, requestedTtlMs: number): number {
+  if (requestedTtlMs <= 0) return 0;
   if (!IS_MULTI_INSTANCE_SERVERLESS) return requestedTtlMs;
-  if (key.startsWith('categories:')) return Math.min(requestedTtlMs, 60_000);
-  if (key.startsWith('content:')) return Math.min(requestedTtlMs, 30_000);
-  if (key.startsWith('reviews:')) return Math.min(requestedTtlMs, 15_000);
+  if (key.startsWith('categories:')) return Math.min(requestedTtlMs, 300_000);
+  if (key.startsWith('content:')) return Math.min(requestedTtlMs, 180_000);
+  if (key.startsWith('reviews:')) return Math.min(requestedTtlMs, 60_000);
   // Inventory/price sensitive keys (`products:*`, `product:*`): coalesce in-flight only in serverless
   return 0;
 }

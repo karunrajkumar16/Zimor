@@ -1,15 +1,15 @@
 import { NextResponse } from 'next/server';
-import { getStorefrontCatalogServer } from '@/lib/serverStorefrontData';
+import { getPublishedProductsForSeoServer } from '@/lib/serverStorefrontData';
 import { SITE_URL, CUSTOMER_CARE_EMAIL } from '@/lib/seo';
 import { PRODUCTS } from '@/data/products';
 
-export const revalidate = 300;
+export const revalidate = 3600;
 
 export async function GET() {
   let products = [] as typeof PRODUCTS;
   try {
-    const catalog = await getStorefrontCatalogServer();
-    products = catalog.products.filter((p) => p.isPublished !== false && !p.isComingSoon);
+    const seoProducts = await getPublishedProductsForSeoServer();
+    products = seoProducts.filter((p) => p.isPublished !== false && !p.isComingSoon);
   } catch {
     products = [];
   }

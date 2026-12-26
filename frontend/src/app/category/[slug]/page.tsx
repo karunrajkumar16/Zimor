@@ -3,10 +3,7 @@ import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 import { ShopClient } from '@/components/shop/ShopClient';
 import { PRODUCTS } from '@/data/products';
-import {
-  getHomepageContentServer,
-  getStorefrontCatalogServer,
-} from '@/lib/serverStorefrontData';
+import { getStorefrontHomeServer } from '@/lib/serverStorefrontData';
 import {
   buildPageMetadata,
   buildCollectionPageJsonLd,
@@ -14,7 +11,7 @@ import {
   serializeJsonLd,
 } from '@/lib/seo';
 
-export const revalidate = 120;
+export const revalidate = 300;
 export const dynamicParams = true;
 
 interface CategorySeoConfig {
@@ -121,7 +118,7 @@ export async function generateMetadata({
     });
   }
 
-  const catalog = await getStorefrontCatalogServer();
+  const catalog = await getStorefrontHomeServer();
   const sourceProducts = catalog.products.length > 0 ? catalog.products : PRODUCTS;
   const matched = filterProductsByCategorySlug(sourceProducts, slug);
   const firstImage = matched[0]?.images?.[0]?.url;
@@ -147,10 +144,8 @@ export default async function CategoryPage({
     notFound();
   }
 
-  const [catalog, homepageData] = await Promise.all([
-    getStorefrontCatalogServer(),
-    getHomepageContentServer(),
-  ]);
+  const { products, categories, homepage: homepageData } = await getStorefrontHomeServer();
+  const catalog = { products, categories };
 
   const sourceProducts = catalog.products.length > 0 ? catalog.products : PRODUCTS;
   const matchingProducts = filterProductsByCategorySlug(sourceProducts, slug);

@@ -28,7 +28,7 @@ const DEFAULT_ANNOUNCEMENTS: AnnouncementItem[] = [
 ];
 
 const ANNOUNCEMENTS_CACHE_KEY = 'zimor_announcements_cache_v1';
-const ANNOUNCEMENTS_CACHE_TTL_MS = 120_000;
+const ANNOUNCEMENTS_CACHE_TTL_MS = 180_000;
 
 export const AnnouncementBar: React.FC = () => {
   const [items, setItems] = useState<AnnouncementItem[]>(DEFAULT_ANNOUNCEMENTS);
@@ -63,7 +63,7 @@ export const AnnouncementBar: React.FC = () => {
     };
 
     try {
-      const rawCached = sessionStorage.getItem(ANNOUNCEMENTS_CACHE_KEY);
+      const rawCached = localStorage.getItem(ANNOUNCEMENTS_CACHE_KEY);
       if (rawCached) {
         const parsed = JSON.parse(rawCached);
         if (
@@ -89,7 +89,7 @@ export const AnnouncementBar: React.FC = () => {
         if (contentData) {
           applyContentData(contentData);
           try {
-            sessionStorage.setItem(
+            localStorage.setItem(
               ANNOUNCEMENTS_CACHE_KEY,
               JSON.stringify({
                 contentData,

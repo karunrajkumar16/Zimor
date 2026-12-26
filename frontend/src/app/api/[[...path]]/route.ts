@@ -1,6 +1,10 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { revalidatePath, revalidateTag } from 'next/cache';
 
+// Cap proxy route duration to match upstream AbortController timeouts (12s GET / 22s mutation)
+// instead of inheriting the 300s Hobby Fluid default.
+export const maxDuration = 30;
+
 const REVALIDATABLE_PREFIXES = [
   'products',
   'categories',
@@ -54,16 +58,19 @@ const MAX_CACHEABLE_BODY_BYTES = 512 * 1024;
 const proxyGetCache = new Map<string, CachedProxyEntry>();
 const inFlightPublicGets = new Map<
   string,
-  Promise<{
-    status: number;
-    statusText: string;
-    body: ArrayBuffer | null;
-    headers: Array<[string, string]>;
-    redirectLocation?: string;
-    redirectCookies?: string[];
-    errorStatus?: number;
-    errorPayload?: { error: string; details?: string };
-  }>
+  {
+    promise: Promise<{
+      status: number;
+      statusText: string;
+      body: ArrayBuffer | null;
+      headers: Array<[string, string]>;
+      redirectLocation?: string;
+      redirectCookies?: string[];
+      errorStatus?: number;
+      errorPayload?: { error: string; details?: string };
+    }>;
+    tags: string[];
+  }
 >();
 
 function getPublicCachePolicy(subpath: string): PublicCachePolicy | null {
@@ -77,15 +84,21 @@ function getPublicCachePolicy(subpath: string): PublicCachePolicy | null {
   const root = segments[0];
   if (PRIVATE_PROXY_PREFIXES.includes(root)) return null;
 
+  if (root === 'storefront') {
+    if (clean.startsWith('storefront/product/')) {
+      return { maxAge: 60, swr: 30, tags: ['api-public', 'api-products', 'api-categories', 'api-reviews'] };
+    }
+    return { maxAge: 60, swr: 30, tags: ['api-public', 'api-products', 'api-categories', 'api-content', 'api-media-config'] };
+  }
   if (root === 'products') {
-    // Keep inventory and price cache window brief and tag-invalidated on mutations
-    return { maxAge: 15, swr: 60, tags: ['api-public', 'api-products'] };
+    // Align with backend s-maxage=60; still tag-invalidated immediately on mutations
+    return { maxAge: 60, swr: 30, tags: ['api-public', 'api-products'] };
   }
   if (root === 'categories') {
-    return { maxAge: 60, swr: 300, tags: ['api-public', 'api-categories'] };
+    return { maxAge: 600, swr: 300, tags: ['api-public', 'api-categories'] };
   }
   if (root === 'content') {
-    return { maxAge: 30, swr: 120, tags: ['api-public', 'api-content'] };
+    return { maxAge: 300, swr: 120, tags: ['api-public', 'api-content'] };
   }
   if (
     clean === 'about-media' ||
@@ -94,10 +107,10 @@ function getPublicCachePolicy(subpath: string): PublicCachePolicy | null {
     clean === 'visual-media/homepage' ||
     clean === 'visual-media/profession'
   ) {
-    return { maxAge: 30, swr: 120, tags: ['api-public', 'api-media-config'] };
+    return { maxAge: 300, swr: 120, tags: ['api-public', 'api-media-config'] };
   }
   if (clean === 'reviews' || clean === 'reviews/stats') {
-    return { maxAge: 30, swr: 120, tags: ['api-public', 'api-reviews'] };
+    return { maxAge: 60, swr: 60, tags: ['api-public', 'api-reviews'] };
   }
 
   return null;
@@ -110,14 +123,9 @@ function invalidateProxyCacheByTags(tags: string[]) {
       proxyGetCache.delete(key);
     }
   }
-  // Prevent concurrent in-flight misses from attaching after a mutation
-  for (const key of inFlightPublicGets.keys()) {
-    if (
-      tags.some((t) => {
-        if (t === 'api-media-config') return key.includes('media');
-        return key.includes(t.replace('api-', ''));
-      })
-    ) {
+  // Prevent concurrent in-flight misses from attaching or caching stale data after a mutation
+  for (const [key, entry] of inFlightPublicGets.entries()) {
+    if (entry.tags.some((t) => tags.includes(t))) {
       inFlightPublicGets.delete(key);
     }
   }
@@ -209,7 +217,9 @@ function triggerStorefrontRevalidation(
         revalidatePath(`/product/${slug}`);
       }
       if (mutatedSlugs.length > 0) {
+        revalidatePath('/');
         revalidatePath('/shop');
+        revalidatePath('/category/[slug]', 'page');
       }
       return { attempted: true, revalidated: true };
     }
@@ -377,7 +387,7 @@ async function handleProxy(
       if (method === 'GET') {
         const existingInFlight = inFlightPublicGets.get(proxyCacheKey);
         if (existingInFlight) {
-          const shared = await existingInFlight;
+          const shared = await existingInFlight.promise;
           if (shared.errorPayload) {
             return NextResponse.json(shared.errorPayload, { status: shared.errorStatus || 502 });
           }
@@ -606,13 +616,13 @@ async function handleProxy(
   };
 
   let result: Awaited<ReturnType<typeof executeUpstreamFetch>>;
-  if (proxyCacheKey && method === 'GET') {
+  if (proxyCacheKey && method === 'GET' && publicPolicy) {
     const promise = executeUpstreamFetch().finally(() => {
-      if (inFlightPublicGets.get(proxyCacheKey) === promise) {
+      if (inFlightPublicGets.get(proxyCacheKey)?.promise === promise) {
         inFlightPublicGets.delete(proxyCacheKey);
       }
     });
-    inFlightPublicGets.set(proxyCacheKey, promise);
+    inFlightPublicGets.set(proxyCacheKey, { promise, tags: publicPolicy.tags });
     result = await promise;
   } else {
     result = await executeUpstreamFetch();

@@ -68,7 +68,7 @@ export async function connectToDatabase(): Promise<typeof mongoose> {
       serverSelectionTimeoutMS: 8000,
       connectTimeoutMS: 8000,
       socketTimeoutMS: 20000,
-      maxIdleTimeMS: 60000,
+      maxIdleTimeMS: 300000,
     };
 
     cached!.promise = mongoose.connect(uri, opts).then((m) => {

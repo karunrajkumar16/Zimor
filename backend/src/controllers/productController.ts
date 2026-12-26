@@ -45,23 +45,25 @@ function isSlugDuplicateError(err: any): boolean {
 export async function getProducts(req: Request, res: Response) {
   try {
     const db = await getDatabaseProvider();
-    const { category, featured, search, published, fresh } = req.query;
+    const { category, featured, search, published, fresh, fields } = req.query;
     const isFresh = fresh === '1' || Boolean(req.headers.authorization);
     if (fresh === '1') {
       readCache.invalidatePrefix('products:');
     }
 
+    const isSeoFields = fields === 'seo';
     const products = await db.getProducts({
       category: category as string,
       isFeatured: featured === 'true' ? true : featured === 'false' ? false : undefined,
       isPublished: published === 'true' ? true : published === 'false' ? false : undefined,
       search: search as string,
+      ...(isSeoFields ? { fields: 'seo' as const } : {}),
     });
 
     if (isFresh) {
       res.setHeader('Cache-Control', 'private, no-store, max-age=0');
     } else {
-      setPublicCacheHeaders(req, res, 30, 120);
+      setPublicCacheHeaders(req, res, isSeoFields ? 300 : 60, isSeoFields ? 120 : 30);
     }
     return res.json({
       products,
@@ -86,7 +88,7 @@ export async function getProductBySlug(req: Request, res: Response) {
     if (isFresh) {
       res.setHeader('Cache-Control', 'private, no-store, max-age=0');
     } else {
-      setPublicCacheHeaders(req, res, 30, 120);
+      setPublicCacheHeaders(req, res, 60, 30);
     }
     return res.json({ product });
   } catch (err: any) {
@@ -101,7 +103,7 @@ export async function getProductById(req: Request, res: Response) {
     if (!product) {
       return res.status(404).json({ error: 'Product not found' });
     }
-    setPublicCacheHeaders(req, res, 30, 120);
+    setPublicCacheHeaders(req, res, 60, 30);
     return res.json({ product });
   } catch (err: any) {
     return res.status(500).json({ error: err.message || 'Failed to fetch product' });

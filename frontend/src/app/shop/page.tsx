@@ -1,10 +1,7 @@
 import React, { Suspense } from 'react';
 import type { Metadata } from 'next';
 import { ShopClient } from '@/components/shop/ShopClient';
-import {
-  getHomepageContentServer,
-  getStorefrontCatalogServer,
-} from '@/lib/serverStorefrontData';
+import { getStorefrontHomeServer } from '@/lib/serverStorefrontData';
 import {
   buildPageMetadata,
   buildCollectionPageJsonLd,
@@ -12,7 +9,7 @@ import {
   serializeJsonLd,
 } from '@/lib/seo';
 
-export const revalidate = 120;
+export const revalidate = 300;
 
 export const metadata: Metadata = buildPageMetadata({
   title: "Shop Women's Handbags, Work Totes & Shoulder Bags | Zimor World",
@@ -22,10 +19,8 @@ export const metadata: Metadata = buildPageMetadata({
 });
 
 export default async function ShopPage() {
-  const [catalog, homepageData] = await Promise.all([
-    getStorefrontCatalogServer(),
-    getHomepageContentServer(),
-  ]);
+  const { products, categories, homepage: homepageData } = await getStorefrontHomeServer();
+  const catalog = { products, categories };
 
   const collectionJsonLd = buildCollectionPageJsonLd(catalog.products);
   const breadcrumbJsonLd = buildBreadcrumbJsonLd([

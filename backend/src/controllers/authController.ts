@@ -200,7 +200,7 @@ export async function me(req: AuthenticatedRequest, res: Response) {
  */
 export async function googleAuth(req: Request, res: Response) {
   try {
-    const client = getGoogleOAuthClient();
+    const client = await getGoogleOAuthClient();
     const isAdmin = req.query.admin === 'true' || String(req.query.scope) === 'admin';
     const redirectParam = typeof req.query.redirect === 'string' ? req.query.redirect : '';
     const redirect = redirectParam && redirectParam.startsWith('/')

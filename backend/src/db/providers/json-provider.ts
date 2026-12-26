@@ -67,6 +67,7 @@ export class JsonDatabaseProvider implements DatabaseProvider {
     isFeatured?: boolean;
     isPublished?: boolean;
     search?: string;
+    fields?: 'seo';
   }): Promise<Product[]> {
     let products = readJsonFile<Product[]>('products.json', []);
 

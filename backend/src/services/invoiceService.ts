@@ -1,11 +1,12 @@
-import PDFDocument from 'pdfkit';
 import { Order } from '../types/index.js';
 
 /**
  * Generates an executive, luxury-branded Tax Invoice PDF for an order.
+ * Lazy-loads pdfkit (~4.7 MB + font metrics) so non-invoice cold starts avoid parsing it.
  * Returns a Promise that resolves with the complete PDF Buffer.
  */
 export async function generateInvoicePdf(order: Order): Promise<Buffer> {
+  const { default: PDFDocument } = await import('pdfkit');
   return new Promise((resolve, reject) => {
     try {
       const doc = new PDFDocument({

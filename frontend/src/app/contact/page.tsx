@@ -3,7 +3,7 @@ import { ContactClient } from './ContactClient';
 import { getSiteContentServer } from '@/lib/serverStorefrontData';
 import { toPublicMediaUrl } from '@/lib/cloudinaryUrl';
 
-export const revalidate = 120;
+export const revalidate = 3600;
 
 export default async function ContactPage() {
   const data = await getSiteContentServer('contact');

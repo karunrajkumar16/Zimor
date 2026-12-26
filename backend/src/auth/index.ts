@@ -1,7 +1,5 @@
 import crypto from 'crypto';
-import bcrypt from 'bcryptjs';
-import { OAuth2Client, TokenPayload } from 'google-auth-library';
-import { Gaxios } from 'gaxios';
+import type { OAuth2Client as OAuth2ClientType, TokenPayload } from 'google-auth-library';
 import { config } from '../config/index.js';
 import { resilientHttpsAgent } from '../utils/networkDiagnostic.js';
 
@@ -136,7 +134,11 @@ export function verifyCustomerSessionToken(token: string): CustomerSession | nul
   }
 }
 
-export function getGoogleOAuthClient(): OAuth2Client {
+export async function getGoogleOAuthClient(): Promise<OAuth2ClientType> {
+  const [{ OAuth2Client }, { Gaxios }] = await Promise.all([
+    import('google-auth-library'),
+    import('gaxios'),
+  ]);
   const transporter = new Gaxios({
     agent: resilientHttpsAgent,
     retry: true,
@@ -170,7 +172,7 @@ export async function exchangeGoogleOAuthCodeWithRetry(
 
   for (let attempt = 1; attempt <= maxAttempts; attempt++) {
     try {
-      const client = getGoogleOAuthClient();
+      const client = await getGoogleOAuthClient();
       return await client.getToken(code);
     } catch (err: any) {
       lastError = err;
@@ -220,7 +222,7 @@ export async function verifyGoogleIdTokenStrict(idToken: string): Promise<{
   error?: string;
 }> {
   try {
-    const client = getGoogleOAuthClient();
+    const client = await getGoogleOAuthClient();
     const ticket = await client.verifyIdToken({
       idToken,
       audience: config.google.clientId,
@@ -288,7 +290,8 @@ export async function verifyAdminCredentials(
       return null;
     }
 
-    // 3. Bcrypt comparison (securely reject any plaintext or non-matching password)
+    // 3. Bcrypt comparison (lazy-loaded so public reads skip bcryptjs parsing)
+    const { default: bcrypt } = await import('bcryptjs');
     const isMatch = await bcrypt.compare(pass, adminUser.passwordHash);
     if (!isMatch) {
       return null;

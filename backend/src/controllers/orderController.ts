@@ -322,7 +322,7 @@ export async function createOrder(req: Request, res: Response) {
             const updatedProd = await ProductModel.findOneAndUpdate(
               { _id: item.productId, stock: { $gte: item.quantity } },
               { $inc: { stock: -item.quantity } },
-              { new: true }
+              { returnDocument: 'after' }
             );
             const remainingStock = updatedProd ? updatedProd.stock : 0;
             if (!updatedProd) {
@@ -604,7 +604,7 @@ export async function cancelOrder(req: AuthenticatedRequest, res: Response) {
           inventoryRestored: { $ne: true },
         },
         { $set: { inventoryRestored: true } },
-        { new: true }
+        { returnDocument: 'after' }
       );
 
       if (restockClaim && Array.isArray(order.items)) {
@@ -615,7 +615,7 @@ export async function cancelOrder(req: AuthenticatedRequest, res: Response) {
             const prod = await ProductModel.findOneAndUpdate(
               buildOrderItemProductFilter(item.productId, item.slug),
               { $inc: { stock: qty } },
-              { new: true }
+              { returnDocument: 'after' }
             );
             return { item, qty, prod };
           })
@@ -1239,7 +1239,7 @@ export async function inspectAndRestockReturnedOrder(req: AuthenticatedRequest, 
         const prodQuery = ProductModel.findOneAndUpdate(
           buildOrderItemProductFilter(returnItem.productId, returnItem.slug),
           { $inc: { stock: quantityToRestock } },
-          { new: true }
+          { returnDocument: 'after' }
         );
         if (useTransaction && session) {
           prodQuery.session(session);
@@ -1499,7 +1499,7 @@ export async function releaseQuarantinedItem(req: AuthenticatedRequest, res: Res
       const prodQuery = ProductModel.findOneAndUpdate(
         buildOrderItemProductFilter(returnItem.productId, returnItem.slug),
         { $inc: { stock: releaseQty } },
-        { new: true }
+        { returnDocument: 'after' }
       );
       if (useTransaction && session) prodQuery.session(session);
       const updatedProduct = await prodQuery;

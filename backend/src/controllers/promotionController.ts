@@ -211,7 +211,7 @@ export async function createOrUpdatePromotion(req: Request, res: Response) {
         expiresAt: expiresAt ? new Date(expiresAt) : null,
         usageLimit: usageLimit ? Number(usageLimit) : null,
       },
-      { upsert: true, new: true }
+      { upsert: true, returnDocument: 'after' }
     );
 
     return res.status(201).json({ success: true, promotion: promo });

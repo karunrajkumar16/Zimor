@@ -72,7 +72,7 @@ const defaultMongoPurchaseStore: MetaPurchaseClaimStore = {
           metaPurchaseClaimToken: claimToken,
         },
       },
-      { new: true }
+      { returnDocument: 'after' }
     );
     return Boolean(claimed);
   },

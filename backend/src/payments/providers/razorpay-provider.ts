@@ -1,19 +1,20 @@
 // Production payment provider: Razorpay
 // Switch from mock: set USE_MOCK_PAYMENT=false and provide RAZORPAY_* env vars
-import Razorpay from 'razorpay';
+import type RazorpayType from 'razorpay';
 import crypto from 'crypto';
 import { PaymentProvider, PaymentOrder, PaymentVerificationResult, RefundResult } from './interface.js';
 import { config } from '../../config/index.js';
 
-let razorpay: Razorpay | null = null;
+let razorpay: RazorpayType | null = null;
 
-function getRazorpay(): Razorpay {
+async function getRazorpay(): Promise<RazorpayType> {
   if (!razorpay) {
     const keyId = process.env.RAZORPAY_KEY_ID || config.razorpay.keyId;
     const keySecret = process.env.RAZORPAY_KEY_SECRET || config.razorpay.keySecret;
     if (!keyId || !keySecret) {
       throw new Error('RAZORPAY_KEY_ID and RAZORPAY_KEY_SECRET are required');
     }
+    const { default: Razorpay } = await import('razorpay');
     razorpay = new Razorpay({
       key_id: keyId,
       key_secret: keySecret,
@@ -30,7 +31,7 @@ export class RazorpayProvider implements PaymentProvider {
     receipt: string;
     notes?: Record<string, string>;
   }): Promise<PaymentOrder> {
-    const rz = getRazorpay();
+    const rz = await getRazorpay();
     const order = await rz.orders.create({
       amount: options.amount,
       currency: options.currency || 'INR',
@@ -83,7 +84,7 @@ export class RazorpayProvider implements PaymentProvider {
     amount?: number;
     notes?: Record<string, string>;
   }): Promise<RefundResult> {
-    const rz = getRazorpay();
+    const rz = await getRazorpay();
     const refundData: Record<string, unknown> = {};
     if (params.amount) refundData.amount = params.amount;
     if (params.notes) refundData.notes = params.notes;
@@ -96,7 +97,7 @@ export class RazorpayProvider implements PaymentProvider {
   }
   
   async getOrder(providerOrderId: string): Promise<PaymentOrder | null> {
-    const rz = getRazorpay();
+    const rz = await getRazorpay();
     const order = await rz.orders.fetch(providerOrderId);
     if (!order) return null;
     return {
@@ -111,7 +112,7 @@ export class RazorpayProvider implements PaymentProvider {
   }
 
   async getPayment(paymentId: string): Promise<any> {
-    const rz = getRazorpay();
+    const rz = await getRazorpay();
     return await rz.payments.fetch(paymentId);
   }
 }

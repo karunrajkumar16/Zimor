@@ -167,7 +167,7 @@ export async function markNotificationAsRead(id: string) {
     ? await NotificationModel.findByIdAndUpdate(
         id,
         { read: true, readAt: new Date() },
-        { new: true }
+        { returnDocument: 'after' }
       )
     : null;
 

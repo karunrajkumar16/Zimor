@@ -316,7 +316,7 @@ export async function processOrderFulfillment(
           },
         },
       },
-      { new: true }
+      { returnDocument: 'after' }
     );
     if (!claimed) {
       const latest = await OrderModel.findById(order._id);

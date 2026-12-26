@@ -1,6 +1,5 @@
 import path from 'path';
 import { Request, Response } from 'express';
-import { v2 as cloudinary } from 'cloudinary';
 import { config } from '../config/index.js';
 import { getDatabaseProvider } from '../db/index.js';
 import { getMediaProvider } from '../media/index.js';
@@ -308,6 +307,13 @@ async function verifyUploadedAssetInStorage(params: {
     config.cloudinary.apiSecret
   ) {
     try {
+      const { v2: cloudinary } = await import('cloudinary');
+      cloudinary.config({
+        cloud_name: config.cloudinary.cloudName,
+        api_key: config.cloudinary.apiKey,
+        api_secret: config.cloudinary.apiSecret,
+        secure: true,
+      });
       const resource = await cloudinary.api.resource(publicId, {
         resource_type: expectedMediaType,
       });
@@ -419,7 +425,6 @@ async function persistHomepageVisualMappingWithCraftSync(
  */
 export async function getVisualMedia(req: Request, res: Response) {
   try {
-    setPublicCacheHeaders(req, res, 60, 300);
     const { scope, fresh } = req.query; // 'homepage' | 'about' | undefined (all)
     if (fresh === '1') {
       readCache.invalidatePrefix('content:homepage:');
@@ -477,6 +482,7 @@ export async function getVisualMedia(req: Request, res: Response) {
     }
 
     if (scope === 'homepage') {
+      setPublicCacheHeaders(req, res, 300, 300);
       return res.json({
         scope: 'homepage',
         media: visibleHomeData,
@@ -485,6 +491,7 @@ export async function getVisualMedia(req: Request, res: Response) {
     }
 
     if (scope === 'about') {
+      setPublicCacheHeaders(req, res, 300, 300);
       return res.json({
         scope: 'about',
         media: mergedAbout,
@@ -497,6 +504,7 @@ export async function getVisualMedia(req: Request, res: Response) {
       ...mergedAbout,
     };
 
+    setPublicCacheHeaders(req, res, 300, 300);
     return res.json({
       media: allItems,
       homepage: visibleHomeData,
@@ -517,7 +525,6 @@ export async function getHomepageMedia(req: Request, res: Response) {
     if (req.query.fresh === '1') {
       readCache.invalidatePrefix('content:homepage:');
     }
-    setPublicCacheHeaders(req, res, 60, 120);
     const db = await getDatabaseProvider();
     const homeItems = await db.getContent('homepage', 'media');
     const homeData: VisualMediaMapping =
@@ -526,6 +533,7 @@ export async function getHomepageMedia(req: Request, res: Response) {
         : DEFAULT_HOMEPAGE_VISUAL_MEDIA;
 
     const merged: VisualMediaMapping = { ...DEFAULT_HOMEPAGE_VISUAL_MEDIA, ...homeData };
+    setPublicCacheHeaders(req, res, 300, 300);
     return res.json({ media: merged });
   } catch (err: any) {
     return res.status(500).json({ error: err.message || 'Failed to load homepage media' });

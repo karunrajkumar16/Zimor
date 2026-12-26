@@ -436,7 +436,7 @@ export async function verifyPayment(req: Request, res: Response) {
             {
               $inc: { stock: -item.quantity },
             },
-            { new: true }
+            { returnDocument: 'after' }
           );
 
           let finalStock = updateResult ? updateResult.stock : 0;
@@ -448,7 +448,7 @@ export async function verifyPayment(req: Request, res: Response) {
             const zeroDoc = await ProductModel.findByIdAndUpdate(
               item.productId,
               { $max: { stock: 0 } },
-              { new: true }
+              { returnDocument: 'after' }
             );
             finalStock = zeroDoc?.stock ?? 0;
           }
@@ -763,7 +763,7 @@ export async function handleWebhook(req: Request, res: Response) {
                   const updateResult = await ProductModel.findOneAndUpdate(
                     { _id: item.productId, stock: { $gte: item.quantity } },
                     { $inc: { stock: -item.quantity } },
-                    { new: true }
+                    { returnDocument: 'after' }
                   );
 
                   const finalStock = updateResult ? updateResult.stock : 0;

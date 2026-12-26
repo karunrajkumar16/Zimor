@@ -91,7 +91,6 @@ export async function getAboutMedia(req: Request, res: Response) {
     if (req.query.fresh === '1') {
       readCache.invalidatePrefix('content:about:');
     }
-    setPublicCacheHeaders(req, res, 60, 300);
     const db = await getDatabaseProvider();
     const items = await db.getContent('about', 'media');
     const existingData = items.length > 0 && items[0].data ? (items[0].data as AboutMediaMapping) : null;
@@ -110,6 +109,7 @@ export async function getAboutMedia(req: Request, res: Response) {
       currentData = merged;
     }
 
+    setPublicCacheHeaders(req, res, 600, 300);
     return res.json({
       media: currentData,
       sections: Object.values(currentData),

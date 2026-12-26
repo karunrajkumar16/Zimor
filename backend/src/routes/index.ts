@@ -16,6 +16,7 @@ import visualMediaRoutes from './visualMediaRoutes.js';
 import promotionRoutes from './promotionRoutes.js';
 import metaRoutes from './metaRoutes.js';
 import { getHomepageMedia } from '../controllers/visualMediaController.js';
+import { getStorefrontHome, getStorefrontProductPage } from '../controllers/storefrontController.js';
 import { validatePromotion } from '../controllers/promotionController.js';
 import { createRateLimitMiddleware } from '../auth/rateLimiter.js';
 
@@ -41,6 +42,8 @@ const privateNoStore = (req: any, res: any, next: any) => {
 
 apiRouter.use('/products', productRoutes);
 apiRouter.use('/categories', categoryRoutes);
+apiRouter.get('/storefront/home', getStorefrontHome);
+apiRouter.get('/storefront/product/:slug', getStorefrontProductPage);
 apiRouter.use('/orders', privateNoStore, orderRoutes);
 apiRouter.use('/customers', privateNoStore, customerRoutes);
 apiRouter.post('/checkout/validate-promo', privateNoStore, checkoutPromoLimiter, validatePromotion);

@@ -131,7 +131,7 @@ export async function recordFailedLogin(
       const incremented = await LoginAttemptModel.findOneAndUpdate(
         { key, firstAttempt: { $gte: windowThreshold } },
         { $inc: { count: 1 } },
-        { new: true }
+        { returnDocument: 'after' }
       );
 
       if (!incremented) {
@@ -145,7 +145,7 @@ export async function recordFailedLogin(
               expiresAt: new Date(now + WINDOW_DURATION_MS),
             },
           },
-          { upsert: true, new: true }
+          { upsert: true, returnDocument: 'after' }
         );
         return { isLocked: false };
       }
@@ -217,7 +217,7 @@ export function createRateLimitMiddleware(options: {
         const incremented = await LoginAttemptModel.findOneAndUpdate(
           { key, firstAttempt: { $gte: windowThreshold } },
           { $inc: { count: 1 } },
-          { new: true }
+          { returnDocument: 'after' }
         );
 
         if (!incremented) {
@@ -231,7 +231,7 @@ export function createRateLimitMiddleware(options: {
                 expiresAt,
               },
             },
-            { upsert: true, new: true }
+            { upsert: true, returnDocument: 'after' }
           );
           activeCount = resetDoc?.count || 1;
         } else {

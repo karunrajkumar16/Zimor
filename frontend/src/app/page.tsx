@@ -4,14 +4,10 @@ import { FeaturedProducts } from '@/components/home/FeaturedProducts';
 import { LifestyleDiscovery } from '@/components/home/LifestyleDiscovery';
 import { AboutZimor } from '@/components/home/AboutZimor';
 import { ShopByVideo } from '@/components/home/ShopByVideo';
-import {
-  getHomepageContentServer,
-  getShopByProfessionServer,
-  getStorefrontCatalogServer,
-} from '@/lib/serverStorefrontData';
+import { getStorefrontHomeServer } from '@/lib/serverStorefrontData';
 import { buildPageMetadata } from '@/lib/seo';
 
-export const revalidate = 120;
+export const revalidate = 300;
 
 export const metadata: Metadata = buildPageMetadata({
   title: "Zimor World — Women's Handbags, Work Tote Bags & Everyday Shoulder Bags",
@@ -21,11 +17,8 @@ export const metadata: Metadata = buildPageMetadata({
 });
 
 export default async function HomePage() {
-  const [data, catalog, professionCards] = await Promise.all([
-    getHomepageContentServer(),
-    getStorefrontCatalogServer(),
-    getShopByProfessionServer(),
-  ]);
+  const { homepage: data, products, categories, professionCards } =
+    await getStorefrontHomeServer();
 
   return (
     <main>
@@ -36,8 +29,8 @@ export default async function HomePage() {
         initialSlides={data?.heroSlides || data?.slides}
       />
       <FeaturedProducts
-        initialProducts={catalog.products}
-        initialCategories={catalog.categories}
+        initialProducts={products}
+        initialCategories={categories}
       />
       <LifestyleDiscovery
         initialLifestyle={data?.lifestyle}
@@ -49,7 +42,7 @@ export default async function HomePage() {
       />
       <ShopByVideo
         initialReels={data ? (Array.isArray(data.reels) ? data.reels : []) : undefined}
-        initialProducts={catalog.products}
+        initialProducts={products}
       />
     </main>
   );

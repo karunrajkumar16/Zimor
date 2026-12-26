@@ -1,5 +1,4 @@
 import { Request, Response } from 'express';
-import { v2 as cloudinary } from 'cloudinary';
 import { getMediaProvider } from '../media/index.js';
 import { getDatabaseProvider } from '../db/index.js';
 import { config } from '../config/index.js';
@@ -92,6 +91,7 @@ export async function getUploadSignature(req: Request, res: Response) {
       paramsToSign.public_id = safePublicId;
     }
 
+    const { v2: cloudinary } = await import('cloudinary');
     const signature = cloudinary.utils.api_sign_request(paramsToSign, config.cloudinary.apiSecret);
 
     return res.json({

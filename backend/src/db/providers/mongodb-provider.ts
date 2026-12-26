@@ -47,6 +47,7 @@ export class MongoDatabaseProvider implements DatabaseProvider {
     isFeatured?: boolean;
     isPublished?: boolean;
     search?: string;
+    fields?: 'seo';
   }): Promise<Product[]> {
     const hasSearch = Boolean(filters?.search && filters.search.trim());
     const cacheKey = hasSearch ? '' : `products:${JSON.stringify(filters || {})}`;
@@ -82,7 +83,11 @@ export class MongoDatabaseProvider implements DatabaseProvider {
         query.$or = [{ name: regex }, { description: regex }, { tagline: regex }, { slug: regex }, { sku: regex }];
       }
 
-      const docs = await ProductModel.find(query).sort({ sortOrder: 1, createdAt: -1 }).lean();
+      const dbQuery = ProductModel.find(query).sort({ sortOrder: 1, createdAt: -1 });
+      if (filters?.fields === 'seo') {
+        dbQuery.select('slug name category categoryLabel isPublished isComingSoon isFeatured price tagline description laptopCompatibility stock updatedAt createdAt sortOrder');
+      }
+      const docs = await dbQuery.lean();
       const mapped = docs.map((d: any) => ({
         ...d,
         id: d._id ? d._id.toString() : d.id,
@@ -142,10 +147,10 @@ export class MongoDatabaseProvider implements DatabaseProvider {
     await connectToDatabase();
     let updated: any = null;
     if (mongoose.isValidObjectId(id)) {
-      updated = await ProductModel.findByIdAndUpdate(id, data, { new: true }).lean();
+      updated = await ProductModel.findByIdAndUpdate(id, data, { returnDocument: 'after' }).lean();
     }
     if (!updated) {
-      updated = await ProductModel.findOneAndUpdate({ slug: id }, data, { new: true }).lean();
+      updated = await ProductModel.findOneAndUpdate({ slug: id }, data, { returnDocument: 'after' }).lean();
     }
     readCache.invalidatePrefix('products:');
     readCache.invalidatePrefix('product:');
@@ -328,7 +333,7 @@ export class MongoDatabaseProvider implements DatabaseProvider {
     if (tracking?.courierName) updateData.courierName = tracking.courierName;
 
     const filter = mongoose.isValidObjectId(id) ? { _id: id } : { orderNumber: id };
-    const doc = await OrderModel.findOneAndUpdate(filter, updateData, { new: true }).lean();
+    const doc = await OrderModel.findOneAndUpdate(filter, updateData, { returnDocument: 'after' }).lean();
     if (!doc) return null;
     return { ...doc, id: (doc as any)._id?.toString() || (doc as any).id } as Order;
   }
@@ -426,7 +431,7 @@ export class MongoDatabaseProvider implements DatabaseProvider {
   async updateCategory(id: string, data: Partial<Category>): Promise<Category | null> {
     await connectToDatabase();
     const filter = mongoose.isValidObjectId(id) ? { _id: id } : { slug: id };
-    const doc = await CategoryModel.findOneAndUpdate(filter, data, { new: true }).lean();
+    const doc = await CategoryModel.findOneAndUpdate(filter, data, { returnDocument: 'after' }).lean();
     readCache.invalidatePrefix('categories:');
     if (!doc) return null;
     return { ...doc, id: (doc as any)._id?.toString() || (doc as any).id } as Category;
@@ -760,7 +765,7 @@ export class MongoDatabaseProvider implements DatabaseProvider {
     const doc = await SiteContentModel.findOneAndUpdate(
       { page, section },
       { data: mergedData, updatedAt: new Date().toISOString() },
-      { upsert: true, new: true }
+      { upsert: true, returnDocument: 'after' }
     ).lean();
 
     readCache.invalidatePrefix(`content:${page}:`);

@@ -12,11 +12,11 @@ export async function getContent(req: Request, res: Response) {
     if (fresh === '1') {
       readCache.invalidatePrefix(`content:${page}:`);
     }
-    setPublicCacheHeaders(req, res, 30, 120);
     const db = await getDatabaseProvider();
     const items = await db.getContent(page, section as string);
     const defaultSection = items.find((i) => i.section === (section || 'default'));
     const content = defaultSection || (items.length > 0 ? items[0] : null);
+    setPublicCacheHeaders(req, res, 300, 300);
     return res.json({ content, items });
   } catch (err: any) {
     return res.status(500).json({ error: err.message || 'Failed to fetch content' });

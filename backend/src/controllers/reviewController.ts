@@ -152,7 +152,7 @@ async function cleanupUnreferencedReviewPhotos(publicIds: string[]): Promise<num
   return deletedCount;
 }
 
-function sanitizePublicReview(review: any) {
+export function sanitizePublicReview(review: any) {
   const {
     customerEmail: _email,
     moderationNote: _note,

@@ -1,14 +1,23 @@
 // Production media provider: Cloudinary
 // Switch from local: set USE_MOCK_MEDIA=false and provide CLOUDINARY_* env vars
-import { v2 as cloudinary } from 'cloudinary';
+import type { v2 as CloudinaryV2 } from 'cloudinary';
 import { MediaProvider, UploadResult } from './interface.js';
 
-cloudinary.config({
-  cloud_name: process.env.CLOUDINARY_CLOUD_NAME,
-  api_key: process.env.CLOUDINARY_API_KEY,
-  api_secret: process.env.CLOUDINARY_API_SECRET,
-  secure: true,
-});
+let configuredCloudinary: typeof CloudinaryV2 | null = null;
+
+async function getCloudinary(): Promise<typeof CloudinaryV2> {
+  if (!configuredCloudinary) {
+    const { v2: cloudinary } = await import('cloudinary');
+    cloudinary.config({
+      cloud_name: process.env.CLOUDINARY_CLOUD_NAME,
+      api_key: process.env.CLOUDINARY_API_KEY,
+      api_secret: process.env.CLOUDINARY_API_SECRET,
+      secure: true,
+    });
+    configuredCloudinary = cloudinary;
+  }
+  return configuredCloudinary;
+}
 
 // Cloudinary folder structure:
 // zimor/products/           — main product images
@@ -28,6 +37,7 @@ export class CloudinaryProvider implements MediaProvider {
     publicId?: string;
     alt?: string;
   }): Promise<UploadResult> {
+    const cloudinary = await getCloudinary();
     return new Promise((resolve, reject) => {
       const targetFolder = options.folder.startsWith('zimor')
         ? options.folder
@@ -62,6 +72,7 @@ export class CloudinaryProvider implements MediaProvider {
   }
   
   async delete(publicId: string): Promise<boolean> {
+    const cloudinary = await getCloudinary();
     const result = await cloudinary.uploader.destroy(publicId);
     return result.result === 'ok';
   }
@@ -72,17 +83,19 @@ export class CloudinaryProvider implements MediaProvider {
     quality?: number;
     format?: string;
   }): string {
-    return cloudinary.url(publicId, {
-      secure: true,
-      quality: options?.quality || 'auto',
-      fetch_format: options?.format || 'auto',
-      width: options?.width,
-      height: options?.height,
-      crop: options?.width || options?.height ? 'fill' : undefined,
-    });
+    const cloudName = process.env.CLOUDINARY_CLOUD_NAME || 'kbeyfu3d';
+    const transforms = [
+      `f_${options?.format || 'auto'}`,
+      `q_${options?.quality || 'auto'}`,
+      ...(options?.width ? [`w_${options.width}`] : []),
+      ...(options?.height ? [`h_${options.height}`] : []),
+      ...(options?.width || options?.height ? ['c_fill'] : []),
+    ].join(',');
+    return `https://res.cloudinary.com/${cloudName}/image/upload/${transforms}/${publicId.replace(/^\/+/, '')}`;
   }
   
   async listFiles(folder: string): Promise<UploadResult[]> {
+    const cloudinary = await getCloudinary();
     const cleanFolder = folder.trim().replace(/^\/+/, '');
     const prefix = cleanFolder.startsWith('zimor/') || cleanFolder === 'zimor'
       ? cleanFolder

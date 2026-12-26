@@ -1,5 +1,11 @@
 {
+  "$schema": "https://openapi.vercel.sh/vercel.json",
   "version": 2,
+  "functions": {
+    "api/index.js": {
+      "maxDuration": 45
+    }
+  },
   "rewrites": [
     {
       "source": "/api/(.*)",

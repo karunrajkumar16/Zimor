@@ -1,3 +1,4 @@
+import { cache } from 'react';
 import { apiUrl } from './api';
 import { toPublicMediaUrl } from './cloudinaryUrl';
 import type {
@@ -8,7 +9,7 @@ import type {
   ProfessionCardConfig,
 } from '@/types';
 
-const DEFAULT_REVALIDATE_SECONDS = 120;
+const DEFAULT_REVALIDATE_SECONDS = 300;
 
 export function normalizeProduct(p: any): Product {
   return {
@@ -46,7 +47,11 @@ async function fetchJsonWithRevalidate<T>(
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), 6000);
     try {
-      const res = await fetch(apiUrl(endpoint), {
+      // Append fresh=1 so Next.js ISR/tag revalidation always pulls latest origin state
+      // instead of re-caching a stale backend CDN response after admin mutations.
+      const sep = endpoint.includes('?') ? '&' : '?';
+      const freshEndpoint = `${endpoint}${sep}fresh=1`;
+      const res = await fetch(apiUrl(freshEndpoint), {
         next: {
           revalidate,
           ...(tags.length > 0 ? { tags } : {}),
@@ -67,19 +72,13 @@ export async function getSiteContentServer(pageKey: string): Promise<Record<stri
   const cleanKey = encodeURIComponent(pageKey.trim());
   const json = await fetchJsonWithRevalidate<{ content?: { data?: Record<string, any> } }>(
     `/api/content/${cleanKey}`,
-    DEFAULT_REVALIDATE_SECONDS,
+    3600,
     ['api-content']
   );
   return json?.content?.data || null;
 }
 
-export async function getHomepageContentServer(): Promise<Record<string, any> | null> {
-  const json = await fetchJsonWithRevalidate<{ content?: { data?: Record<string, any> } }>(
-    '/api/content/homepage',
-    DEFAULT_REVALIDATE_SECONDS,
-    ['api-content']
-  );
-  const data = json?.content?.data;
+function normalizeHomepageData(data: Record<string, any> | null | undefined): Record<string, any> | null {
   if (!data) return null;
 
   const normalizeImg = (val?: string) =>
@@ -151,6 +150,108 @@ export async function getHomepageContentServer(): Promise<Record<string, any> | 
   };
 }
 
+function normalizeProfessionCards(cards: unknown): ProfessionCardConfig[] | null {
+  if (!Array.isArray(cards) || cards.length === 0) return null;
+  return (cards as ProfessionCardConfig[]).map((card) => ({
+    ...card,
+    desktopImage: card.desktopImage
+      ? toPublicMediaUrl(card.desktopImage, { fallback: card.desktopImage })
+      : '',
+    mobileImage: card.mobileImage
+      ? toPublicMediaUrl(card.mobileImage, { fallback: card.mobileImage })
+      : '',
+  }));
+}
+
+export async function getHomepageContentServer(): Promise<Record<string, any> | null> {
+  const json = await fetchJsonWithRevalidate<{ content?: { data?: Record<string, any> } }>(
+    '/api/content/homepage',
+    DEFAULT_REVALIDATE_SECONDS,
+    ['api-content']
+  );
+  return normalizeHomepageData(json?.content?.data);
+}
+
+/**
+ * Single batched SSR call for Homepage, /shop, and /category/[slug]
+ * (collapses 4 separate backend calls into 1 invocation).
+ */
+export const getStorefrontHomeServer = cache(async (): Promise<{
+  homepage: Record<string, any> | null;
+  products: Product[];
+  categories: Category[];
+  professionCards: ProfessionCardConfig[] | null;
+}> => {
+  const json = await fetchJsonWithRevalidate<{
+    homepage?: { data?: Record<string, any> } | null;
+    products?: any[];
+    categories?: Category[];
+    professionCards?: ProfessionCardConfig[] | null;
+  }>(
+    '/api/storefront/home',
+    DEFAULT_REVALIDATE_SECONDS,
+    ['api-content', 'api-products', 'api-categories', 'api-media-config']
+  );
+
+  const rawProducts = Array.isArray(json?.products) ? json!.products : [];
+  const products = rawProducts.map(normalizeProduct).filter((p) => p.isPublished !== false);
+  const categories = Array.isArray(json?.categories) ? json!.categories : [];
+
+  return {
+    homepage: normalizeHomepageData(json?.homepage?.data),
+    products,
+    categories,
+    professionCards: normalizeProfessionCards(json?.professionCards),
+  };
+});
+
+/**
+ * Lightweight SEO product listing for /sitemap.xml, /llms.txt, and generateStaticParams
+ * (skips /api/categories and projects only SEO fields from MongoDB).
+ */
+export async function getPublishedProductsForSeoServer(): Promise<Product[]> {
+  const json = await fetchJsonWithRevalidate<{ products?: any[] }>(
+    '/api/products?published=true&fields=seo',
+    3600,
+    ['api-products']
+  );
+  const rawProducts = Array.isArray(json?.products) ? json!.products : [];
+  return rawProducts.map(normalizeProduct).filter((p) => p.isPublished !== false);
+}
+
+/**
+ * Single batched SSR call for Product Detail Page
+ * (collapses 4 separate backend calls into 1 invocation).
+ */
+export const getStorefrontProductPageServer = cache(async (slug: string): Promise<{
+  product: Product | null;
+  products: Product[];
+  categories: Category[];
+  reviews: CustomerReview[];
+}> => {
+  const json = await fetchJsonWithRevalidate<{
+    product?: any;
+    products?: any[];
+    categories?: Category[];
+    reviews?: CustomerReview[];
+  }>(
+    `/api/storefront/product/${encodeURIComponent(slug)}`,
+    DEFAULT_REVALIDATE_SECONDS,
+    ['api-products', 'api-categories', 'api-reviews']
+  );
+
+  const product =
+    json?.product && json.product.isPublished !== false
+      ? normalizeProduct(json.product)
+      : null;
+  const rawProducts = Array.isArray(json?.products) ? json!.products : [];
+  const products = rawProducts.map(normalizeProduct).filter((p) => p.isPublished !== false);
+  const categories = Array.isArray(json?.categories) ? json!.categories : [];
+  const reviews = Array.isArray(json?.reviews) ? json!.reviews : [];
+
+  return { product, products, categories, reviews };
+});
+
 export async function getStorefrontCatalogServer(): Promise<{
   products: Product[];
   allProducts: Product[];
@@ -196,12 +297,12 @@ export async function getAboutPageServer(): Promise<{
   const [contentJson, mediaJson] = await Promise.all([
     fetchJsonWithRevalidate<{ content?: { data?: Record<string, any> } }>(
       '/api/content/about',
-      DEFAULT_REVALIDATE_SECONDS,
+      3600,
       ['api-content']
     ),
     fetchJsonWithRevalidate<{ media?: Partial<AboutMediaMapping> }>(
       '/api/about-media',
-      DEFAULT_REVALIDATE_SECONDS,
+      3600,
       ['api-media-config']
     ),
   ]);
@@ -218,15 +319,5 @@ export async function getShopByProfessionServer(): Promise<ProfessionCardConfig[
     DEFAULT_REVALIDATE_SECONDS,
     ['api-media-config']
   );
-  if (!Array.isArray(json?.cards) || json!.cards.length === 0) return null;
-
-  return json!.cards.map((card) => ({
-    ...card,
-    desktopImage: card.desktopImage
-      ? toPublicMediaUrl(card.desktopImage, { fallback: card.desktopImage })
-      : '',
-    mobileImage: card.mobileImage
-      ? toPublicMediaUrl(card.mobileImage, { fallback: card.mobileImage })
-      : '',
-  }));
+  return normalizeProfessionCards(json?.cards);
 }

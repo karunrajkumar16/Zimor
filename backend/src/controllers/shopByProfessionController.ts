@@ -341,6 +341,19 @@ function buildAdminResponse(state: {
   };
 }
 
+export async function getPublishedProfessionCardsData(): Promise<{
+  published: ShopByProfessionData;
+  cards: ProfessionCardConfig[];
+  updatedAt: string | null;
+}> {
+  const { published } = await readProfessionState(false);
+  return {
+    published,
+    cards: published.cards,
+    updatedAt: published.updatedAt || null,
+  };
+}
+
 /**
  * GET /api/visual-media/profession
  * Public endpoint returning published Everyday, Work, and Travel profession cards for Homepage SSR/client.
@@ -350,13 +363,9 @@ export async function getPublishedProfessionCards(req: Request, res: Response) {
     if (req.query.fresh === '1') {
       readCache.invalidatePrefix(`content:${PROFESSION_PAGE}:`);
     }
-    setPublicCacheHeaders(req, res, 10, 30);
-    const { published } = await readProfessionState();
-    res.json({
-      published,
-      cards: published.cards,
-      updatedAt: published.updatedAt || null,
-    });
+    const payload = await getPublishedProfessionCardsData();
+    setPublicCacheHeaders(req, res, 300, 300);
+    res.json(payload);
   } catch (err) {
     console.error('Error loading published Shop by Profession cards:', err);
     res.status(500).json({ error: 'Failed to load Shop by Profession cards' });
