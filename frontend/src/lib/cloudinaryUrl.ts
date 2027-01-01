@@ -138,8 +138,16 @@ export function toPublicMediaUrl(
   const parsed = parseTrustedMediaAsset(trimmed, options?.resourceType);
   if (parsed) {
     if (parsed.resourceType === 'video') {
+      const transforms = ['f_mp4', 'vc_h264', 'q_auto'];
+      if (
+        typeof options?.width === 'number' &&
+        Number.isFinite(options.width) &&
+        options.width > 0
+      ) {
+        transforms.push(`w_${Math.round(options.width)}`, 'c_limit');
+      }
       const versionPart = parsed.version ? `${parsed.version}/` : '';
-      return `${CLOUDINARY_BASE}/video/upload/f_mp4,vc_h264,q_auto/${versionPart}${parsed.assetPath}`;
+      return `${CLOUDINARY_BASE}/video/upload/${transforms.join(',')}/${versionPart}${parsed.assetPath}`;
     }
 
     const transforms = ['f_auto', 'q_auto'];
@@ -194,11 +202,26 @@ export function optimizeCloudinaryImageUrl(
 
 /**
  * Generates a direct Cloudinary adaptive MP4/H.264 video stream URL.
+ * Optionally caps resolution with `w_<width>,c_limit` (e.g. 720px for vertical reels).
  */
-export function optimizeCloudinaryVideoUrl(src: string): string {
+export function optimizeCloudinaryVideoUrl(src: string, maxWidth?: number): string {
   if (!src || typeof src !== 'string') return src || '';
   return toPublicMediaUrl(src, {
+    width: maxWidth,
     resourceType: 'video',
     fallback: src.startsWith('/') || src.startsWith('blob:') ? src : '',
   });
+}
+
+/**
+ * Generates a lightweight Cloudinary JPEG/WebP thumbnail from a video asset
+ * when no standalone poster image is provided.
+ */
+export function getCloudinaryVideoPosterUrl(src: string, width = 480): string {
+  if (!src || typeof src !== 'string') return '';
+  const parsed = parseTrustedMediaAsset(src, 'video');
+  if (!parsed) return '';
+  const versionPart = parsed.version ? `${parsed.version}/` : '';
+  const jpgPath = parsed.assetPath.replace(/\.(mp4|webm|mov)$/i, '.jpg');
+  return `${CLOUDINARY_BASE}/video/upload/so_0,f_auto,q_auto,w_${Math.round(width)},c_limit/${versionPart}${jpgPath}`;
 }

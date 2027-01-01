@@ -1,15 +1,19 @@
 'use client';
 
-import React, { useRef, useEffect, useState, useMemo, memo } from 'react';
+import React, { useRef, useEffect, useState, useMemo, useCallback, memo } from 'react';
 import Link from 'next/link';
 import Image from 'next/image';
-import { ChevronLeft, ChevronRight, ShoppingBag, Check } from 'lucide-react';
+import { ChevronLeft, ChevronRight, ShoppingBag, Check, Play, Pause } from 'lucide-react';
 import { Product } from '@/types';
 import { useCart } from '@/context/CartContext';
 import { useProducts } from '@/context/ProductContext';
 import { SOCIAL_LINKS } from '@/data/social';
 import { apiFetch } from '@/lib/api';
-import { optimizeCloudinaryImageUrl, optimizeCloudinaryVideoUrl } from '@/lib/cloudinaryUrl';
+import {
+  getCloudinaryVideoPosterUrl,
+  optimizeCloudinaryImageUrl,
+  optimizeCloudinaryVideoUrl,
+} from '@/lib/cloudinaryUrl';
 
 export interface ReelConfigItem {
   id: string;
@@ -31,64 +35,96 @@ export interface ShoppableVideoItem {
 
 interface ShoppableVideoCardProps {
   item: ShoppableVideoItem;
+  isActive: boolean;
+  onTogglePlay: (id: string) => void;
+  onDeactivate: (id: string) => void;
   onAddToCart: (product: Product, e: React.MouseEvent) => void;
   isAdded: boolean;
 }
 
 /**
- * High-performance GIF-style video card:
- * - Employs a dedicated per-card IntersectionObserver so ONLY cards currently
- *   visible on screen decode frames, completely preventing GPU queue stalls and lag.
- * - Hardware-accelerated without live CSS transforms on the video element.
+ * Bandwidth-efficient shoppable video card:
+ * - Renders only its genuine lightweight WebP/Cloudinary poster on initial load (0 video bytes).
+ * - Mounts and streams <video> (capped at 720px width) ONLY when explicitly clicked by the user.
+ * - Only one card can be active at a time; leaving the viewport or switching tabs pauses & releases resources.
  */
 const ShoppableVideoCard = memo<ShoppableVideoCardProps>(({
   item,
+  isActive,
+  onTogglePlay,
+  onDeactivate,
   onAddToCart,
   isAdded,
 }) => {
   const cardRef = useRef<HTMLDivElement>(null);
   const videoRef = useRef<HTMLVideoElement>(null);
-  const [shouldMountVideo, setShouldMountVideo] = useState(false);
+  const [isPlaying, setIsPlaying] = useState(false);
 
-  const optimizedPoster = useMemo(
-    () => optimizeCloudinaryImageUrl(item.posterUrl, 480),
-    [item.posterUrl]
+  const optimizedPoster = useMemo(() => {
+    if (item.posterUrl) {
+      return optimizeCloudinaryImageUrl(item.posterUrl, 480);
+    }
+    return getCloudinaryVideoPosterUrl(item.videoUrl, 480);
+  }, [item.posterUrl, item.videoUrl]);
+
+  const optimizedVideoSrc = useMemo(
+    () => (isActive ? optimizeCloudinaryVideoUrl(item.videoUrl, 720) : ''),
+    [isActive, item.videoUrl]
   );
 
+  // Pause and release inactive video if card scrolls out of viewport
   useEffect(() => {
+    if (!isActive) {
+      setIsPlaying(false);
+      return;
+    }
+
     const cardEl = cardRef.current;
     if (!cardEl || typeof IntersectionObserver === 'undefined') return;
 
-    // Defer video + poster download until card is approaching the viewport
     const observer = new IntersectionObserver(
       ([entry]) => {
-        if (entry.isIntersecting) {
-          setShouldMountVideo(true);
-          if (entry.intersectionRatio >= 0.25 && videoRef.current) {
-            videoRef.current.play().catch(() => { });
-          }
-        } else if (videoRef.current) {
-          videoRef.current.pause();
+        if (!entry.isIntersecting || entry.intersectionRatio < 0.2) {
+          onDeactivate(item.id);
         }
       },
-      {
-        threshold: [0, 0.25, 0.75],
-        rootMargin: '250px 0px 250px 0px',
-      }
+      { threshold: [0, 0.2] }
     );
 
     observer.observe(cardEl);
-
     return () => {
       observer.disconnect();
     };
-  }, []);
+  }, [isActive, item.id, onDeactivate]);
 
+  // Pause active video when browser tab becomes hidden
+  useEffect(() => {
+    if (!isActive || typeof document === 'undefined') return;
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === 'hidden' && videoRef.current) {
+        videoRef.current.pause();
+        setIsPlaying(false);
+      }
+    };
+    document.addEventListener('visibilitychange', handleVisibilityChange);
+    return () => {
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
+    };
+  }, [isActive]);
+
+  // Play when activated and abort any pending network fetch on deactivation/unmount
   useEffect(() => {
     const videoEl = videoRef.current;
-    if (!videoEl || !shouldMountVideo) return;
+    if (!isActive || !videoEl) return;
+
     videoEl.play().catch(() => { });
-  }, [shouldMountVideo, item.videoUrl]);
+
+    return () => {
+      videoEl.pause();
+      videoEl.removeAttribute('src');
+      videoEl.load();
+    };
+  }, [isActive, optimizedVideoSrc]);
 
   return (
     <div
@@ -99,37 +135,63 @@ const ShoppableVideoCard = memo<ShoppableVideoCardProps>(({
         contentVisibility: 'auto',
       }}
     >
-      {/* Optimized poster + lazy-mounted video */}
-      {shouldMountVideo ? (
+      {/* Poster image always rendered underneath for instant zero-video-byte initial paint */}
+      {optimizedPoster && (
+        <Image
+          src={optimizedPoster}
+          alt={item.title}
+          fill
+          loading="lazy"
+          decoding="async"
+          sizes="(max-width: 640px) 220px, 260px"
+          className="object-cover transition-transform duration-500 group-hover:scale-105 pointer-events-none"
+        />
+      )}
+
+      {/* Lazy-mounted video: only present for the single user-selected active card */}
+      {isActive && optimizedVideoSrc && (
         <video
           ref={videoRef}
-          src={optimizeCloudinaryVideoUrl(item.videoUrl)}
-          poster={optimizedPoster}
+          src={optimizedVideoSrc}
+          poster={optimizedPoster || undefined}
           loop
           muted
           playsInline
           autoPlay
           preload="none"
+          onPlay={() => setIsPlaying(true)}
+          onPause={() => setIsPlaying(false)}
           aria-label={item.title}
-          className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-105 pointer-events-none"
+          className="relative z-[1] w-full h-full object-cover pointer-events-none"
           style={{
             transform: 'translateZ(0)',
             backfaceVisibility: 'hidden',
           }}
         />
-      ) : (
-        optimizedPoster && (
-          <Image
-            src={optimizedPoster}
-            alt={item.title}
-            fill
-            loading="lazy"
-            decoding="async"
-            sizes="(max-width: 640px) 220px, 260px"
-            className="object-cover pointer-events-none"
-          />
-        )
       )}
+
+      {/* Click-to-play / pause overlay button (excludes bottom product card) */}
+      <button
+        type="button"
+        onClick={() => onTogglePlay(item.id)}
+        aria-label={isActive && isPlaying ? `Pause ${item.title}` : `Play ${item.title}`}
+        aria-pressed={isActive && isPlaying}
+        className="absolute inset-0 z-[5] flex items-center justify-center cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-white/80"
+      >
+        <span
+          className={`w-11 h-11 rounded-full bg-black/45 backdrop-blur-xs border border-white/30 text-white flex items-center justify-center transition-all duration-200 shadow-sm ${
+            isActive && isPlaying
+              ? 'opacity-0 group-hover:opacity-100 scale-95'
+              : 'opacity-90 group-hover:opacity-100 group-hover:scale-105'
+          }`}
+        >
+          {isActive && isPlaying ? (
+            <Pause className="w-4 h-4 fill-white" />
+          ) : (
+            <Play className="w-4 h-4 fill-white ml-0.5" />
+          )}
+        </span>
+      </button>
 
       {/* Subtle bottom gradient shade for text legibility */}
       <div className="absolute inset-x-0 bottom-0 h-28 bg-gradient-to-t from-black/80 via-black/25 to-transparent pointer-events-none z-10" />
@@ -210,7 +272,16 @@ export const ShopByVideo: React.FC<ShopByVideoProps> = ({
   );
   const [isLoadingReels, setIsLoadingReels] = useState(initialReels === undefined);
   const [activeMobileIndex, setActiveMobileIndex] = useState(0);
+  const [activeVideoId, setActiveVideoId] = useState<string | null>(null);
   const scrollContainerRef = useRef<HTMLDivElement>(null);
+
+  const handleTogglePlay = useCallback((id: string) => {
+    setActiveVideoId((current) => (current === id ? null : id));
+  }, []);
+
+  const handleDeactivateVideo = useCallback((id: string) => {
+    setActiveVideoId((current) => (current === id ? null : current));
+  }, []);
 
   // Fetch dynamic shoppable reels only when not already hydrated by SSR
   useEffect(() => {
@@ -391,6 +462,9 @@ export const ShopByVideo: React.FC<ShopByVideoProps> = ({
               <ShoppableVideoCard
                 key={item.id}
                 item={item}
+                isActive={activeVideoId === item.id}
+                onTogglePlay={handleTogglePlay}
+                onDeactivate={handleDeactivateVideo}
                 onAddToCart={handleAddToCartFromVideo}
                 isAdded={addedProductId === item.product.id}
               />
